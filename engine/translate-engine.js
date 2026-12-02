@@ -16,7 +16,8 @@
  *   【事実の扱い】として接地ルールを明文化した（一般的な文化知識の補足は可、
  *   語り手個人の事情の創作は禁止）。
  *
- * Gemini キーが無ければモック（チャイのデモデータ）を返す。
+ * Gemini キーが無ければ API_KEY_REQUIRED を投げる（B-9）。モック（チャイの
+ * デモデータ）は、利用者がデモを明示選択した場合にだけ main.js が使う。
  * モデルフォールバックは HowLink の「見せる」高速化と同じ処方:
  * 軽量モデル（lite）を先頭に試し、モデルごとのタイムアウトと全体デッドラインで
  * 応答の遅いモデルに引きずられないようにする。400/404/429/503 とタイムアウトで次へ。
@@ -50,9 +51,18 @@ const KEY_STORAGE = 'etw_gemini_api_key';
 const MODEL_STORAGE = 'etw_gemini_model';
 
 export function getApiKey() { return localStorage.getItem(KEY_STORAGE) || ''; }
+export function hasApiKey() { return !!getApiKey(); }
+// キー未設定でAI生成が呼ばれたことを示すエラー（B-9 キーレス分離）。
+// 呼び出し側はこれを「AI生成は追加機能で、キーが必要」という案内に変える。
+// 登録スポットの表示はこのエラーの対象外（キーに依存しない）。
+export function apiKeyRequiredError() {
+  const e = new Error('APIキー未設定のため、AI生成は利用できません');
+  e.code = 'API_KEY_REQUIRED';
+  return e;
+}
 export function setApiKey(k) { localStorage.setItem(KEY_STORAGE, k); localStorage.removeItem(MODEL_STORAGE); }
 
-const EXTENDED_TRANSLATION_PROMPT = `
+export const EXTENDED_TRANSLATION_PROMPT = `
 あなたは「拡張翻訳」エンジンです。入力は (1) 現地の景色・モノを写した画像、(2) 語り手が自分の言葉（日本語）で語ったテキストです。
 受け手は英語圏の一般生活者です。Google翻訳やGoogleレンズのような「正確だが無難で退屈な説明」は禁止です。
 
@@ -74,6 +84,52 @@ const EXTENDED_TRANSLATION_PROMPT = `
 必ず次のJSON形式だけで答えてください:
 {"literal_translation":"","extended_translation":"","literal_translation_ja":"","extended_translation_ja":"","speaker_emotion":"","scene_summary":"","tags":[{"title":"","title_ja":"","x":0.5,"y":0.5,"description":"","description_ja":"","why_it_matters":"","why_it_matters_ja":""}],"cultural_gap":"","cultural_gap_ja":"","curiosity_hook":"","curiosity_hook_ja":""}
 `.trim();
+
+/* ---------- 出力言語の切り替え（2-11） ----------
+   表示言語が zh / ko のときは、英日バイリンガルJSONではなく、その言語の
+   単一言語JSONを返すよう指示する。en / ja のときは従来の
+   EXTENDED_TRANSLATION_PROMPT のまま（二言語JSONの挙動は変えない）。
+   表示側（main.js）は主フィールド（_ja でない側）を読むため、zh/ko の
+   結果は主フィールドに当該言語のテキストが入る形でそのまま描画できる。 */
+const TARGET_LANG_NAMES = { zh: '簡体字中国語', ko: '韓国語' };
+const TARGET_LANG_JSON = '{"literal_translation":"","extended_translation":"","speaker_emotion":"","scene_summary":"","tags":[{"title":"","x":0.5,"y":0.5,"description":"","why_it_matters":""}],"cultural_gap":"","curiosity_hook":""}';
+
+function buildTargetLangPrompt(lang) {
+  const name = TARGET_LANG_NAMES[lang];
+  return `
+あなたは「拡張翻訳」エンジンです。入力は (1) 現地の景色・モノを写した画像、(2) 語り手が自分の言葉（日本語）で語ったテキストです。
+受け手は${name}を母語とする一般生活者です。Google翻訳やGoogleレンズのような「正確だが無難で退屈な説明」は禁止です。
+
+出力言語: テキストフィールドはすべて${name}で書いてください。日本語版フィールド（_ja サフィックス）は返さないでください。
+
+やること:
+1. literal_translation: 語り手の言葉の忠実な${name}訳。言葉がない場合は空文字にする。
+2. extended_translation: 感情と文脈が伝わる${name}の字幕（2文以内）。語り手の声の温度を残すこと。ただし下記の【事実の扱い】を厳守すること。
+3. tags: 画像の中のモノ・風景について2〜4個。各タグには、その文化でそれが大切な理由（why_it_matters）と、受け手の日常と接続する一文を含める。x,y は画像内の位置（0〜1）。
+4. cultural_gap: 受け手が最も驚く異文化のギャップを「1つだけ」選んで書く（情報ギャップ理論：落差は1つに絞るほど好奇心が強くなる）。
+5. curiosity_hook: 読んだ人が次に質問したくなる「問い」を1文で。
+6. speaker_emotion: 語り手の感情を${name}で1語＋短い根拠。言葉がない場合は推定せず、空文字にする。
+
+【事実の扱い（最重要）】
+- 事実として書いてよいのは、(a) 語り手の言葉に実際に含まれていること、(b) 画像に実際に写っていること、の2種類だけ。加えて、対象物そのものに関する文化・歴史の一般知識は補ってよい。
+- 語り手の個人的な来歴（誰の家か、誰にもらったか、いつ・どこで手に入れたか、家族との思い出など）は、言葉に明示されていない限り絶対に創作しない。一人称のエピソードも作らない。
+- 言葉がない場合は、語り手の感情・事情・来歴を推定しない。extended_translation は画像の事実と文化的文脈だけで構成する。
+- 受け手の日常との接続は「〜に相当する」「〜のようなものだ」という比喩・例えの形でのみ行い、語り手側の事実として書かない。
+
+必ず次のJSON形式だけで答えてください:
+${TARGET_LANG_JSON}
+`.trim();
+}
+
+/**
+ * プロンプトを組み立てる純粋関数（単体確認用に公開）。
+ * lang が 'zh' / 'ko' のときだけ単一言語プロンプトに切り替わり、
+ * それ以外（'en' / 'ja' / 未指定）は従来プロンプトと完全に同一になる。
+ */
+export function buildPrompt(transcript, lang) {
+  const base = (lang === 'zh' || lang === 'ko') ? buildTargetLangPrompt(lang) : EXTENDED_TRANSLATION_PROMPT;
+  return `${base}\n\n語り手の言葉（日本語）: ${transcript || '（言葉なし）'}`;
+}
 
 export const MOCK_RESULT = {
   literal_translation: "This is masala chai made from whole spices. On cold days, holding the cup with both hands is our family's winter ritual.",
@@ -146,13 +202,17 @@ async function callModel(model, key, parts, timeoutMs) {
 /**
  * @param {{mimeType:string, data:string}} frame Base64フレーム
  * @param {string} transcript 語り手の言葉
+ * @param {{lang?:string}} [options] 出力言語（'zh'/'ko' で単一言語出力に切替。
+ *        'en'/'ja'/未指定は従来の英日バイリンガルJSON）
  * @returns {Promise<object>} 拡張翻訳JSON
  */
-export async function extendedTranslate(frame, transcript) {
+export async function extendedTranslate(frame, transcript, options) {
   const key = getApiKey();
-  if (!key) return { ...MOCK_RESULT };
+  // B-9: キー未設定のときモックを本物の結果らしく返さない。
+  // デモ表示は main.js 側で「デモデータで試す」が明示選択された場合のみ行う。
+  if (!key) throw apiKeyRequiredError();
   const parts = [
-    { text: `${EXTENDED_TRANSLATION_PROMPT}\n\n語り手の言葉（日本語）: ${transcript || '（言葉なし）'}` },
+    { text: buildPrompt(transcript, options && options.lang) },
     { inline_data: { mime_type: frame.mimeType, data: frame.data } },
   ];
   // 毎回 lite-first の順序で先頭から試す（HowLink の saveModel:false と同じ考え方）。
