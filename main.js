@@ -61,11 +61,29 @@ function updateTranslateEnabled() {
   if (!btn || translateBusy) return;
   btn.disabled = !hasTranslateInput();
 }
-function showCameraUnavailable() {
-  $('status-chip').textContent = tr('camera_unavailable');
-  const field = $('transcript');
-  if (field) {
-    try { field.focus(); } catch (err) { /* フォーカスできない環境では案内文だけ出す */ }
+function showCameraUnavailable(opts) {
+  const focus = !opts || opts.focus !== false;
+  const msg = tr('camera_unavailable');
+  const card = $('camera-error');
+  const stage = $('stage');
+  if (card) {
+    const text = $('camera-error-text');
+    if (text) {
+      text.textContent = msg;
+      text.lang = DOC_LANG[resultLang] || 'en';
+    }
+    card.classList.remove('hidden');
+    if (stage) stage.classList.add('camera-unavailable');
+    // 長い文は中央のカードへ。上端のチップは短い状態だけにしてヘッダーに重ねない
+    $('status-chip').textContent = tr('status_camera_failed');
+  } else {
+    $('status-chip').textContent = msg;
+  }
+  if (focus) {
+    const field = $('transcript');
+    if (field) {
+      try { field.focus(); } catch (err) { /* フォーカスできない環境では案内文だけ出す */ }
+    }
   }
 }
 function hideCameraUnavailable() {
@@ -1480,6 +1498,7 @@ function setResultLang(lang) {
   // 誤り報告の導線と文面も、新しい表示言語で出し直す
   renderReportTexts();
   renderControlsTexts();
+  if (cameraState === 'denied' || cameraState === 'failed') showCameraUnavailable({ focus: false });
   renderTagsPanelTexts();
   renderCompareTexts();
   if (!$('compare').classList.contains('hidden')) openCompare();

@@ -31,7 +31,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@400;500;600&family=Noto+Serif+JP:wght@500;600&display=swap">
-<link rel="stylesheet" href="css/style.css?v=20261204-3">
+<link rel="stylesheet" href="css/style.css?v=20261204-4">
 <script type="importmap">
 { "imports": { "three": "https://unpkg.com/three@0.160.0/build/three.module.js" } }
 </script>
@@ -173,6 +173,11 @@
   <!-- impeccable-disable-next-line broken-image -- src は写真を選んだときに JS が入れ、それまでは hidden（誤検出） -->
   <img id="photo" class="hidden" alt="選択中の写真">
   <canvas id="gl"></canvas>
+  <!-- カメラ失敗の案内。映像の上端ではなく中央のカードに出す（ヘッダーと重ならない） -->
+  <div id="camera-error" class="hidden" role="status">
+    <svg class="pict" aria-hidden="true" focusable="false"><use href="#p-warning"/></svg>
+    <p id="camera-error-text"></p>
+  </div>
   <div id="subtitle-bar" class="hidden">
     <p id="subtitle-sample" class="demo-sample-label hidden"></p>
     <div id="subtitle-original" class="sub-original"></div>
@@ -410,6 +415,6 @@
 <script src="./qr-scanner.js?v=20261126-1"></script>
 <script src="https://cdn.jsdelivr.net/npm/lottie-web@5.12.2/build/player/lottie.min.js"></script>
 <script src="./lottie-status.js?v=20261129-1"></script>
-<script type="module" src="./main.js?v=20261204-3"></script>
+<script type="module" src="./main.js?v=20261204-4"></script>
 </body>
 </html>
