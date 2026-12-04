@@ -304,6 +304,7 @@ function resizeGL() {
   if (w && h && placedTags.length) relayoutPlacedTags();
 }
 new ResizeObserver(resizeGL).observe(canvas);
+new ResizeObserver(() => { if (placedTags.length) relayoutPlacedTags(); }).observe($('subtitle-bar'));
 video.addEventListener('loadedmetadata', () => { if (placedTags.length) relayoutPlacedTags(); });
 $('photo').addEventListener('load', () => { if (photoMode && placedTags.length) relayoutPlacedTags(); });
 
@@ -359,7 +360,20 @@ function imageToWorld(u, v) {
   const halfW = halfH * (cam3d.aspect || 1);
   return { ax: (fx - 0.5) * 2 * halfW, ay: (0.5 - fy) * 2 * halfH, halfW, halfH };
 }
-// 右端に近いピンはラベルをドットの左へ出す。全体が映像の内側に収まるようずらす
+// 字幕バー（暗い帯）の上端を、タグ面の Y で返す。非表示なら画面下端。
+function subtitleClearY(halfH) {
+  const bar = $('subtitle-bar');
+  const stage = $('stage');
+  if (!bar || !stage || bar.classList.contains('hidden')) return -halfH;
+  const stageRect = stage.getBoundingClientRect();
+  const barRect = bar.getBoundingClientRect();
+  if (!stageRect.height || barRect.height < 1) return -halfH;
+  const gapPx = 10;
+  const fromBottom = Math.max(0, stageRect.bottom - barRect.top + gapPx);
+  const frac = Math.min(0.62, fromBottom / stageRect.height);
+  return -halfH + frac * 2 * halfH;
+}
+// 右端に近いピンはラベルをドットの左へ出す。字幕の帯に入るときは上へ持ち上げる。
 function labelOffset(ax, ay, halfW, halfH, labelHalfW, labelHalfH) {
   const margin = 0.05;
   const gap = 0.12;
@@ -369,11 +383,16 @@ function labelOffset(ax, ay, halfW, halfH, labelHalfW, labelHalfH) {
   const minX = -halfW + margin + labelHalfW;
   const maxX = halfW - margin - labelHalfW;
   centerX = minX <= maxX ? Math.min(maxX, Math.max(minX, centerX)) : 0;
-  let centerY = ay + labelHalfH + gap;
   const minY = -halfH + margin + labelHalfH;
   const maxY = halfH - margin - labelHalfH;
-  if (centerY > maxY) centerY = ay - labelHalfH - gap;
-  centerY = minY <= maxY ? Math.min(maxY, Math.max(minY, centerY)) : 0;
+  const bandTop = subtitleClearY(halfH);
+  let centerY = ay + labelHalfH + gap;
+  if (centerY - labelHalfH < bandTop) centerY = bandTop + labelHalfH;
+  if (centerY > maxY) centerY = maxY;
+  if (centerY < minY) centerY = minY;
+  if (centerY - labelHalfH < bandTop && maxY - labelHalfH >= bandTop) {
+    centerY = Math.min(maxY, bandTop + labelHalfH);
+  }
   return { labelX: centerX - ax, labelDy: centerY - ay };
 }
 const LABEL_FONT = 'bold 28px sans-serif';
@@ -864,6 +883,7 @@ let hasResult = false;
 function applyResultVisibility() {
   $('subtitle-bar').classList.toggle('hidden', !(resultVisible && hasResult));
   tagGroup.visible = resultVisible;
+  if (placedTags.length) relayoutPlacedTags();
 }
 $('btn-toggle-result').onclick = () => {
   resultVisible = !resultVisible;
