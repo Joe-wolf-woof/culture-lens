@@ -320,6 +320,13 @@
       ko: '카메라를 켤 수 없습니다',
       ja: 'カメラを起動できません',
     },
+    /* カメラ起動に失敗したときの案内（カメラなしでも写真かテキストで試せる） */
+    camera_unavailable: {
+      en: 'The camera isn\u2019t available. You can pick a photo or try with text.',
+      zh: '无法使用摄像头。可以选择照片，或用文字试试。',
+      ko: '카메라를 사용할 수 없습니다. 사진을 고르거나 텍스트로 해볼 수 있습니다.',
+      ja: 'カメラが使えません。写真を選ぶか、テキストで試せます',
+    },
     status_pack_load_failed: {
       en: 'Could not load facility information',
       zh: '无法加载设施信息',
@@ -445,10 +452,10 @@
       ja: 'AIで拡張翻訳する（追加機能）',
     },
     controls_hint_camera: {
-      en: 'Turn the camera on to take photos, speak, and translate with AI.',
-      zh: '打开摄像头后，即可拍照、语音输入和 AI 扩展翻译。',
-      ko: '카메라를 켜면 사진 찍기, 말하기, AI 확장 번역을 쓸 수 있습니다.',
-      ja: 'カメラを ON にすると、写真を撮る・語る・拡張翻訳が使えます',
+      en: 'You can translate without the camera: pick a photo, type, or speak. Taking a photo still needs the camera.',
+      zh: '没有摄像头也可以翻译：选择照片、输入文字或说话。拍照仍需要摄像头。',
+      ko: '카메라 없이도 번역할 수 있습니다. 사진을 고르거나, 글을 입력하거나, 말해 보세요. 사진 촬영에는 카메라가 필요합니다.',
+      ja: 'カメラがなくても、写真を選ぶ・文字を入れる・語るで翻訳できます。写真を撮るときだけカメラが要ります',
     },
     /* 施設パネル・スポットリストの4状態（UI刷新 2026-12 D6） */
     facility_loading: {

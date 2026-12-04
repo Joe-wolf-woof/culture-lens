@@ -5,7 +5,7 @@
  * 出力: 字幕 + Three.js 空間タグピン
  */
 import * as THREE from 'three';
-import { extendedTranslate, getApiKey, setApiKey, hasApiKey, MOCK_RESULT } from './engine/translate-engine.js?v=20261126-1';
+import { extendedTranslate, getApiKey, setApiKey, hasApiKey, MOCK_RESULT } from './engine/translate-engine.js?v=20261204-1';
 
 const $ = (id) => document.getElementById(id);
 const video = $('camera');
@@ -25,20 +25,74 @@ async function startCamera() {
     video.srcObject = stream;
     $('status-chip').textContent = tr('status_camera_on');
     $('btn-record').disabled = false;
-    $('btn-translate').disabled = false;
     $('btn-shutter').disabled = false;
+    hideCameraUnavailable();
     applyResultVisibility();
     startQrScan();
     cameraState = 'on';
   } catch (e) {
     // 生のエラー文は利用者に見せず、開発用にコンソールへ残す（原因と直し方は写真カードのキャプション）
     console.warn('camera start failed:', e && e.name, e && e.message);
-    $('status-chip').textContent = tr('status_camera_failed');
     // 原因で案内を分ける（許可が無い／それ以外）。写真カードのキャプションに出す
     cameraState = (e && (e.name === 'NotAllowedError' || e.name === 'SecurityError')) ? 'denied' : 'failed';
+    // カメラが使えなくても、写真を選ぶかテキストで試せる。案内を出して入力欄へ移す
+    showCameraUnavailable();
   }
   updateCameraButton();
+  updateTranslateEnabled();
   renderPhotoCard();
+}
+
+/* 拡張翻訳ボタンは「入力があるか」で決める。カメラの ON/OFF では決めない。
+   ライブカメラ（stream）は従来どおり、映像そのものを入力としてボタンを有効にする。
+   それに加えて、選んだ写真・テキスト・録音中の音声でも有効にする。 */
+let translateBusy = false;
+function hasTranslateInput() {
+  if (stream) return true;
+  if (photoMode && currentPhoto) return true;
+  const field = $('transcript');
+  if (field && field.value.trim()) return true;
+  const rec = $('btn-record');
+  if (rec && rec.classList.contains('recording')) return true;
+  return false;
+}
+function updateTranslateEnabled() {
+  const btn = $('btn-translate');
+  if (!btn || translateBusy) return;
+  btn.disabled = !hasTranslateInput();
+}
+function showCameraUnavailable() {
+  $('status-chip').textContent = tr('camera_unavailable');
+  const field = $('transcript');
+  if (field) {
+    try { field.focus(); } catch (err) { /* フォーカスできない環境では案内文だけ出す */ }
+  }
+}
+function hideCameraUnavailable() {
+  const card = $('camera-error');
+  if (card) card.classList.add('hidden');
+  const stage = $('stage');
+  if (stage) stage.classList.remove('camera-unavailable');
+}
+/* ?demo=1（または ?demo=true）: カメラを起動しないデモモード。チェックを入れ、入力欄へ移す。 */
+function demoParamOn() {
+  try {
+    const v = new URLSearchParams(location.search).get('demo');
+    return v === '1' || v === 'true';
+  } catch (e) {
+    return false;
+  }
+}
+function applyDemoUrlMode() {
+  if (!demoParamOn()) return;
+  const box = $('chk-demo');
+  if (box) box.checked = true;
+  document.body.classList.add('demo-url');
+  updateKeylessNotice();
+  const field = $('transcript');
+  if (field) {
+    try { field.focus(); } catch (err) { /* 案内だけ残す */ }
+  }
 }
 
 /* ---------- カメラ ON/OFF トグル ----------
@@ -51,12 +105,14 @@ function stopCamera() {
   stopQrScan();
   stopTracking(true);
   tagGroup.visible = false;
-  $('btn-record').disabled = true;
-  $('btn-translate').disabled = true;
+  // 録音ボタンはカメラがなくても使える（音声は入力のひとつ）。シャッターだけカメラが要る
+  $('btn-record').disabled = false;
   $('btn-shutter').disabled = true;
+  hideCameraUnavailable();
   $('status-chip').textContent = tr('status_camera_off');
   cameraState = 'off';
   updateCameraButton();
+  updateTranslateEnabled();
   renderPhotoCard();
 }
 function toggleCamera() {
@@ -113,6 +169,7 @@ function showPhoto(entry) {
   $('photo-bar').classList.remove('hidden');
   $('status-chip').textContent = '写真を表示中';
   renderPhotoThumbs();
+  updateTranslateEnabled();
 }
 
 function exitPhoto() {
@@ -122,8 +179,9 @@ function exitPhoto() {
   $('photo').removeAttribute('src');
   video.classList.remove('hidden');
   $('photo-bar').classList.add('hidden');
-  $('status-chip').textContent = stream ? 'カメラ起動中（背面）' : 'カメラ未起動';
+  $('status-chip').textContent = stream ? tr('status_camera_on') : tr('status_camera_off');
   renderPhotoThumbs();
+  updateTranslateEnabled();
 }
 
 function addPhotoHistory(entry) {
@@ -201,13 +259,15 @@ function toggleRecord() {
     let text = '';
     for (const r of ev.results) text += r[0].transcript;
     $('transcript').value = base + text;
+    updateTranslateEnabled();
   };
-  recognition.onend = () => { recognition = null; setPictLabel($('btn-record'), 'p-mic', '語る（音声入力）'); $('btn-record').classList.remove('recording'); };
-  recognition.onerror = () => { recognition = null; };
+  recognition.onend = () => { recognition = null; setPictLabel($('btn-record'), 'p-mic', '語る（音声入力）'); $('btn-record').classList.remove('recording'); updateTranslateEnabled(); };
+  recognition.onerror = () => { recognition = null; setPictLabel($('btn-record'), 'p-mic', '語る（音声入力）'); $('btn-record').classList.remove('recording'); updateTranslateEnabled(); };
   recognition.start();
   // 録音中はマイクの右上の点を金に（DESIGN.md 4.2。⏹ の形は無いため文字は「停止」だけ）
   setPictLabel($('btn-record'), 'p-mic', '停止');
   $('btn-record').classList.add('recording');
+  updateTranslateEnabled();
 }
 
 /* ---------- Three.js 空間タグ ---------- */
@@ -589,6 +649,7 @@ async function runTranslate() {
   if (!useDemo && !hasApiKey()) { trackAiFailure('key-required'); showAiKeyRequiredGuidance(); return; }
   hideAiFailureGuidance();
   const transcript = $('transcript').value.trim();
+  translateBusy = true;
   $('btn-translate').disabled = true;
   $('btn-photo-translate').disabled = true;
   $('status-chip').textContent = '拡張翻訳中…';
@@ -617,8 +678,9 @@ async function runTranslate() {
     // AI部分だけを丁寧な案内に切り替える（handleAiError に集約）。
     handleAiError(e);
   } finally {
-    $('btn-translate').disabled = false;
+    translateBusy = false;
     $('btn-photo-translate').disabled = false;
+    updateTranslateEnabled();
   }
 }
 
@@ -1811,9 +1873,11 @@ function escapeHtml(s) { const d = document.createElement('div'); d.textContent 
 $('btn-settings').addEventListener('click', () => { $('api-key').value = getApiKey(); $('settings').classList.remove('hidden'); });
 $('btn-close-settings').addEventListener('click', () => $('settings').classList.add('hidden'));
 $('btn-save-key').addEventListener('click', () => { setApiKey($('api-key').value.trim()); $('settings').classList.add('hidden'); updateKeylessNotice(); });
-$('chk-demo').addEventListener('change', updateKeylessNotice);
+$('chk-demo').addEventListener('change', () => { updateKeylessNotice(); renderControlsTexts(); updateTranslateEnabled(); });
+$('transcript').addEventListener('input', updateTranslateEnabled);
 $('btn-camera').addEventListener('click', toggleCamera);
 updateCameraButton();
+$('btn-record').disabled = false;
 $('btn-record').addEventListener('click', toggleRecord);
 $('btn-translate').addEventListener('click', runTranslate);
 $('btn-shutter').addEventListener('click', takePhoto);
@@ -1839,4 +1903,6 @@ $('btn-photo-save').addEventListener('click', () => {
   a.remove();
   $('status-chip').textContent = '写真を端末に保存しました';
 });
+applyDemoUrlMode();
+updateTranslateEnabled();
 initPackContext();

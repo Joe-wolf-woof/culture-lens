@@ -213,8 +213,12 @@ export async function extendedTranslate(frame, transcript, options) {
   if (!key) throw apiKeyRequiredError();
   const parts = [
     { text: buildPrompt(transcript, options && options.lang) },
-    { inline_data: { mime_type: frame.mimeType, data: frame.data } },
   ];
+  // 写真もカメラ映像も無いとき（テキストだけ・音声だけ）は画像を付けない。
+  // 空の inline_data を送ると API が拒否するため。カメラ・写真ありの経路は従来どおり画像を付ける。
+  if (frame && frame.data) {
+    parts.push({ inline_data: { mime_type: frame.mimeType || 'image/jpeg', data: frame.data } });
+  }
   // 毎回 lite-first の順序で先頭から試す（HowLink の saveModel:false と同じ考え方）。
   // 成功したモデルは MODEL_STORAGE に「記録」だけし、次回の開始モデルには使わない
   // （重いモデルが保存されていると、毎回そのモデルから始まって遅くなるため）。
