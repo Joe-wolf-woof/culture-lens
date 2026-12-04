@@ -51,6 +51,16 @@
   --sv-gutter: 16px; --sv-tile-gap: 12px; --sv-tile: 16px; --sv-half: 8px; --sv-chip-x: 12px; --sv-chip-y: 4px; --sv-gold-band: 3px;
   --font-sv-sans: "Noto Sans JP", "Hiragino Sans", "Hiragino Kaku Gothic ProN", "Yu Gothic", YuGothic, sans-serif;
   --font-sv-serif: "Noto Serif JP", "Hiragino Mincho ProN", "Yu Mincho", YuMincho, serif;
+  /* 重なりの段（大きいほど手前）。失敗カードより言語メニューとモーダルを必ず上にする。
+     #photo-card は base なので、ヘッダーとモーダルはカード全体（失敗カードを含む）より前に出る。 */
+  --z-base: 0;
+  --z-stage-chrome: 5;   /* 状態チップ、字幕、写真のCTA */
+  --z-stage-float: 6;    /* 結果トグル以外の浮遊部品、Lottie */
+  --z-stage-notice: 8;   /* カメラ失敗カード */
+  --z-stage-control: 10; /* 言語ボタンと結果トグル。失敗カードより上 */
+  --z-stage-menu: 12;    /* 言語メニュー。失敗カードとボタンより上 */
+  --z-header: 20;
+  --z-modal: 50;         /* 設定・比較・報告 */
   color-scheme: light;
 }
 /* ダークモード（DESIGN.md 2.1・0.7、A 温墨、2026-12-02）: <html data-theme="dark"> のとき同じ名前の変数をダークの値に差し替える。
@@ -100,7 +110,7 @@
 * { box-sizing: border-box; margin: 0; padding: 0; }
 body { font-family: var(--font-ja); background: var(--c-bg); color: var(--c-ink); padding-bottom: 32px; }
 /* トップバー（全画面共通、2026-12-02 JOE 決定、DESIGN.md 4）: 題字「CultureLens」、面はその画面の地の色、MVP バッジは隠す */
-.topbar { display: flex; justify-content: space-between; align-items: center; padding: 10px 14px; background: var(--c-bg); border-bottom: 1px solid var(--c-border); position: sticky; top: 0; z-index: 20; }
+.topbar { display: flex; justify-content: space-between; align-items: center; padding: 10px 14px; background: var(--c-bg); border-bottom: 1px solid var(--c-border); position: sticky; top: 0; z-index: var(--z-header); }
 .title { font-family: var(--font-sv-sans); font-weight: 600; font-size: 15px; }
 .topbar .badge { display: none; }
 body.spot-view .topbar { background: var(--c-sv-bg); border-bottom-color: var(--c-sv-border); }
@@ -128,7 +138,7 @@ button.primary { background: var(--c-blue); border-color: var(--c-blue); color: 
 .compare-actions button { width: 100%; }
 button.accent { background: var(--c-green); border-color: var(--c-green); color: #fff; font-weight: 700; }
 button.ghost { background: transparent; }
-#photo-card { position: relative; z-index: 0; } /* スティッキーヘッダー（z-index:20）より下の重なり文脈。チップや失敗カードがヘッダーに乗らない */
+#photo-card { position: relative; z-index: var(--z-base); } /* ヘッダー（--z-header）とモーダル（--z-modal）より下。失敗カードはここから出ない */
 #stage { position: relative; width: 100%; aspect-ratio: 3/4; max-height: 70vh; background: #000; overflow: hidden; }
 @media (min-width: 700px) { #stage { aspect-ratio: 16/9; } }
 #camera { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
@@ -139,25 +149,25 @@ button.ghost { background: transparent; }
 #photo-thumbs img { width: 56px; height: 56px; object-fit: cover; border-radius: 8px; border: 2px solid var(--c-border); cursor: pointer; }
 #photo-thumbs img.active { border-color: var(--c-gold); }
 #gl { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; } /* タップは #stage で受ける。キャンバスがスクロールを奪わない */
-#status-chip { position: absolute; top: 10px; left: 10px; z-index: 5; max-width: calc(100% - 150px); line-height: 1.5; overflow-wrap: break-word; background: rgba(0,0,0,.65); color: #fff; padding: 5px 10px; border-radius: 12px; font-size: 12px; }
+#status-chip { position: absolute; top: 10px; left: 10px; z-index: var(--z-stage-chrome); max-width: calc(100% - 150px); line-height: 1.5; overflow-wrap: break-word; background: rgba(0,0,0,.65); color: #fff; padding: 5px 10px; border-radius: 12px; font-size: 12px; }
 /* カメラ失敗: 映像の中央にアイコン付きのカード。上端のチップは隠す（390px で映像に埋もれないようにする） */
-#camera-error { position: absolute; z-index: 8; left: 50%; top: 50%; transform: translate(-50%, -50%); width: min(88%, 360px); max-height: calc(100% - 32px); overflow: auto; display: flex; flex-direction: column; align-items: center; gap: 8px; text-align: center; background: var(--c-card); color: var(--c-ink); border: 1px solid var(--c-border); border-radius: 12px; padding: 16px 14px; box-shadow: var(--shadow-card); }
+#camera-error { position: absolute; z-index: var(--z-stage-notice); left: 50%; top: 50%; transform: translate(-50%, -50%); width: min(88%, 360px); max-height: calc(100% - 32px); overflow: auto; display: flex; flex-direction: column; align-items: center; gap: 8px; text-align: center; background: var(--c-card); color: var(--c-ink); border: 1px solid var(--c-border); border-radius: 12px; padding: 16px 14px; box-shadow: var(--shadow-card); }
 #camera-error .pict { width: 28px; height: 28px; margin-inline-end: 0; color: var(--c-alert); }
 #camera-error p { font-size: 16px; line-height: 1.7; margin: 0; }
 #stage.camera-unavailable #status-chip { display: none; }
 /* Lottie ステータス表示（改善⑭）: ステータスチップの下に重ねる小さい円形バッジ */
-#lottie-status { position: absolute; top: 52px; left: 10px; z-index: 6; width: 38px; height: 38px; padding: 4px; background: rgba(0,0,0,.65); border: 1px solid rgba(255,255,255,.18); border-radius: 50%; }
+#lottie-status { position: absolute; top: 52px; left: 10px; z-index: var(--z-stage-float); width: 38px; height: 38px; padding: 4px; background: rgba(0,0,0,.65); border: 1px solid rgba(255,255,255,.18); border-radius: 50%; }
 #lottie-status svg { display: block; }
-#btn-toggle-result { position: absolute; top: 10px; right: 10px; z-index: 6; color: #fff; background: rgba(0,0,0,.65); border: 1px solid rgba(255,255,255,.18); border-radius: 12px; padding: 0 10px; font-size: 12px; line-height: 1.2; min-height: 0; height: 32px; display: inline-flex; align-items: center; }
-#btn-lang { position: absolute; top: 54px; right: 10px; z-index: 6; color: #fff; background: rgba(0,0,0,.65); border: 1px solid rgba(255,255,255,.18); border-radius: 12px; padding: 0 10px; font-size: 12px; line-height: 1.2; min-height: 0; height: 32px; display: inline-flex; align-items: center; }
+#btn-toggle-result { position: absolute; top: 10px; right: 10px; z-index: var(--z-stage-control); color: #fff; background: rgba(0,0,0,.65); border: 1px solid rgba(255,255,255,.18); border-radius: 12px; padding: 0 10px; font-size: 12px; line-height: 1.2; min-height: 0; height: 32px; display: inline-flex; align-items: center; }
+#btn-lang { position: absolute; top: 54px; right: 10px; z-index: var(--z-stage-control); color: #fff; background: rgba(0,0,0,.65); border: 1px solid rgba(255,255,255,.18); border-radius: 12px; padding: 0 10px; font-size: 12px; line-height: 1.2; min-height: 0; height: 32px; display: inline-flex; align-items: center; }
 #btn-toggle-result::after, #btn-lang::after { content: ""; position: absolute; inset: -7px; } /* 当たり判定 44px（境界線 1px の内側から測るため 6+1） */
 #btn-lang b { color: #fff; } /* 現在言語は白（カメラ層の上で 4.5:1 を保つ。検品 2026-12-01） */
-#lang-menu { position: absolute; top: 94px; right: 10px; z-index: 7; display: flex; flex-direction: column; gap: 2px; background: rgba(10,12,16,.92); border: 1px solid rgba(255,255,255,.18); border-radius: 12px; padding: 6px; }
+#lang-menu { position: absolute; top: 94px; right: 10px; z-index: var(--z-stage-menu); display: flex; flex-direction: column; gap: 2px; background: rgba(10,12,16,.92); border: 1px solid rgba(255,255,255,.18); border-radius: 12px; padding: 6px; }
 #lang-menu.hidden { display: none; }
 #lang-menu button { background: transparent; border: none; color: #fff; text-align: left; padding: 7px 12px; font-size: 13px; border-radius: 8px; cursor: pointer; }
 #lang-menu button.active { color: var(--c-gold); font-weight: bold; }
 #btn-toggle-result.off { opacity: .45; }
-#subtitle-bar { position: absolute; left: 10px; right: 10px; bottom: 16px; z-index: 5; color: #fff; background: rgba(0,0,0,.72); border-radius: 10px; padding: 10px 12px; }
+#subtitle-bar { position: absolute; left: 10px; right: 10px; bottom: 16px; z-index: var(--z-stage-chrome); color: #fff; background: rgba(0,0,0,.72); border-radius: 10px; padding: 10px 12px; }
 .sub-original { font-size: 13px; color: rgba(255,255,255,.72); margin-bottom: 4px; }
 .sub-extended { font-size: 17px; font-weight: 700; line-height: 1.45; }
 /* 余白は 12px のリズムと、その半分の 6px だけで組む（R25、DESIGN.md 5） */
@@ -185,7 +195,7 @@ input[type="checkbox"] { width: 18px; height: 18px; flex: none; accent-color: va
 #gap-box h3 { color: var(--c-gold-ink); }
 #gap-box h3:first-child { margin-top: 0; }
 #gap-box p { font-size: 16px; line-height: 1.7; }
-.modal { position: fixed; inset: 0; padding: 24px 0; box-sizing: border-box; background: var(--c-scrim); display: flex; align-items: center; justify-content: center; z-index: 50; }
+.modal { position: fixed; inset: 0; padding: 24px 0; box-sizing: border-box; background: var(--c-scrim); display: flex; align-items: center; justify-content: center; z-index: var(--z-modal); }
 .modal-box { background: var(--c-card); border-radius: 12px; padding: 24px; width: min(92vw, 420px); }
 /* モーダルの見出し（R25、V1）: ブラウザ既定（約 24px）をやめ、品名・店名と同じ 22px 太字・行間 1.3 */
 .modal-box h2 { font-size: 22px; font-weight: 700; line-height: 1.3; margin-bottom: 12px; }
@@ -260,7 +270,7 @@ body.spot-view #camera, body.spot-view #photo, body.spot-view #gl, body.spot-vie
 #spot-photo { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
 body:not(.spot-view) #spot-photo, body:not(.spot-view) #btn-photo-cta { display: none; }
 #photo-card:not([data-state="photo"]) #spot-photo { display: none; }
-#btn-photo-cta { position: absolute; z-index: 5; left: 50%; bottom: 12px; transform: translateX(-50%); min-height: 44px; padding: 0 12px; white-space: nowrap; background: var(--c-ivory); border: 1px solid var(--c-border); color: var(--c-ink); font-weight: 700; }
+#btn-photo-cta { position: absolute; z-index: var(--z-stage-chrome); left: 50%; bottom: 12px; transform: translateX(-50%); min-height: 44px; padding: 0 12px; white-space: nowrap; background: var(--c-ivory); border: 1px solid var(--c-border); color: var(--c-ink); font-weight: 700; }
 #photo-card:not([data-state="none"]):not([data-state="denied"]):not([data-state="failed"]) #btn-photo-cta { display: none; }
 body.spot-view #photo-caption { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; padding: 6px 12px; font-size: 12px; line-height: 1.5; color: var(--c-muted); }
 #photo-badge { flex: none; font-weight: 700; color: var(--c-success); }
@@ -356,7 +366,7 @@ body.spot-view #photo-card { margin: var(--sv-gutter) var(--sv-gutter) var(--sv-
 body.spot-view #stage, body.spot-view #camera, body.spot-view #photo, body.spot-view #gl, body.spot-view #spot-photo { border-radius: var(--sv-r-tile) var(--sv-r-tile) 0 0; }
 body.spot-view #photo-card[data-state="photo"] #stage, body.spot-view #photo-card[data-state="photo"] #spot-photo { border-radius: var(--sv-r-tile); }
 body.spot-view #photo-card[data-state="photo"] #photo-caption { display: none; }
-body.spot-view #photo-card[data-state="photo"] #photo-verified:not(.hidden) { display: inline-flex; align-items: center; position: absolute; z-index: 6; top: var(--sv-tile-gap); left: var(--sv-tile-gap); background: var(--c-sv-surface); color: var(--c-sv-ink); border-radius: var(--sv-r-pill); padding: var(--sv-chip-y) var(--sv-chip-x); font-family: var(--font-sv-sans); font-size: 14px; font-weight: 500; line-height: 1.5; }
+body.spot-view #photo-card[data-state="photo"] #photo-verified:not(.hidden) { display: inline-flex; align-items: center; position: absolute; z-index: var(--z-stage-float); top: var(--sv-tile-gap); left: var(--sv-tile-gap); background: var(--c-sv-surface); color: var(--c-sv-ink); border-radius: var(--sv-r-pill); padding: var(--sv-chip-y) var(--sv-chip-x); font-family: var(--font-sv-sans); font-size: 14px; font-weight: 500; line-height: 1.5; }
 /* 状態チップ：登録写真の表示中は注意（言語の準備中・プレビュー）のときだけ、写真の左下に */
 body.spot-view #photo-card[data-state="photo"] #status-chip:not([data-notice]) { display: none; }
 body.spot-view #photo-card[data-state="photo"] #status-chip[data-notice] { top: auto; bottom: var(--sv-tile-gap); left: var(--sv-tile-gap); max-width: calc(100% - 2 * var(--sv-tile-gap)); background: var(--c-sv-camera-overlay); border-radius: var(--sv-r-part); font-family: var(--font-sv-sans); }
