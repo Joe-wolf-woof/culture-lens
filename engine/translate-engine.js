@@ -149,6 +149,148 @@ export const MOCK_RESULT = {
   source: 'mock',
 };
 
+/* デモ用の見本。入力の言葉に近いものを選び、どれも当たらなければチャイに戻す。
+   どれも実翻訳ではなく見本なので、表示側は必ず「サンプル結果」と出す。
+   直訳は短く、背景は extended 側だけに置く。 */
+const DEMO_SAMPLES = [
+  {
+    id: 'chai',
+    keywords: ['チャイ', 'chai', 'マサラ', 'masala', 'スパイス', 'spice'],
+    result: MOCK_RESULT,
+  },
+  {
+    id: 'tea',
+    keywords: ['茶道', '抹茶', 'お茶', '茶会', '茶筅', 'matcha', 'tea ceremony'],
+    result: {
+      literal_translation: 'This is tea. It is used in the Japanese tea ceremony.',
+      extended_translation: 'Matcha is whisked, not steeped. The quiet preparation itself is the hospitality.',
+      literal_translation_ja: 'これはお茶です。日本の茶道で使います。',
+      extended_translation_ja: '抹茶は浸さず、茶筅で点てる。静かな仕込みそのものが、この席のもてなしだ。',
+      speaker_emotion: 'calm — the words stay short and unhurried',
+      scene_summary: 'A tea bowl and a bamboo whisk on a tatami, with no extra decoration.',
+      scene_summary_ja: '畳の上に茶碗と茶筅だけがある。飾りは何もない。',
+      tags: [
+        { title: 'Tea bowl', title_ja: '茶碗', x: 0.36, y: 0.58, description: 'A ceramic bowl held in the palm, turned before drinking.', description_ja: '手のひらに載せる茶碗。飲む前に回す。', why_it_matters: 'The turn keeps the front of the bowl, the side with the design, away from your mouth.', why_it_matters_ja: '回すのは、絵のある正面を口から避けるためだ。' },
+        { title: 'Bamboo whisk', title_ja: '茶筅', x: 0.58, y: 0.42, description: 'Fine bamboo tines used to whisk the tea into a froth.', description_ja: '先の細い竹で、お茶を泡立つまで点てる。', why_it_matters: 'The sound of the whisk is part of the greeting, not a leftover from cooking.', why_it_matters_ja: '茶筅の音は、もてなしの一部だ。料理の残り音ではない。' },
+      ],
+      cultural_gap: 'In a tea gathering the host’s work is meant to look effortless, so guests notice the care only if they slow down.',
+      cultural_gap_ja: '茶の席では、もてなす側の手間が見えないのがよいとされる。客は、ゆっくりしたときだけそれに気づく。',
+      curiosity_hook: 'What do you prepare for a guest so that the effort stays almost invisible?',
+      curiosity_hook_ja: 'お客様のために用意するもので、手間が見えないようにしているものは何ですか？',
+      source: 'mock',
+    },
+  },
+  {
+    id: 'sushi',
+    keywords: ['寿司', 'すし', 'sushi', '握り', 'nigiri', '刺身', 'わさび', 'wasabi'],
+    result: {
+      literal_translation: 'This is sushi.',
+      extended_translation: 'Vinegared rice with fish on top. The fish should be cool, and the rice just warm.',
+      literal_translation_ja: 'これは寿司です。',
+      extended_translation_ja: '酢飯の上に魚をのせる。魚は冷たく、ご飯は人肌が目安だ。',
+      speaker_emotion: 'matter-of-fact',
+      scene_summary: 'A few pieces of nigiri on a plain plate.',
+      scene_summary_ja: '無地の皿に握りが数貫並んでいる。',
+      tags: [
+        { title: 'Vinegared rice', title_ja: '酢飯', x: 0.4, y: 0.62, description: 'Rice seasoned with vinegar, sugar and salt, fanned until it shines.', description_ja: '酢・砂糖・塩で味をつけ、うちわであおいでツヤを出す。', why_it_matters: 'The rice is the dish. The fish is the accent on top of it.', why_it_matters_ja: '主はご飯で、魚はその上のアクセントだ。' },
+        { title: 'The topping', title_ja: 'ネタ', x: 0.64, y: 0.4, description: 'A slice of fish laid over the rice, often with a little wasabi between.', description_ja: '飯の上に載せる魚の一切れ。間にわさびを少し入れることが多い。', why_it_matters: 'Wasabi is there for the aroma, not to burn. A large dab hides the fish.', why_it_matters_ja: 'わさびは香りのためで、辛さで負けさせるものではない。多く載ると魚が負ける。' },
+      ],
+      cultural_gap: 'Soy sauce is for the fish, not for soaking the rice. Dipping the rice side makes the piece fall apart.',
+      cultural_gap_ja: '醤油は魚につける。ご飯の側を浸すと、握りがほどける。',
+      curiosity_hook: 'When you eat with your hands at home, which food is it?',
+      curiosity_hook_ja: '家で手づかみにする食べものは、何ですか？',
+      source: 'mock',
+    },
+  },
+  {
+    id: 'shrine',
+    keywords: ['神社', '鳥居', '参拝', 'おみくじ', '賽銭', '御朱印', 'shrine', 'torii'],
+    result: {
+      literal_translation: 'This is a shrine.',
+      extended_translation: 'Under the torii, people walk along the side. The center of the path is left open.',
+      literal_translation_ja: 'これは神社です。',
+      extended_translation_ja: '鳥居の下では、端を歩く。道の真ん中は空けておく。',
+      speaker_emotion: 'quiet',
+      scene_summary: 'A vermilion torii and a gravel path leading inward.',
+      scene_summary_ja: '朱の鳥居と、奥へ続く砂利の道。',
+      tags: [
+        { title: 'Torii gate', title_ja: '鳥居', x: 0.34, y: 0.36, description: 'The gate that marks the start of the shrine grounds.', description_ja: '境内の入り口を示す門。', why_it_matters: 'Passing under it is the moment of stepping from the ordinary street into the shrine.', why_it_matters_ja: 'くぐるところが、日常の道から境内へ入る境目だ。' },
+        { title: 'The approach', title_ja: '参道', x: 0.52, y: 0.68, description: 'The path from the gate toward the hall.', description_ja: '門から社殿へ向かう道。', why_it_matters: 'The middle is left clear as the path of the kami, so visitors use the edges.', why_it_matters_ja: '真ん中は神様の通り道として空け、人は端を歩く。' },
+      ],
+      cultural_gap: 'A shrine visit is a short greeting — bow, offer a coin, bow again — not a guided tour of the buildings.',
+      cultural_gap_ja: '参拝は短い挨拶だ。礼をして銭を入れ、また礼をする。建物の見学が目的ではない。',
+      curiosity_hook: 'Where do you pause for a moment before you go in?',
+      curiosity_hook_ja: '入る前に、一拍おく場所はどこですか？',
+      source: 'mock',
+    },
+  },
+  {
+    id: 'wagashi',
+    keywords: ['和菓子', 'wagashi', '団子', 'だんご', '羊羹', '最中', '大福', '練り切り', '煉り切り'],
+    result: {
+      literal_translation: 'This is a Japanese sweet.',
+      extended_translation: 'The shape is made to look like the season. You are meant to see the month before you taste it.',
+      literal_translation_ja: 'これは和菓子です。',
+      extended_translation_ja: '形は季節を写す。味の前に、今の月が目に入るように作る。',
+      speaker_emotion: 'pleased',
+      scene_summary: 'A small sweet on a lacquer plate, shaped like a flower.',
+      scene_summary_ja: '花の形をした小さな菓子が、塗りの皿に一つ載っている。',
+      tags: [
+        { title: 'Seasonal sweet', title_ja: '季節の菓子', x: 0.42, y: 0.52, description: 'A single sweet formed to suggest a flower, a leaf, or the moon.', description_ja: '花や葉や月を思わせる形に仕立てた、一つだけの菓子。', why_it_matters: 'The shop changes the shape with the month, so the sweet is also a calendar.', why_it_matters_ja: '店は月ごとに形を変える。菓子が暦の役割もする。' },
+        { title: 'The plate', title_ja: '取り皿', x: 0.66, y: 0.7, description: 'A small dish chosen to set off the color of the sweet.', description_ja: '菓子の色が立つように選んだ、小さな皿。', why_it_matters: 'The plate is part of the presentation. The sweet is not served loose.', why_it_matters_ja: '皿も出し方の一部だ。菓子だけをそのまま出さない。' },
+      ],
+      cultural_gap: 'These sweets are often barely sweet by comparison with a dessert course. They are eaten with unsweetened tea.',
+      cultural_gap_ja: '菓子そのものの甘さは、食後の甘い皿に比べると控えめなことが多い。甘くしないお茶と一緒に食べる。',
+      curiosity_hook: 'Which sweet at home is tied to a particular month?',
+      curiosity_hook_ja: '家にある菓子で、特定の月と結びついているものは何ですか？',
+      source: 'mock',
+    },
+  },
+  {
+    id: 'izakaya',
+    keywords: ['居酒屋', 'いざかや', 'izakaya', 'お通し', '日本酒', '生ビール'],
+    result: {
+      literal_translation: 'This is an izakaya menu.',
+      extended_translation: 'Dishes are for sharing. A small plate arrives first, before anyone orders, as the sign that the seat is yours.',
+      literal_translation_ja: 'これは居酒屋のメニューです。',
+      extended_translation_ja: '料理は分けて食べる。頼む前に小さなお皿が出て、席に着いた合図になる。',
+      speaker_emotion: 'easy',
+      scene_summary: 'A paper menu and a small shared plate on a wooden counter.',
+      scene_summary_ja: '木のカウンターに、紙のメニューと取り皿が置いてある。',
+      tags: [
+        { title: 'The menu', title_ja: 'メニュー', x: 0.3, y: 0.46, description: 'A handwritten or printed list of small dishes and drinks.', description_ja: '小さな料理と飲み物を書いた、手書きか印刷の品書き。', why_it_matters: 'Ordering a few small plates, not one main, is the usual way to eat here.', why_it_matters_ja: '一品を決め打ちするより、小さい皿を何枚か頼むのがこの店の食べ方だ。' },
+        { title: 'The first small plate', title_ja: 'お通し（席に着いた合図）', x: 0.78, y: 0.58, description: 'A small dish brought to the table as soon as you sit, before you order.', description_ja: '席に着くと、注文の前に出る小さな一皿。', why_it_matters: 'It is a seat charge you can eat. Refusing it is unusual, because the kitchen has already made it.', why_it_matters_ja: '席料を、食べられる形にしたものだ。厨房が先に出しているので、断るのはまれ。' },
+      ],
+      cultural_gap: 'The first plate is not a free appetizer. Its price is often added as a small seat charge.',
+      cultural_gap_ja: '最初の一皿は無料のお通しではない。代金が席料として少額ついていることが多い。',
+      curiosity_hook: 'What is the first thing that arrives at your table before you have chosen?',
+      curiosity_hook_ja: '何を頼むか決める前に、テーブルへ先に来るものは何ですか？',
+      source: 'mock',
+    },
+  },
+];
+
+/**
+ * 入力文に含まれる語がいちばん多い見本を返す。どれも当たらなければチャイ。
+ * 返るのは見本データそのもの（複製しない）。呼び出し側で source を上書きする。
+ * @param {string} transcript
+ * @returns {{id:string, result:object}}
+ */
+export function pickDemoSample(transcript) {
+  const text = String(transcript || '').toLowerCase();
+  let best = null;
+  let bestScore = 0;
+  for (const sample of DEMO_SAMPLES) {
+    let score = 0;
+    for (const kw of sample.keywords) {
+      if (kw && text.includes(String(kw).toLowerCase())) score += String(kw).length;
+    }
+    if (score > bestScore) { best = sample; bestScore = score; }
+  }
+  const chosen = bestScore > 0 && best ? best : DEMO_SAMPLES[0];
+  return { id: chosen.id, result: chosen.result };
+}
+
 // thinking 制御は世代ごとに片方だけを送る（両方送る／違う世代のものを送ると 400）。
 function thinkingConfigFor(model) {
   if (model.includes('2.5')) return { thinkingBudget: 0 }; // Gemini 2.5 系

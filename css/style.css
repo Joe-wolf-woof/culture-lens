@@ -200,6 +200,9 @@ input[type="checkbox"] { width: 18px; height: 18px; flex: none; accent-color: va
 
 /* 出典バッジ（R18）: 写真カードの店舗確認バッジと同じ扱い（Success Green の 12px 太字、枠なし） */
 #source-badge { display: inline-block; font-size: 12px; font-weight: 700; color: var(--c-success); margin-bottom: 6px; }
+/* デモの見本ラベル（入力の翻訳ではないことを、結果のたびに出す） */
+.demo-sample-label { font-size: 12px; font-weight: 700; line-height: 1.5; color: var(--c-preview-ink); background: var(--c-preview-bg); border: 1px solid var(--c-preview); border-radius: 8px; padding: 6px 10px; margin: 0 0 6px; }
+#subtitle-bar .demo-sample-label { color: #fff; background: rgba(163,113,247,.35); border-color: rgba(255,255,255,.45); }
 #preview-badge { display: inline-block; font-size: 12px; font-weight: 700; background: var(--c-preview-bg); border: 1px solid var(--c-preview); color: var(--c-preview-ink); border-radius: 9px; padding: 2px 8px; margin-bottom: 6px; }
 #practical-box { margin-top: 12px; border: 1px solid var(--c-border); border-radius: 8px; padding: 12px; background: var(--c-card); }
 /* 実務情報の部品（R26）: 品名価格カードと同じ価格・注記・チップ、施設パネルと同じ確認日の行（practicalPartsHtml） */
