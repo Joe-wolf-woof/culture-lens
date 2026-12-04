@@ -504,10 +504,12 @@
   function sceneAvailable() {
     if (previewMode) return true;
     var p = page();
-    if (!p) return false;
-    if (p.hasStream && p.hasStream()) return true;
-    if (p.photoMode && p.photoMode()) return true;
-    if (document.body.classList.contains('spot-view')) return true;
+    if (p && p.hasStream && p.hasStream()) return true;
+    if (p && p.photoMode && p.photoMode()) return true;
+    var video = document.getElementById('camera');
+    if (video && video.videoWidth && !video.classList.contains('hidden')) return true;
+    var photo = document.getElementById('photo');
+    if (photo && photo.getAttribute('src') && !photo.classList.contains('hidden')) return true;
     return false;
   }
 
@@ -1044,6 +1046,17 @@
       if (!node) return;
       var obs = new MutationObserver(function () { sync(); });
       obs.observe(node, { childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ['class'] });
+    });
+    var video = document.getElementById('camera');
+    var photo = document.getElementById('photo');
+    if (video) video.addEventListener('loadedmetadata', function () { sync(); });
+    if (photo) {
+      photo.addEventListener('load', function () { sync(); });
+      new MutationObserver(function () { sync(); }).observe(photo, { attributes: true, attributeFilter: ['class', 'src'] });
+    }
+    ['btn-camera', 'btn-shutter', 'btn-photo-retake', 'btn-pick'].forEach(function (id) {
+      var b = document.getElementById(id);
+      if (b) b.addEventListener('click', function () { setTimeout(sync, 0); setTimeout(sync, 500); });
     });
     global.addEventListener('resize', placeSceneButton);
     if (global.ResizeObserver) {
