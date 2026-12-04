@@ -132,9 +132,9 @@ export function buildPrompt(transcript, lang) {
 }
 
 export const MOCK_RESULT = {
-  literal_translation: "This is masala chai made from whole spices. On cold days, holding the cup with both hands is our family's winter ritual.",
+  literal_translation: "This is masala chai made from whole spices.",
   extended_translation: "He doesn't buy tea bags. He crushes whole spices by hand — because in his home, warmth is something you make, not something you buy.",
-  literal_translation_ja: "これはホールスパイスから作るマサラチャイです。寒い日は、両手でカップを持つのが我が家の冬の習慣です。",
+  literal_translation_ja: "これはホールスパイスから作るマサラチャイです。",
   extended_translation_ja: "彼はティーバッグを買わない。ホールスパイスを手で砕く。彼の家では、温かさは買うものではなく、作るものだからだ。",
   speaker_emotion: "proud — he slows down when describing the two-handed grip on the cup",
   scene_summary: "A small home kitchen; a pot of masala chai simmering, whole spices beside it.",

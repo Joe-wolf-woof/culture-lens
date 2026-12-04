@@ -5,7 +5,7 @@
  * 出力: 字幕 + Three.js 空間タグピン
  */
 import * as THREE from 'three';
-import { extendedTranslate, getApiKey, setApiKey, hasApiKey, pickDemoSample } from './engine/translate-engine.js?v=20261204-2';
+import { extendedTranslate, getApiKey, setApiKey, hasApiKey, pickDemoSample } from './engine/translate-engine.js?v=20261204-3';
 
 const $ = (id) => document.getElementById(id);
 const video = $('camera');
@@ -1733,7 +1733,8 @@ function renderDemoCompare() {
   if (ext.title) extHtml += `<h4>${escapeHtml(ext.title)}</h4>`;
   extHtml += demoPracticalLines(ext.practical);
   if (ext.literal_translation) extHtml += `<p>${escapeHtml(ext.literal_translation)}</p>`;
-  if (ext.extended_translation) extHtml += `<p>${escapeHtml(ext.extended_translation)}</p>`;
+  // 足された背景だけを塗る。直訳の文は塗らない（直訳列と同じ文に見えないようにする）
+  if (ext.extended_translation) extHtml += `<p class="demo-cmp-added">${escapeHtml(ext.extended_translation)}</p>`;
   if (ext.scene_summary) extHtml += `<div class="demo-cmp-section"><h5>${escapeHtml(tr('demo_compare_scene'))}</h5><p>${escapeHtml(ext.scene_summary)}</p></div>`;
   if (ext.tags && ext.tags.length) {
     extHtml += `<div class="demo-cmp-section"><h5>${escapeHtml(tr('demo_compare_tags'))}</h5>` + ext.tags.map((tag) =>

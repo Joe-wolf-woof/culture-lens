@@ -298,6 +298,8 @@ p, #spot-extended, .muted { text-wrap: pretty; }
 .demo-cmp-col h3 { font-size: 16px; color: var(--c-gold-ink); margin-bottom: 6px; }
 .demo-cmp-col h4 { font-size: 16px; margin-bottom: 6px; }
 .demo-cmp-col p { font-size: 16px; line-height: 1.7; color: var(--c-ink-2); margin: 6px 0; white-space: pre-line; }
+/* 拡張翻訳列のうち、直訳に無い背景だけを塗る（金の線＋Ivory） */
+.demo-cmp-added { background: var(--c-ivory); box-shadow: inset 3px 0 0 var(--c-gold); border-radius: 6px; padding: 6px 8px; }
 /* 比較モーダル（R19）: 直訳列は透明度で薄めず、クリーム面＋Greige Muted の見出しで控えめに。拡張翻訳列は白面＋Gold Ink の見出し */
 .demo-cmp-col:not(.demo-cmp-literal) { background: var(--c-card); }
 .demo-cmp-literal h3 { color: var(--c-muted); }
