@@ -250,17 +250,8 @@ function loadPhotoFile(file) {
   img.src = url;
 }
 
-// 静止画は object-fit: contain で全体表示されるため、写真内の座標(0〜1)を
-// ステージ内の表示矩形に合わせて変換する（レターボックス分の補正）
-function photoStageTransform() {
-  const img = $('photo');
-  const stage = $('stage');
-  const W = stage.clientWidth || 1, H = stage.clientHeight || 1;
-  const iw = img.naturalWidth || W, ih = img.naturalHeight || H;
-  const s = Math.min(W / iw, H / ih);
-  const dw = iw * s, dh = ih * s, ox = (W - dw) / 2, oy = (H - dh) / 2;
-  return (u, v) => ({ fx: (ox + u * dw) / W, fy: (oy + v * dh) / H });
-}
+// ピンの座標は、画像の実表示矩形（写真は contain、カメラは cover）から
+// ステージ上の位置へ戻す。計算そのものは空間タグの節で行う。
 
 /* ---------- 音声入力（語り手の声） ---------- */
 let recognition = null;
@@ -305,50 +296,198 @@ let placedTags = []; // 配置済みタグ（言語切替時にラベルを描�
 
 function resizeGL() {
   const w = canvas.clientWidth, h = canvas.clientHeight;
-  renderer.setSize(w, h, false);
-  cam3d.aspect = w / h;
+  renderer.setSize(w || 1, h || 1, false);
+  cam3d.aspect = w && h ? w / h : 1;
   cam3d.updateProjectionMatrix();
+  // 幅が変わると object-fit の実表示矩形も変わる。ピンを画像座標から置き直す
+  // placedTags が空の初期化中は trackers（この関数より後で宣言）を触らない
+  if (w && h && placedTags.length) relayoutPlacedTags();
 }
 new ResizeObserver(resizeGL).observe(canvas);
+video.addEventListener('loadedmetadata', () => { if (placedTags.length) relayoutPlacedTags(); });
+$('photo').addEventListener('load', () => { if (photoMode && placedTags.length) relayoutPlacedTags(); });
 
+/* 画像内の 0〜1 を、いまステージに描かれている矩形へ合わせる。
+   写真（object-fit: contain）はレターボックス、カメラ（cover）ははみ出した分を除く。
+   映像も写真も無いときはステージ全体をその矩形とする。 */
+function renderedMediaRect() {
+  const stage = $('stage');
+  const W = stage.clientWidth || 1;
+  const H = stage.clientHeight || 1;
+  const full = { ox: 0, oy: 0, dw: W, dh: H, left: 0, top: 0, right: W, bottom: H, W, H };
+  let iw = 0;
+  let ih = 0;
+  let fit = 'contain';
+  if (photoMode) {
+    const img = $('photo');
+    iw = (img && img.naturalWidth) || 0;
+    ih = (img && img.naturalHeight) || 0;
+    fit = 'contain';
+  } else if (video && video.videoWidth && !video.classList.contains('hidden')) {
+    iw = video.videoWidth;
+    ih = video.videoHeight;
+    fit = 'cover';
+  }
+  if (!iw || !ih) return full;
+  const scale = fit === 'contain' ? Math.min(W / iw, H / ih) : Math.max(W / iw, H / ih);
+  const dw = iw * scale;
+  const dh = ih * scale;
+  const ox = (W - dw) / 2;
+  const oy = (H - dh) / 2;
+  return {
+    ox, oy, dw, dh, W, H,
+    left: Math.max(0, ox),
+    top: Math.max(0, oy),
+    right: Math.min(W, ox + dw),
+    bottom: Math.min(H, oy + dh),
+  };
+}
+function imageToWorld(u, v) {
+  const r = renderedMediaRect();
+  const uu = Math.min(1, Math.max(0, Number(u) || 0));
+  const vv = Math.min(1, Math.max(0, Number(v) || 0));
+  let px = r.ox + uu * r.dw;
+  let py = r.oy + vv * r.dh;
+  const padX = Math.min(6, Math.max(0, (r.right - r.left) / 4));
+  const padY = Math.min(6, Math.max(0, (r.bottom - r.top) / 4));
+  px = Math.min(r.right - padX, Math.max(r.left + padX, px));
+  py = Math.min(r.bottom - padY, Math.max(r.top + padY, py));
+  const fx = px / r.W;
+  const fy = py / r.H;
+  const dist = 5; // カメラ z=5、タグ面は z=0
+  const halfH = dist * Math.tan(THREE.MathUtils.degToRad(cam3d.fov / 2));
+  const halfW = halfH * (cam3d.aspect || 1);
+  return { ax: (fx - 0.5) * 2 * halfW, ay: (0.5 - fy) * 2 * halfH, halfW, halfH };
+}
+// 右端に近いピンはラベルをドットの左へ出す。全体が映像の内側に収まるようずらす
+function labelOffset(ax, ay, halfW, halfH, labelHalfW, labelHalfH) {
+  const margin = 0.05;
+  const gap = 0.12;
+  const nearRight = ax > halfW * 0.42;
+  const overflowsRight = ax + labelHalfW > halfW - margin;
+  let centerX = (nearRight || overflowsRight) ? ax - labelHalfW - gap : ax;
+  const minX = -halfW + margin + labelHalfW;
+  const maxX = halfW - margin - labelHalfW;
+  centerX = minX <= maxX ? Math.min(maxX, Math.max(minX, centerX)) : 0;
+  let centerY = ay + labelHalfH + gap;
+  const minY = -halfH + margin + labelHalfH;
+  const maxY = halfH - margin - labelHalfH;
+  if (centerY > maxY) centerY = ay - labelHalfH - gap;
+  centerY = minY <= maxY ? Math.min(maxY, Math.max(minY, centerY)) : 0;
+  return { labelX: centerX - ax, labelDy: centerY - ay };
+}
+const LABEL_FONT = 'bold 28px sans-serif';
+const LABEL_TEXT_MAX = 390; // テクスチャ内の文字幅。超えたら2行、まだ収まらなければ …
+function fitLabelLines(widthOf, text, maxWidth) {
+  const raw = String(text || '');
+  if (!raw || widthOf(raw) <= maxWidth) return [raw];
+  const tokens = raw.includes(' ') ? raw.split(/(\s+)/).filter(Boolean) : Array.from(raw);
+  function take(start) {
+    let s = '';
+    let i = start;
+    while (i < tokens.length) {
+      const next = s + tokens[i];
+      if (s && widthOf(next) > maxWidth) break;
+      s = next;
+      i += 1;
+      if (widthOf(s) > maxWidth) break;
+    }
+    return { s, i };
+  }
+  const first = take(0);
+  const line1 = first.s.replace(/\s+$/g, '');
+  if (first.i >= tokens.length && widthOf(line1) <= maxWidth) return [line1];
+  const second = take(first.i);
+  let line2 = second.s.replace(/\s+$/g, '');
+  const more = second.i < tokens.length || widthOf(line2) > maxWidth || widthOf(line1) > maxWidth;
+  if (more) {
+    const ell = '…';
+    const source = (second.i < tokens.length ? line2 + tokens.slice(second.i).join('') : line2) || line1;
+    let acc = '';
+    let base = line2;
+    if (widthOf(line1) > maxWidth && !line2) base = line1;
+    const body = base || source;
+    for (const ch of Array.from(body)) {
+      if (widthOf(acc + ch + ell) > maxWidth) break;
+      acc += ch;
+    }
+    line2 = (acc || Array.from(body)[0] || '') + ell;
+    if (widthOf(line1) > maxWidth && !second.s) return [line2];
+  }
+  return line2 ? [line1, line2] : [line1];
+}
 function makeLabelTexture(title, idx) {
+  const scratch = document.createElement('canvas').getContext('2d');
+  scratch.font = LABEL_FONT;
+  const lines = fitLabelLines((s) => scratch.measureText(s).width, title, LABEL_TEXT_MAX);
+  const two = lines.length > 1 && lines[1];
   const c = document.createElement('canvas');
-  c.width = 512; c.height = 128;
+  c.width = 512;
+  c.height = two ? 168 : 120;
   const g = c.getContext('2d');
+  g.clearRect(0, 0, c.width, c.height);
   g.fillStyle = 'rgba(10,12,16,0.82)';
-  g.beginPath(); g.roundRect(4, 14, 504, 100, 22); g.fill();
+  g.beginPath();
+  g.roundRect(4, 6, 504, c.height - 12, 22);
+  g.fill();
+  const cy = c.height / 2;
   g.fillStyle = '#d29922';
-  g.beginPath(); g.arc(52, 64, 26, 0, Math.PI * 2); g.fill();
-  g.fillStyle = '#111'; g.font = 'bold 40px sans-serif'; g.textAlign = 'center';
-  g.fillText(String(idx + 1), 52, 79);
-  g.fillStyle = '#fff'; g.font = 'bold 30px sans-serif'; g.textAlign = 'left';
-  const t = title.length > 22 ? title.slice(0, 22) + '…' : title;
-  g.fillText(t, 92, 76);
+  g.beginPath();
+  g.arc(46, cy, 22, 0, Math.PI * 2);
+  g.fill();
+  g.fillStyle = '#111';
+  g.font = 'bold 30px sans-serif';
+  g.textAlign = 'center';
+  g.textBaseline = 'middle';
+  g.fillText(String(idx + 1), 46, cy + 1);
+  g.fillStyle = '#fff';
+  g.font = LABEL_FONT;
+  g.textAlign = 'left';
+  g.textBaseline = 'middle';
+  if (two) {
+    g.fillText(lines[0], 80, cy - 18);
+    g.fillText(lines[1], 80, cy + 18);
+  } else {
+    g.fillText(lines[0] || '', 80, cy + 1);
+  }
   const tex = new THREE.CanvasTexture(c);
   tex.colorSpace = THREE.SRGBColorSpace;
-  return tex;
+  return { texture: tex, aspect: c.width / c.height };
 }
-
+function syncAnchorLayout(item) {
+  const { ax, ay, halfW, halfH } = imageToWorld(item.u, item.v);
+  item.anchor.position.set(ax, ay, 0);
+  const aspect = item.labelAspect || (512 / 120);
+  const w = Math.min(1.36, Math.max(0.9, halfW * 0.72));
+  const h = w / aspect;
+  if (!item.labelW || Math.abs(item.labelW - w) > 0.02 || Math.abs((item.labelH || 0) - h) > 0.02) {
+    item.label.geometry.dispose();
+    item.label.geometry = new THREE.PlaneGeometry(w, h);
+    item.labelW = w;
+    item.labelH = h;
+  }
+  const { labelX, labelDy } = labelOffset(ax, ay, halfW, halfH, w / 2, h / 2);
+  item.labelX = labelX;
+  item.label.position.set(labelX, labelDy, 0);
+  const lineY = labelDy - Math.sign(labelDy || 1) * (h / 2);
+  item.lineTopY = lineY;
+  item.line.geometry.setFromPoints([
+    new THREE.Vector3(0, 0.07, 0),
+    new THREE.Vector3(labelX, lineY, 0),
+  ]);
+}
+function relayoutPlacedTags() {
+  const list = trackers.length ? trackers : placedTags;
+  for (const item of list) syncAnchorLayout(item);
+}
 function placeTags(tags) {
   stopTracking(false);
   gyroGroup.remove(tagGroup);
   tagGroup = new THREE.Group();
   tagGroup.position.z = -5;
-  // 画面の横方向の可視範囲（ラベルのはみ出し防止に使う）
-  const halfH = 5 * Math.tan(THREE.MathUtils.degToRad(cam3d.fov / 2));
-  const halfW = halfH * cam3d.aspect;
   const placed = [];
-  // 写真モードでは静止画の表示矩形に合わせて座標を補正する（ライブは恒等変換）
-  const toStage = photoMode ? photoStageTransform() : (u, v) => ({ fx: u, fy: v });
-  tags.forEach((tag, i) => {
-    // AIが返した画像内座標(0〜1)を NDC 経由で空間にピン留めする（固定カメラ近似）
-    const { fx, fy } = toStage(tag.x, tag.y);
-    const ax = (fx - 0.5) * 4.6;
-    const ay = (0.5 - fy) * 3.4;
+  (tags || []).forEach((tag, i) => {
     const anchor = new THREE.Group();
-    anchor.position.set(ax, ay, 0);
-
-    // 実物の位置を示す小さなアンカードット（実物を覆わない）
     const halo = new THREE.Mesh(
       new THREE.CircleGeometry(0.085, 24),
       new THREE.MeshBasicMaterial({ color: 0xd29922, transparent: true, opacity: 0.35 })
@@ -358,36 +497,64 @@ function placeTags(tags) {
       new THREE.MeshBasicMaterial({ color: 0xd29922, transparent: true, opacity: 0.95 })
     );
     anchor.add(halo, dot);
-
-    // ラベルはコンパクトにし、実物の上部に浮かせてリーダーラインで結ぶ
-    // 横方向はラベル全体が画面内に収まるようずらし、ラインを斜めにしてアンカーと結ぶ
-    const labelDy = Math.max(0.3, Math.min(0.52, 1.95 - ay));
-    const labelX = THREE.MathUtils.clamp(ax, -(halfW - 0.85), halfW - 0.85) - ax;
-    const floatGroup = new THREE.Group();
+    const made = makeLabelTexture(tagTitle(tag), i);
     const label = new THREE.Mesh(
-      new THREE.PlaneGeometry(1.55, 0.39),
-      new THREE.MeshBasicMaterial({ map: makeLabelTexture(tagTitle(tag), i), transparent: true })
+      new THREE.PlaneGeometry(1, 1),
+      new THREE.MeshBasicMaterial({ map: made.texture, transparent: true })
     );
-    label.position.set(labelX, labelDy, 0);
-    const lineGeo = new THREE.BufferGeometry().setFromPoints([
-      new THREE.Vector3(0, 0.07, 0),
-      new THREE.Vector3(labelX, Math.max(0.09, labelDy - 0.21), 0),
-    ]);
-    const line = new THREE.Line(lineGeo, new THREE.LineBasicMaterial({ color: 0xd29922, transparent: true, opacity: 0.8 }));
+    label.userData.tagIndex = i;
+    const floatGroup = new THREE.Group();
+    const line = new THREE.Line(
+      new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(0, 0.07, 0), new THREE.Vector3(0, 0.3, 0)]),
+      new THREE.LineBasicMaterial({ color: 0xd29922, transparent: true, opacity: 0.8 })
+    );
     floatGroup.add(line, label);
     floatGroup.userData.phase = i * 1.3;
     anchor.userData.floatGroup = floatGroup;
     anchor.add(floatGroup);
-
     tagGroup.add(anchor);
-    placed.push({ anchor, label, line, labelX, lineTopY: Math.max(0.09, labelDy - 0.21), u: fx, v: fy, tag, idx: i });
+    // u,v は画像内の座標のまま持つ。ステージ上の位置は表示矩形から毎回計算する
+    placed.push({
+      anchor, label, dot, line, labelX: 0, lineTopY: 0,
+      labelAspect: made.aspect, labelW: 0, labelH: 0,
+      u: Math.min(1, Math.max(0, Number(tag.x) || 0)),
+      v: Math.min(1, Math.max(0, Number(tag.y) || 0)),
+      tag, idx: i,
+    });
   });
   gyroGroup.add(tagGroup);
   placedTags = placed;
+  for (const item of placed) syncAnchorLayout(item);
   // 写真モードではラベルを1回配置するだけ（NCC追跡はライブ専用）
   if (photoMode) stopTracking(true);
   else initTrackers(placed);
 }
+// ピン（ラベルか点）をタップしたら、全文を載せたタグカードへ移す。
+// キャンバスは pointer-events: none のままなので、ページのスクロールは奪わない。
+const tagRaycaster = new THREE.Raycaster();
+const tagPointer = new THREE.Vector2();
+$('stage').addEventListener('pointerup', (ev) => {
+  if (!placedTags.length || (ev.target && ev.target.closest && ev.target.closest('button'))) return;
+  const rect = canvas.getBoundingClientRect();
+  if (!rect.width || !rect.height) return;
+  tagPointer.set(
+    ((ev.clientX - rect.left) / rect.width) * 2 - 1,
+    -((ev.clientY - rect.top) / rect.height) * 2 + 1
+  );
+  tagRaycaster.setFromCamera(tagPointer, cam3d);
+  const hits = tagRaycaster.intersectObjects(placedTags.flatMap((p) => [p.label, p.dot]), false);
+  if (!hits.length) return;
+  const item = placedTags.find((p) => p.label === hits[0].object || p.dot === hits[0].object);
+  if (!item) return;
+  document.querySelectorAll('#tag-cards .tag-card').forEach((c) => c.classList.remove('is-picked'));
+  const card = document.querySelector('#tag-cards .tag-card[data-tag-index="' + item.idx + '"]');
+  if (!card) return;
+  card.classList.add('is-picked');
+  card.tabIndex = -1;
+  const title = tagTitle(item.tag);
+  if (title) card.title = title;
+  try { card.focus({ preventScroll: false }); } catch (e) { card.scrollIntoView({ block: 'nearest' }); }
+});
 
 /* ---------- 視覚トラッキング（テンプレートマッチング） ----------
    撮影フレームから各タグ位置の画像パッチを切り出し、現在の映像の中で
@@ -548,21 +715,8 @@ function searchFullFrame(frame, tr) {
 }
 
 function applyAnchorPos(tr) {
-  const ax = (tr.u - 0.5) * 4.6;
-  const ay = (0.5 - tr.v) * 3.4;
-  tr.anchor.position.set(ax, ay, 0);
-  // ラベルの横はみ出し防止オフセットも追従に合わせて更新する
-  const halfH = 5 * Math.tan(THREE.MathUtils.degToRad(cam3d.fov / 2));
-  const halfW = halfH * cam3d.aspect;
-  const labelX = THREE.MathUtils.clamp(ax, -(halfW - 0.85), halfW - 0.85) - ax;
-  if (Math.abs(labelX - tr.labelX) > 0.02) {
-    tr.labelX = labelX;
-    tr.label.position.x = labelX;
-    tr.line.geometry.setFromPoints([
-      new THREE.Vector3(0, 0.07, 0),
-      new THREE.Vector3(labelX, tr.lineTopY, 0),
-    ]);
-  }
+  // 追跡で更新された u,v（画像内）を、いまの表示矩形へ置き直す
+  syncAnchorLayout(tr);
 }
 
 function trackTick() {
@@ -1523,13 +1677,26 @@ document.querySelectorAll('#lang-menu button').forEach((b) => {
 updateLangChip();
 
 // 空間タグのラベルだけを現在の言語で描き直す（配置とトラッキングは維持する）
+function applyLabelTexture(item) {
+  const made = makeLabelTexture(tagTitle(item.tag), item.idx);
+  if (item.label.material.map) item.label.material.map.dispose();
+  item.label.material.map = made.texture;
+  item.label.material.needsUpdate = true;
+  item.labelAspect = made.aspect;
+  item.labelW = 0;
+}
 function refreshTagLabels() {
-  for (const p of placedTags) {
-    const tex = makeLabelTexture(tagTitle(p.tag), p.idx);
-    if (p.label.material.map) p.label.material.map.dispose();
-    p.label.material.map = tex;
-    p.label.material.needsUpdate = true;
+  const seen = new Set();
+  for (const p of placedTags.concat(trackers)) {
+    if (seen.has(p.label)) {
+      const src = placedTags.find((q) => q.label === p.label);
+      if (src) { p.labelAspect = src.labelAspect; p.labelW = 0; }
+      continue;
+    }
+    seen.add(p.label);
+    applyLabelTexture(p);
   }
+  if (placedTags.length) relayoutPlacedTags();
 }
 
 // 字幕・タグカード・ギャップ欄を、現在の言語で描き直す
@@ -1566,11 +1733,14 @@ function renderTexts() {
   cards.innerHTML = '';
   $('tags-empty').style.display = r.tags?.length ? 'none' : '';
   // タグカード（R24、V4）: 番号は付けない。「なぜ大切か」は 12px 太字・Gold Ink のラベル行（表示言語）＋本文
-  (r.tags || []).forEach((tag) => {
+  (r.tags || []).forEach((tag, i) => {
     const div = document.createElement('div');
     div.className = 'tag-card';
+    div.dataset.tagIndex = String(i);
+    const fullTitle = tagTitle(tag);
+    if (fullTitle) div.title = fullTitle; // ピン側で省略した全文
     const why = tagWhy(tag);
-    div.innerHTML = `<h3>${escapeHtml(tagTitle(tag))}</h3><p>${escapeHtml(tagDesc(tag))}</p>` +
+    div.innerHTML = `<h3>${escapeHtml(fullTitle)}</h3><p>${escapeHtml(tagDesc(tag))}</p>` +
       (why ? `<p class="why-label" lang="${DOC_LANG[resultLang] || 'en'}">${escapeHtml(tr('demo_compare_why'))}</p><p class="why">${escapeHtml(why)}</p>` : '');
     cards.appendChild(div);
   });

@@ -138,7 +138,7 @@ button.ghost { background: transparent; }
 #photo-thumbs { display: flex; gap: 6px; flex-wrap: wrap; }
 #photo-thumbs img { width: 56px; height: 56px; object-fit: cover; border-radius: 8px; border: 2px solid var(--c-border); cursor: pointer; }
 #photo-thumbs img.active { border-color: var(--c-gold); }
-#gl { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+#gl { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; } /* タップは #stage で受ける。キャンバスがスクロールを奪わない */
 #status-chip { position: absolute; top: 10px; left: 10px; z-index: 5; max-width: calc(100% - 150px); line-height: 1.5; overflow-wrap: break-word; background: rgba(0,0,0,.65); color: #fff; padding: 5px 10px; border-radius: 12px; font-size: 12px; }
 /* カメラ失敗: 映像の中央にアイコン付きのカード。上端のチップは隠す（390px で映像に埋もれないようにする） */
 #camera-error { position: absolute; z-index: 8; left: 50%; top: 50%; transform: translate(-50%, -50%); width: min(88%, 360px); max-height: calc(100% - 32px); overflow: auto; display: flex; flex-direction: column; align-items: center; gap: 8px; text-align: center; background: var(--c-card); color: var(--c-ink); border: 1px solid var(--c-border); border-radius: 12px; padding: 16px 14px; box-shadow: var(--shadow-card); }
@@ -175,6 +175,7 @@ input[type="checkbox"] { width: 18px; height: 18px; flex: none; accent-color: va
 .muted { color: var(--c-muted); font-size: 16px; line-height: 1.7; }
 .hidden { display: none !important; }
 .tag-card { border: 1px solid var(--c-border); border-left: 4px solid var(--c-gold); border-radius: 8px; padding: 12px; margin: 6px 0; background: var(--c-sunken); }
+.tag-card.is-picked { outline: 2px solid var(--c-gold); outline-offset: 2px; }
 .tag-card h3 { font-size: 16px; margin: 0 0 6px; }
 .tag-card p { font-size: 16px; line-height: 1.7; color: var(--c-ink-2); }
 /* 「なぜ大切か」（R24、V4）: 本文と区別するため 12px 太字・Gold Ink のラベル行（リスト見出しと同じ扱い）＋本文 */
