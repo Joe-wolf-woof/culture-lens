@@ -945,10 +945,28 @@ function updateKeylessNotice() {
   const box = $('keyless-notice');
   if (!box) return;
   const a = currentAccess();
-  if (!a.showKeylessNotice) { box.classList.add('hidden'); box.textContent = ''; return; }
-  box.textContent = tr(facilityContext ? 'keyless_notice_facility' : 'keyless_notice_plain');
+  const text = $('keyless-notice-text');
+  const btn = $('btn-try-demo');
+  if (!a.showKeylessNotice) { box.classList.add('hidden'); return; }
+  if (text) {
+    text.textContent = tr(facilityContext ? 'keyless_notice_facility' : 'keyless_notice_plain');
+    text.lang = DOC_LANG[resultLang] || 'en';
+  }
+  if (btn) {
+    btn.textContent = tr('try_demo');
+    btn.lang = DOC_LANG[resultLang] || 'en';
+  }
   box.classList.remove('hidden');
 }
+function tryDemoFromNotice() {
+  const box = $('chk-demo');
+  if (box) box.checked = true;
+  updateKeylessNotice();
+  renderControlsTexts();
+  updateTranslateEnabled();
+  runTranslate();
+}
+$('btn-try-demo').addEventListener('click', tryDemoFromNotice);
 function showAiKeyRequiredGuidance() {
   updateKeylessNotice();
   $('status-chip').textContent = tr(hasRegisteredContent ? 'key_required_status_registered' : 'key_required_status');
