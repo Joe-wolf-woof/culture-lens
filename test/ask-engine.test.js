@@ -83,21 +83,47 @@ test('zh and ko fall back to English answers', () => {
   assert.match(built.parts[0].text, /英語で書く/);
 });
 
-test('demo answers differ by question and are marked as examples', () => {
-  const a = engine.demoAnswer('なぜ天丼は、丼ひとつで食べるようになったのでしょうか？');
-  const b = engine.demoAnswer('天丼のタレは、なぜ甘辛いのですか？');
-  const c = engine.demoAnswer('これは何に使うものですか？');
-  assert.notEqual(a.answer_ja, b.answer_ja);
-  assert.notEqual(a.answer_ja, c.answer_ja);
-  assert.equal(a.source, 'demo');
-  assert.equal(b.source, 'demo');
-  assert.ok(a.next_questions.length >= 2 && a.next_questions.length <= 3);
-  const tendonQ = 'なぜ天丼は、丼ひとつで食べるようになったのでしょうか？';
-  const level1 = engine.demoAnswer(tendonQ, 1);
-  const level2 = engine.demoAnswer(tendonQ, 2);
-  assert.notEqual(level1.next_questions[0].q_ja, level2.next_questions[0].q_ja);
-  const sauce1 = engine.demoAnswer('天丼のタレは、なぜ甘辛いのですか？', 1);
-  assert.notEqual(level1.next_questions[0].q_ja, sauce1.next_questions[0].q_ja);
+test('every demo sample hook stays on that subject in ja and en', () => {
+  const mark = {
+    bear: { ja: /熊|八雲/, en: /bear|Yakumo/i },
+    tea: { ja: /茶/, en: /tea|matcha/i },
+    sushi: { ja: /寿司/, en: /sushi/i },
+    shrine: { ja: /神社|鳥居/, en: /shrine|torii/i },
+    wagashi: { ja: /菓子/, en: /wagashi|sweet/i },
+    izakaya: { ja: /居酒屋/, en: /izakaya/i },
+  };
+  for (const id of engine.SAMPLE_IDS) {
+    const hooks = engine.sampleHooks(id);
+    for (const lang of ['ja', 'en']) {
+      const byHook = engine.demoAnswer(hooks[lang], 1);
+      const byId = engine.demoAnswer(hooks[lang], 1, id);
+      const text = (row) => (lang === 'ja' ? row.answer_ja : row.answer);
+      const chip = (row) => (lang === 'ja' ? row.next_questions[0].q_ja : row.next_questions[0].q);
+      assert.match(text(byHook), mark[id][lang], id + ' ' + lang + ' hook');
+      assert.match(text(byId), mark[id][lang], id + ' ' + lang + ' id');
+      assert.match(chip(byHook), mark[id][lang], id + ' ' + lang + ' chip');
+      assert.equal(byHook.source, 'demo');
+    }
+    const level2 = engine.demoAnswer(hooks.ja, 2, id);
+    assert.notEqual(level2.next_questions[0].q_ja, engine.demoAnswer(hooks.ja, 1, id).next_questions[0].q_ja);
+  }
+  const bearJa = engine.demoAnswer(engine.sampleHooks('bear').ja, 1);
+  assert.equal(engine.subjectFor(engine.sampleHooks('bear').ja), 'bear');
+  assert.doesNotMatch(bearJa.answer_ja, /天丼|天ぷら/);
+  assert.doesNotMatch(bearJa.next_questions[0].q_ja, /天丼|天ぷら/);
+});
+
+test('a label that crosses the ask button shifts clear of it', () => {
+  const shift = engine.shiftLabelOffButton(
+    { cx: 1.2, cy: -0.4, hw: 0.6, hh: 0.15 },
+    { minX: 1.4, maxX: 2.1, minY: -0.7, maxY: -0.2 }
+  );
+  assert.ok(shift.dx < 0);
+  const clear = engine.shiftLabelOffButton(
+    { cx: -1, cy: 0.8, hw: 0.2, hh: 0.1 },
+    { minX: 1.4, maxX: 2.1, minY: -0.7, maxY: -0.2 }
+  );
+  assert.equal(clear.dx, 0);
 });
 
 test('long edge scales down to about 1024 and leaves smaller frames alone', () => {

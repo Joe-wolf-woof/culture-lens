@@ -524,11 +524,10 @@
       subject.textContent = pendingAskReport.question + '\n' + pendingAskReport.answer;
       subject.classList.remove('hidden');
     }
-    var privacy = t('report_privacy');
     var privacyEl = document.getElementById('report-privacy');
-    if (privacyEl) privacyEl.textContent = privacy;
+    if (privacyEl) privacyEl.textContent = t('report_privacy');
     var intro = document.getElementById('report-intro');
-    if (intro) intro.textContent = privacy;
+    if (intro) intro.classList.add('hidden');
     var title = document.getElementById('report-title');
     if (title) title.textContent = t('report_answer');
     var st = document.getElementById('report-status');
@@ -541,6 +540,22 @@
     pendingAskReport = null;
     var modal = document.getElementById('report');
     if (modal) modal.classList.remove('ask-report-mode');
+    var intro = document.getElementById('report-intro');
+    if (intro) intro.classList.remove('hidden');
+  }
+
+  function showReportStatus(st, text, ok) {
+    if (!st) return;
+    st.textContent = text;
+    st.classList.remove('hidden');
+    st.classList.toggle('ok', !!ok);
+    st.classList.toggle('ng', !ok);
+    var box = st.closest('.modal-box') || st.parentElement;
+    if (box && box.scrollHeight > box.clientHeight + 1) {
+      st.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+    } else {
+      try { st.scrollIntoView({ block: 'center', inline: 'nearest' }); } catch (e) { /* 古いブラウザではそのまま */ }
+    }
   }
 
   async function submitAskReport() {
@@ -549,24 +564,20 @@
     var Metrics = global.CultureLensMetrics;
     var failed = uiLang() === 'ja' ? '報告を送れませんでした。質問はそのまま残っています。' : 'The report could not be sent. Your question is still here.';
     if (!pending || !Metrics || !Metrics.buildAskReport || !Metrics.createSender) {
-      if (st) { st.textContent = failed; st.classList.remove('hidden'); st.classList.add('ng'); }
+      showReportStatus(st, failed, false);
       return;
     }
     var payload = Metrics.buildAskReport(pending);
     var packed = payload ? JSON.stringify(payload) : '';
     if (!payload || packed.indexOf('inline_data') !== -1 || packed.indexOf('data:image') !== -1) {
-      if (st) { st.textContent = failed; st.classList.remove('hidden'); st.classList.add('ng'); }
+      showReportStatus(st, failed, false);
       return;
     }
-    if (st) { st.textContent = uiLang() === 'ja' ? '送っています…' : 'Sending…'; st.classList.remove('hidden'); }
+    showReportStatus(st, uiLang() === 'ja' ? '送っています…' : 'Sending…', true);
     var res = await Metrics.createSender().sendReport(payload);
-    if (st) {
-      st.textContent = res && res.ok
-        ? (uiLang() === 'ja' ? '報告を送りました。' : 'The report was sent.')
-        : failed;
-      st.classList.toggle('ok', !!(res && res.ok));
-      st.classList.toggle('ng', !(res && res.ok));
-    }
+    showReportStatus(st, res && res.ok
+      ? (uiLang() === 'ja' ? '報告を送りました。' : 'The report was sent.')
+      : failed, !!(res && res.ok));
   }
 
   function bindAskReport() {
@@ -896,11 +907,14 @@
     paintChrome();
     if (previewMode) return;
     try {
+      var shown = p && p.getResult ? p.getResult() : null;
+      if (demo && !state.demoSubject) state.demoSubject = engine().subjectFor(text, shown && shown.sample_id);
       var result = await engine().askAboutScene({
         question: text,
         lang: lang(),
         depth: depth,
         demo: demo,
+        sampleId: demo ? (state.demoSubject || (shown && shown.sample_id) || '') : '',
         frame: depth < 2 && state.target ? state.target.frame : null,
         contextText: contextText(),
         registeredText: registeredText(),
@@ -1214,7 +1228,7 @@
     sync();
   }
 
-  var api = { sync: sync, preview: preview, openFrom: openFrom };
+  var api = { sync: sync, preview: preview, openFrom: openFrom, placeButton: placeSceneButton };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   global.CultureLensAsk = api;
   if (typeof document !== 'undefined') {

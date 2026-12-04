@@ -292,6 +292,8 @@ body[data-ask-preview] #status-chip { z-index: 6; }
 #report.ask-report-mode #report-category,
 #report.ask-report-mode #report-text-label,
 #report.ask-report-mode #report-text { display: none; }
+#report.ask-report-mode .modal-box { max-height: calc(100dvh - 24px); }
+#report.ask-report-mode #report-status:not(.hidden) { scroll-margin-bottom: 12px; }
 .ask-depth-end {
   margin: 8px 0;
   color: var(--c-ink-2);

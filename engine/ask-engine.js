@@ -151,28 +151,110 @@
     };
   }
 
+  /* 見本の話題。PR #4 の pickDemoSample と同じ id と、各見本の好奇心フック。
+     質問文の部分一致（「勘違い」の「違」など）では話題を決めない。 */
+  var SAMPLE_SUBJECTS = {
+    bear: {
+      hooks: {
+        ja: 'あなたの土地の土産で、実際より古いものだと勘違いされがちなものは何ですか？',
+        en: 'Which souvenir from your home is mistaken for something older than it is?',
+      },
+      answer: 'This example is about the Yakumo souvenir bear. It was carved as a winter side job and sold to travelers. It is not, by itself, an Ainu rite.',
+      answer_ja: 'これは八雲の木彫り熊の例示です。冬の副業として彫られ、旅人に売られた土産で、それだけでアイヌの儀式というわけではありません。',
+      chips: [
+        { q: 'Who carved the Yakumo souvenir bear?', q_ja: '八雲の木彫り熊は、だれが彫ったのですか？' },
+        { q: 'Why is this bear sold as a souvenir?', q_ja: 'この熊は、なぜ土産として売られたのですか？' },
+        { q: 'How is the Yakumo bear different from Ainu carving?', q_ja: '八雲の熊と、アイヌの木彫りは、どう違うのですか？' },
+        { q: 'What is the salmon doing in the bear’s mouth?', q_ja: '熊がくわえている鮭には、どんな意味がありますか？' },
+      ],
+    },
+    tea: {
+      hooks: {
+        ja: 'お客様のために用意するもので、手間が見えないようにしているものは何ですか？',
+        en: 'What do you prepare for a guest so that the effort stays almost invisible?',
+      },
+      answer: 'This example is about matcha and the tea ceremony. The tea is whisked, not steeped, and the quiet preparation is the hospitality.',
+      answer_ja: 'これは抹茶と茶道の例示です。お茶は浸さず茶筅で点て、静かな仕込みそのものがもてなしになります。',
+      chips: [
+        { q: 'Why turn the tea bowl before you drink?', q_ja: '茶碗は、なぜ飲む前に回すのですか？' },
+        { q: 'What is the bamboo whisk for?', q_ja: '茶筅は、何をするためのものですか？' },
+        { q: 'Why should the host’s work stay invisible?', q_ja: 'もてなす側の手間は、なぜ見えない方がよいのですか？' },
+        { q: 'Is the tea meant to be bitter?', q_ja: 'このお茶は、苦いのが普通ですか？' },
+      ],
+    },
+    sushi: {
+      hooks: {
+        ja: '家で手づかみにする食べものは、何ですか？',
+        en: 'When you eat with your hands at home, which food is it?',
+      },
+      answer: 'This example is about sushi. Vinegared rice is the dish, and the fish on top should stay cool while the rice is just warm.',
+      answer_ja: 'これは寿司の例示です。主は酢飯で、上の魚は冷たく、ご飯は人肌が目安です。',
+      chips: [
+        { q: 'Why is the rice the main part of sushi?', q_ja: '寿司では、なぜご飯が主なのですか？' },
+        { q: 'Where should the soy sauce go?', q_ja: '醤油は、寿司のどこにつけるのですか？' },
+        { q: 'Why is there wasabi between the rice and the fish?', q_ja: 'ご飯と魚の間のわさびは、何のためですか？' },
+        { q: 'Should sushi be eaten by hand?', q_ja: '寿司は、手で食べてよいのですか？' },
+      ],
+    },
+    shrine: {
+      hooks: {
+        ja: '入る前に、一拍おく場所はどこですか？',
+        en: 'Where do you pause for a moment before you go in?',
+      },
+      answer: 'This example is about a shrine. Under the torii, people walk along the side and leave the center of the path open.',
+      answer_ja: 'これは神社の例示です。鳥居の下では端を歩き、参道の真ん中は空けておきます。',
+      chips: [
+        { q: 'Why leave the middle of the shrine path open?', q_ja: '神社の参道は、なぜ真ん中を空けるのですか？' },
+        { q: 'What does passing under the torii mean?', q_ja: '鳥居をくぐることは、何を意味しますか？' },
+        { q: 'How short is a shrine visit meant to be?', q_ja: '参拝は、どのくらい短い挨拶なのですか？' },
+        { q: 'Where do you stand to offer a coin?', q_ja: '賽銭は、どこで入れるのですか？' },
+      ],
+    },
+    wagashi: {
+      hooks: {
+        ja: '家にある菓子で、特定の月と結びついているものは何ですか？',
+        en: 'Which sweet at home is tied to a particular month?',
+      },
+      answer: 'This example is about wagashi. The sweet is shaped like the season, so you see the month before you taste it.',
+      answer_ja: 'これは和菓子の例示です。形は季節を写し、味の前に今の月が目に入るように作ります。',
+      chips: [
+        { q: 'Why does the sweet change shape each month?', q_ja: '和菓子の形は、なぜ月ごとに変わるのですか？' },
+        { q: 'What is the plate doing for the sweet?', q_ja: '皿は、菓子のために何をしているのですか？' },
+        { q: 'Why is wagashi eaten with unsweetened tea?', q_ja: '和菓子は、なぜ甘くしないお茶と食べるのですか？' },
+        { q: 'Is the sweet supposed to be very sweet?', q_ja: 'この菓子は、かなり甘いのが普通ですか？' },
+      ],
+    },
+    izakaya: {
+      hooks: {
+        ja: '何を頼むか決める前に、テーブルへ先に来るものは何ですか？',
+        en: 'What is the first thing that arrives at your table before you have chosen?',
+      },
+      answer: 'This example is about an izakaya. Small dishes are for sharing, and a first plate arrives before you order, as the sign that the seat is yours.',
+      answer_ja: 'これは居酒屋の例示です。料理は分けて食べ、頼む前に小さなお皿が出て、席に着いた合図になります。',
+      chips: [
+        { q: 'Is the first izakaya plate free?', q_ja: '居酒屋の最初の一皿は、無料ですか？' },
+        { q: 'Why order several small plates?', q_ja: '居酒屋では、なぜ小さい皿を何枚も頼むのですか？' },
+        { q: 'Can you refuse the first plate?', q_ja: '最初に出た皿は、断ってよいのですか？' },
+        { q: 'What is the seat charge for?', q_ja: '席料は、何の代金なのですか？' },
+      ],
+    },
+    tendon: {
+      hooks: { ja: '', en: '' },
+      answer: 'This example is about tendon, tempura set over rice in one bowl with a sweet-savory sauce.',
+      answer_ja: 'これは天丼の例示です。天ぷらをご飯にのせ、甘辛いタレをかけた丼ひとつです。',
+      chips: [
+        { q: 'Why is the tendon sauce sweet and savory?', q_ja: '天丼のタレは、なぜ甘辛いのですか？' },
+        { q: 'How is tempura different from tendon?', q_ja: '天ぷらと天丼は、どう違うのですか？' },
+        { q: 'Why did tendon become a one-bowl meal?', q_ja: '天丼は、なぜ丼ひとつで食べる形になったのですか？' },
+        { q: 'Which vegetables are usually on a tendon?', q_ja: '天丼の上には、どんな野菜が多いですか？' },
+      ],
+    },
+  };
+
   var DEMO_CHIPS = {
-    tendon: [
-      { q: 'Why is the tendon sauce sweet and savory?', q_ja: '天丼のタレは、なぜ甘辛いのですか？' },
-      { q: 'How is tempura different from tendon?', q_ja: '天ぷらと天丼は、どう違うのですか？' },
-      { q: 'Why did this become a one-bowl meal?', q_ja: 'なぜ丼ひとつで食べる形になったのですか？' },
-      { q: 'Which vegetables are usually on top?', q_ja: '上に乗せる野菜は、何が多いですか？' },
-    ],
-    tare: [
-      { q: 'Why does the tempura batter stay crisp?', q_ja: '天ぷらの衣はなぜ、さくさくになるの？' },
-      { q: 'How is the sauce made?', q_ja: 'タレは、どうやって作るの？' },
-      { q: 'Does every shop use the same sauce?', q_ja: 'タレの味は、店ごとに違うのですか？' },
-      { q: 'Why mix sugar with soy sauce?', q_ja: 'なぜ醤油に砂糖を加えるのですか？' },
-    ],
-    diff: [
-      { q: 'Why is the sauce sweet and savory?', q_ja: '天丼のタレは、なぜ甘辛いのですか？' },
-      { q: 'What vegetables are typical on a tendon?', q_ja: '天丼には、どんな野菜が乗ることが多いですか？' },
-      { q: 'Is tempura eaten without rice?', q_ja: '天ぷらは、ご飯なしでも食べるのですか？' },
-      { q: 'When did tendon become common?', q_ja: '天丼は、いつごろからあるのですか？' },
-    ],
     generic: [
       { q: 'What is the story behind this?', q_ja: 'これには、どんな背景がありますか？' },
-      { q: 'How do people usually eat this?', q_ja: 'ふつうは、どうやって食べるのですか？' },
+      { q: 'How do people usually eat or use this?', q_ja: 'ふつうは、どうやって食べる、または使うのですか？' },
       { q: 'Who usually makes this?', q_ja: 'これは、だれが作ることが多いですか？' },
       { q: 'What should I notice first?', q_ja: '最初に、どこを見るとよいですか？' },
     ],
@@ -185,55 +267,58 @@
     return out;
   }
 
-  function demoBank(question) {
-    var q = String(question || '');
-    if (/タレ|甘辛|sauce/i.test(q)) return 'tare';
-    if (/違|difference|天ぷらと天丼/i.test(q)) return 'diff';
-    if (/天丼|tendon|丼|天井/i.test(q)) return 'tendon';
-    return 'generic';
+  function shiftLabelOffButton(label, button) {
+    if (!label || !button) return { dx: 0, dy: 0 };
+    var gap = 0.06;
+    var left = label.cx - label.hw;
+    var right = label.cx + label.hw;
+    var bottom = label.cy - label.hh;
+    var top = label.cy + label.hh;
+    var hits = right > button.minX && left < button.maxX && top > button.minY && bottom < button.maxY;
+    if (!hits) return { dx: 0, dy: 0 };
+    return { dx: (button.minX - gap) - right, dy: 0 };
   }
 
-  function demoAnswer(question, depth) {
+  function sampleHooks(id) {
+    var row = SAMPLE_SUBJECTS[id];
+    return row ? { ja: row.hooks.ja, en: row.hooks.en } : null;
+  }
+
+  function subjectFor(question, sampleId) {
+    if (sampleId && SAMPLE_SUBJECTS[sampleId]) return sampleId;
     var q = String(question || '');
-    var bank = demoBank(q);
-    var chips = chipsForDepth(DEMO_CHIPS[bank], depth);
-    if (bank === 'tare') {
+    var ids = Object.keys(SAMPLE_SUBJECTS);
+    for (var i = 0; i < ids.length; i++) {
+      var hooks = SAMPLE_SUBJECTS[ids[i]].hooks;
+      if (hooks.ja && q.indexOf(hooks.ja) !== -1) return ids[i];
+      if (hooks.en && q.indexOf(hooks.en) !== -1) return ids[i];
+    }
+    if (/天丼|tendon\b|tempura rice bowl/i.test(q)) return 'tendon';
+    return '';
+  }
+
+  function demoAnswer(question, depth, sampleId) {
+    var q = String(question || '');
+    var id = subjectFor(q, sampleId);
+    var row = id && SAMPLE_SUBJECTS[id];
+    var chips = chipsForDepth(row ? row.chips : DEMO_CHIPS.generic, depth);
+    if (row) {
       return {
-        answer: 'In general, the sweet-savory tare — soy sauce, mirin and sugar — soaks into the crisp coating while still tasting right with the rice. The sweetness softens the weight of the oil and makes the bowl easy to finish.',
-        answer_ja: '一般的には、醤油・みりん・砂糖を合わせた甘辛いタレが、衣に染み込みながらもご飯とよく合うためとされています。甘さが油の重さを和らげ、最後まで食べやすくする役割もあります。',
+        answer: row.answer,
+        answer_ja: row.answer_ja,
         next_questions: chips,
         grounding: 'ai',
-        scene_note: 'A bowl of tendon: shrimp and vegetable tempura over rice with tare.',
-        source: 'demo',
-      };
-    }
-    if (bank === 'diff') {
-      return {
-        answer: 'Tempura is the fried seafood and vegetables on their own. Tendon is those pieces set over rice in one bowl and finished with tare, so the meal is complete without another dish.',
-        answer_ja: '天ぷらは海老や野菜を揚げたものそのものです。天丼はそれをご飯にのせ、タレをかけて丼ひとつにまとめたもので、別の皿がなくても一膳になります。',
-        next_questions: chips,
-        grounding: 'ai',
-        scene_note: 'Tendon, a tempura rice bowl.',
-        source: 'demo',
-      };
-    }
-    if (bank === 'tendon') {
-      return {
-        answer: 'In general, people working in Edo-period Tokyo needed a meal they could eat quickly with one hand on a short break, and putting rice and a topping in one bowl is told as the start of donburi. Tendon spread as tempura set over rice and finished with a sweet-savory sauce.',
-        answer_ja: '一般的には、江戸時代の江戸で働く人たちが、短い昼休みに片手で素早く食べられるよう、ご飯とおかずを一つの器にまとめたのが丼物の始まりとされています。天丼は天ぷらをご飯にのせ、甘辛いタレをかけた形で広まりました。',
-        next_questions: chips,
-        grounding: 'both',
-        scene_note: 'Two shrimp and seasonal vegetables fried and set over rice with tare. This is example data.',
+        scene_note: id,
         source: 'demo',
       };
     }
     var short = q.replace(/\s+/g, ' ').slice(0, 80);
     return {
-      answer: 'This is example data, not a live answer. A connected AI would answer "' + short + '" from the picture and any registered notes, and would offer two or three follow-up questions.',
-      answer_ja: 'これは例示データで、本番の回答ではありません。AIをつなぐと、「' + short + '」に対して、映像と登録情報をもとに答え、次の質問を2〜3個添えます。',
+      answer: 'This is example data, not a live answer. A connected AI would answer "' + short + '" from the picture and any registered notes.',
+      answer_ja: 'これは例示データで、本番の回答ではありません。AIをつなぐと、「' + short + '」に対して、映像と登録情報をもとに答えます。',
       next_questions: chips,
       grounding: 'ai',
-      scene_note: 'Example scene note for a follow-up that does not resend the image.',
+      scene_note: 'example',
       source: 'demo',
     };
   }
@@ -304,7 +389,7 @@
     }
     var built = buildAskParts(opts);
     if (opts.demo) {
-      var sample = demoAnswer(opts.question || '', depth);
+      var sample = demoAnswer(opts.question || '', depth, opts.sampleId);
       if (built.hadRegistered && sample.grounding === 'ai' && /天丼|tendon|丼/.test(opts.question || '')) sample.grounding = 'both';
       return normalizeAskResult(sample, { hadRegistered: built.hadRegistered, source: 'demo' });
     }
@@ -335,6 +420,10 @@
     normalizeAskResult: normalizeAskResult,
     demoAnswer: demoAnswer,
     chipsForDepth: chipsForDepth,
+    subjectFor: subjectFor,
+    sampleHooks: sampleHooks,
+    shiftLabelOffButton: shiftLabelOffButton,
+    SAMPLE_IDS: Object.keys(SAMPLE_SUBJECTS).filter(function (id) { return id !== 'tendon'; }),
     askAboutScene: askAboutScene,
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
