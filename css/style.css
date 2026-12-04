@@ -212,6 +212,8 @@ input[type="checkbox"] { width: 18px; height: 18px; flex: none; accent-color: va
 .cmp-tag { display: inline-block; font-size: 12px; font-weight: 700; background: var(--c-ivory); border: 1px solid var(--c-border); border-radius: 6px; padding: 1px 6px; margin-right: 6px; vertical-align: middle; }
 
 #keyless-notice { margin: 12px 12px 0; padding: 12px; border: 1px solid var(--c-gold); border-radius: 10px; font-size: 16px; line-height: 1.7; }
+#keyless-notice-text { margin: 0; }
+#btn-try-demo { margin-top: 12px; min-height: 44px; }
 #ai-failure { border-color: var(--c-gold); }
 #ai-failure p { font-size: 16px; line-height: 1.7; color: var(--c-ink-2); }
 
