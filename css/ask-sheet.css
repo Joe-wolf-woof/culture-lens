@@ -270,6 +270,28 @@ body[data-ask-preview] #status-chip { z-index: 6; }
   text-align: left;
   overflow-wrap: anywhere;
 }
+.ask-report {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  margin-top: 4px;
+  padding: 8px 2px;
+  background: transparent;
+  border: none;
+  color: var(--c-gold-ink);
+  font-size: 14px;
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+#report.ask-report-mode #report-reporter-label,
+#report.ask-report-mode #report-reporter,
+#report.ask-report-mode #report-target-label,
+#report.ask-report-mode #report-target,
+#report.ask-report-mode #report-category-label,
+#report.ask-report-mode #report-category,
+#report.ask-report-mode #report-text-label,
+#report.ask-report-mode #report-text { display: none; }
 .ask-depth-end {
   margin: 8px 0;
   color: var(--c-ink-2);

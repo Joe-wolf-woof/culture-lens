@@ -330,7 +330,37 @@
       end.textContent = t('depth_end');
       box.appendChild(end);
     }
+    var report = el('button', 'ask-report');
+    report.type = 'button';
+    report.dataset.action = 'report';
+    report.dataset.depth = String(turn.depth);
+    report.textContent = t('report_answer');
+    box.appendChild(report);
     return box;
+  }
+
+  function sourceLabelFor(turn) {
+    var parts = [];
+    if (turn.grounding === 'registered' || turn.grounding === 'both') parts.push(t('source_registered'));
+    if (turn.grounding === 'ai' || turn.grounding === 'both' || !turn.grounding) parts.push(t('source_ai'));
+    return parts.join(' / ');
+  }
+
+  function questionForDepth(depth) {
+    var text = '';
+    state.turns.forEach(function (item) {
+      if (item.role === 'user' && item.depth === depth) text = item.text;
+    });
+    return text;
+  }
+
+  function askMode() {
+    if (state.demo) return 'demo';
+    var p = page();
+    if (p && p.isDemo && p.isDemo()) return 'demo';
+    var transport = global.CultureLensTransport;
+    if (transport && transport.mode && transport.mode() === 'proxy') return 'proxy';
+    return 'direct';
   }
 
   function sourcePill(text) {
@@ -460,7 +490,100 @@
       paintThread();
     } else if (action.dataset.action === 'demo') {
       tryDemoInSheet();
+    } else if (action.dataset.action === 'report') {
+      var depth = Number(action.dataset.depth);
+      var found = null;
+      state.turns.forEach(function (item) {
+        if (item.role === 'assistant' && item.depth === depth) found = item;
+      });
+      if (found) openAskReport(found);
     }
+  }
+
+  var pendingAskReport = null;
+
+  function openAskReport(turn) {
+    var p = page();
+    var spot = p && p.getSpot ? p.getSpot() : null;
+    var answer = uiLang() === 'ja' && turn.answer_ja ? turn.answer_ja : (turn.answer || turn.answer_ja || '');
+    pendingAskReport = {
+      question: questionForDepth(turn.depth),
+      answer: answer,
+      sourceLabel: sourceLabelFor(turn),
+      spotId: spot && spot.spot_id ? spot.spot_id : '',
+      depth: turn.depth,
+      lang: lang(),
+      mode: askMode(),
+    };
+    var modal = document.getElementById('report');
+    if (!modal) return;
+    modal.classList.add('ask-report-mode');
+    modal.classList.remove('hidden');
+    var subject = document.getElementById('report-subject');
+    if (subject) {
+      subject.textContent = pendingAskReport.question + '\n' + pendingAskReport.answer;
+      subject.classList.remove('hidden');
+    }
+    var privacy = t('report_privacy');
+    var privacyEl = document.getElementById('report-privacy');
+    if (privacyEl) privacyEl.textContent = privacy;
+    var intro = document.getElementById('report-intro');
+    if (intro) intro.textContent = privacy;
+    var title = document.getElementById('report-title');
+    if (title) title.textContent = t('report_answer');
+    var st = document.getElementById('report-status');
+    if (st) { st.textContent = ''; st.classList.add('hidden'); st.classList.remove('ok', 'ng'); }
+    var close = document.getElementById('btn-report-close');
+    if (close) close.focus();
+  }
+
+  function clearAskReportMode() {
+    pendingAskReport = null;
+    var modal = document.getElementById('report');
+    if (modal) modal.classList.remove('ask-report-mode');
+  }
+
+  async function submitAskReport() {
+    var pending = pendingAskReport;
+    var st = document.getElementById('report-status');
+    var Metrics = global.CultureLensMetrics;
+    var failed = uiLang() === 'ja' ? '報告を送れませんでした。質問はそのまま残っています。' : 'The report could not be sent. Your question is still here.';
+    if (!pending || !Metrics || !Metrics.buildAskReport || !Metrics.createSender) {
+      if (st) { st.textContent = failed; st.classList.remove('hidden'); st.classList.add('ng'); }
+      return;
+    }
+    var payload = Metrics.buildAskReport(pending);
+    var packed = payload ? JSON.stringify(payload) : '';
+    if (!payload || packed.indexOf('inline_data') !== -1 || packed.indexOf('data:image') !== -1) {
+      if (st) { st.textContent = failed; st.classList.remove('hidden'); st.classList.add('ng'); }
+      return;
+    }
+    if (st) { st.textContent = uiLang() === 'ja' ? '送っています…' : 'Sending…'; st.classList.remove('hidden'); }
+    var res = await Metrics.createSender().sendReport(payload);
+    if (st) {
+      st.textContent = res && res.ok
+        ? (uiLang() === 'ja' ? '報告を送りました。' : 'The report was sent.')
+        : failed;
+      st.classList.toggle('ok', !!(res && res.ok));
+      st.classList.toggle('ng', !(res && res.ok));
+    }
+  }
+
+  function bindAskReport() {
+    var send = document.getElementById('btn-report-send');
+    if (send && !send.dataset.askReport) {
+      send.dataset.askReport = '1';
+      send.addEventListener('click', function (e) {
+        if (!pendingAskReport) return;
+        e.preventDefault();
+        e.stopImmediatePropagation();
+        submitAskReport();
+      }, true);
+    }
+    var open = document.getElementById('btn-report');
+    if (open) open.addEventListener('click', clearAskReportMode, true);
+    var close = document.getElementById('btn-report-close');
+    if (close) close.addEventListener('click', clearAskReportMode);
   }
 
   function tryDemoInSheet() {
@@ -524,9 +647,14 @@
       btn.addEventListener('click', function () { openFrom('scene', btn); });
       stage.appendChild(btn);
     }
-    btn.innerHTML = icon('bubble') + '<span></span>';
-    btn.querySelector('span').textContent = t('ask_scene');
-    btn.hidden = !sceneAvailable();
+    var label = t('ask_scene');
+    var hide = !sceneAvailable();
+    var span = btn.querySelector('span');
+    if (!(span && span.textContent === label && btn.hidden === hide)) {
+      btn.innerHTML = icon('bubble') + '<span></span>';
+      btn.querySelector('span').textContent = label;
+      btn.hidden = hide;
+    }
     placeSceneButton();
   }
 
@@ -626,8 +754,11 @@
         });
         card.appendChild(btn);
       }
+      var label = t('ask_tag');
+      var span = btn.querySelector('span');
+      if (span && span.textContent === label) return;
       btn.innerHTML = icon('bubble') + '<span></span>';
-      btn.querySelector('span').textContent = t('ask_tag');
+      btn.querySelector('span').textContent = label;
     });
   }
 
@@ -646,8 +777,11 @@
       btn.addEventListener('click', function () { openFrom('hook', btn, { question: hook.textContent.trim() }); });
       hook.insertAdjacentElement('afterend', btn);
     }
+    var label = t('ask_hook');
+    var span = btn.querySelector('span');
+    if (span && span.textContent === label) return;
     btn.innerHTML = icon('bubble') + '<span></span>';
-    btn.querySelector('span').textContent = t('ask_hook');
+    btn.querySelector('span').textContent = label;
   }
 
   function contextText() {
@@ -872,11 +1006,14 @@
   }
 
   function sync() {
+    if (sync.busy) return;
     if (!document.getElementById('stage') && !document.getElementById('tag-cards')) return;
-    ensureSceneButton();
+    sync.busy = true;
+    try { ensureSceneButton();
     ensureTagButtons();
     ensureHookButton();
     if (state.open) paintChrome();
+    } finally { sync.busy = false; }
   }
 
   function preview(name) {
@@ -1072,6 +1209,7 @@
     if (document.body && document.body.hasAttribute('data-ask-preview')) return;
     ensure();
     bindProxyTranslate();
+    bindAskReport();
     watchResults();
     sync();
   }
