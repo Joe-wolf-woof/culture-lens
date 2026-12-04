@@ -5,7 +5,7 @@
  * 出力: 字幕 + Three.js 空間タグピン
  */
 import * as THREE from 'three';
-import { extendedTranslate, getApiKey, setApiKey, hasApiKey, MOCK_RESULT } from './engine/translate-engine.js?v=20261204-1';
+import { extendedTranslate, getApiKey, setApiKey, hasApiKey, pickDemoSample } from './engine/translate-engine.js?v=20261204-2';
 
 const $ = (id) => document.getElementById(id);
 const video = $('camera');
@@ -667,7 +667,9 @@ async function runTranslate() {
   }
 
   try {
-    const result = useDemo ? { ...MOCK_RESULT, source: 'demo' } : await extendedTranslate(frame, transcript, { lang: resultLang });
+    // デモは入力に近い見本を出す。見本は入力の翻訳ではないので、表示側でその旨をラベルする。
+    const picked = useDemo ? pickDemoSample(transcript) : null;
+    const result = useDemo ? { ...picked.result, source: 'demo', sample_id: picked.id } : await extendedTranslate(frame, transcript, { lang: resultLang });
     hideAiFailureGuidance();
     renderResult(result);
     // 計測（3-3）: AI生成の成功を ai_generate として送る（出所は ai_source で区別）
@@ -1512,9 +1514,25 @@ function refreshTagLabels() {
 }
 
 // 字幕・タグカード・ギャップ欄を、現在の言語で描き直す
+function isSampleResult(r) {
+  return !!(r && (r.source === 'demo' || r.source === 'mock'));
+}
+function renderDemoSampleLabel(r) {
+  const on = isSampleResult(r);
+  const text = on ? tr('demo_sample_label') : '';
+  const lang = DOC_LANG[resultLang] || 'en';
+  for (const id of ['subtitle-sample', 'tags-sample']) {
+    const el = $(id);
+    if (!el) continue;
+    el.textContent = text;
+    el.lang = lang;
+    el.classList.toggle('hidden', !on);
+  }
+}
 function renderTexts() {
   const r = lastResult;
   if (!r) return;
+  renderDemoSampleLabel(r);
   $('subtitle-original').textContent = pick(r.literal_translation, r.literal_translation_ja);
   $('subtitle-extended').textContent = pick(r.extended_translation, r.extended_translation_ja);
   // スポット表示中（body.spot-view）は字幕の代わりにここで読む（DESIGN.md 5.1）。表示可否は CSS が決める
@@ -1724,7 +1742,9 @@ function renderDemoCompare() {
   }
   if (ext.cultural_gap) extHtml += `<div class="demo-cmp-section"><h5>${escapeHtml(tr('demo_compare_gap'))}</h5><p>${escapeHtml(ext.cultural_gap)}</p></div>`;
   if (ext.curiosity_hook) extHtml += `<div class="demo-cmp-section"><h5>${escapeHtml(tr('demo_compare_hook'))}</h5><p>${escapeHtml(ext.curiosity_hook)}</p></div>`;
-  $('demo-compare-body').innerHTML =
+  const sampleNote = isSampleResult(lastResult)
+    ? `<p class="demo-sample-label">${escapeHtml(tr('demo_sample_label'))}</p>` : '';
+  $('demo-compare-body').innerHTML = sampleNote +
     '<div class="demo-cmp-cols">' +
     `<div class="demo-cmp-col demo-cmp-literal"><h3>${escapeHtml(tr('demo_compare_literal'))}</h3>` +
     (lit.title ? `<h4>${escapeHtml(lit.title)}</h4>` : '') +

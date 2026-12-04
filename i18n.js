@@ -258,6 +258,13 @@
       ko: '데모 데이터',
       ja: 'デモデータ',
     },
+    /* デモ結果は見本であり、入力文の翻訳ではない（入力に近い見本を選んでも、このラベルは必ず出す） */
+    demo_sample_label: {
+      en: 'Sample result (not related to your input)',
+      zh: '示例结果（与您的输入无关）',
+      ko: '샘플 결과(입력한 내용과는 관계없습니다)',
+      ja: 'サンプル結果（入力とは関係ありません）',
+    },
     badge_preview: {
       en: 'Preview (not published)',
       zh: '预览（未公开）',
