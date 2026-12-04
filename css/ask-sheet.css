@@ -292,8 +292,20 @@ body[data-ask-preview] #status-chip { z-index: 6; }
 #report.ask-report-mode #report-category,
 #report.ask-report-mode #report-text-label,
 #report.ask-report-mode #report-text { display: none; }
-#report.ask-report-mode .modal-box { max-height: calc(100dvh - 24px); }
-#report.ask-report-mode #report-status:not(.hidden) { scroll-margin-bottom: 12px; }
+#report.ask-report-mode .compare-box { max-height: calc(100dvh - 32px); overflow-y: auto; }
+/* 通常の見比べは下端のボタン行を sticky にする。報告では状態文をその行の上に流し、重ならないようにする。 */
+#report.ask-report-mode .compare-box > .row:last-child {
+  position: static;
+  bottom: auto;
+  margin: 12px 0 0;
+  padding: 0;
+  background: transparent;
+  border-top: none;
+}
+#report.ask-report-mode #report-status {
+  position: static;
+  margin: 12px 0 0;
+}
 .ask-depth-end {
   margin: 8px 0;
   color: var(--c-ink-2);

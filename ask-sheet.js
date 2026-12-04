@@ -544,18 +544,36 @@
     if (intro) intro.classList.remove('hidden');
   }
 
+  function reportScrollBox(st) {
+    var node = st && st.parentElement;
+    while (node && node !== document.body && node !== document.documentElement) {
+      var oy = global.getComputedStyle(node).overflowY;
+      if ((oy === 'auto' || oy === 'scroll' || oy === 'overlay') && node.scrollHeight > node.clientHeight + 1) return node;
+      node = node.parentElement;
+    }
+    return (st && st.closest && (st.closest('.compare-box') || st.closest('.modal-box'))) || null;
+  }
+
   function showReportStatus(st, text, ok) {
     if (!st) return;
     st.textContent = text;
     st.classList.remove('hidden');
     st.classList.toggle('ok', !!ok);
     st.classList.toggle('ng', !ok);
-    var box = st.closest('.modal-box') || st.parentElement;
-    if (box && box.scrollHeight > box.clientHeight + 1) {
-      st.scrollIntoView({ block: 'nearest', inline: 'nearest' });
-    } else {
-      try { st.scrollIntoView({ block: 'center', inline: 'nearest' }); } catch (e) { /* 古いブラウザではそのまま */ }
+    var scroller = reportScrollBox(st);
+    if (!scroller) {
+      try { st.scrollIntoView({ block: 'nearest', inline: 'nearest' }); } catch (e) { /* そのまま */ }
+      return;
     }
+    var pad = 8;
+    var send = document.getElementById('btn-report-send');
+    var anchor = (send && send.parentElement) || st;
+    var a = anchor.getBoundingClientRect();
+    var s = scroller.getBoundingClientRect();
+    if (a.bottom > s.bottom - pad) scroller.scrollTop += a.bottom - (s.bottom - pad);
+    var top = st.getBoundingClientRect().top;
+    s = scroller.getBoundingClientRect();
+    if (top < s.top + pad) scroller.scrollTop -= (s.top + pad) - top;
   }
 
   async function submitAskReport() {
