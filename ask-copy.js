@@ -1,0 +1,130 @@
+/**
+ * 「見たものを聞く」の文言。回答とチップの初回言語は en / ja。
+ * 画面の言語切替（en/zh/ko/ja）はそのまま。zh/ko のときは英語へ倒す。
+ * 上限の3文は JOE の決定どおり。来訪者を責めない。回数は出さない。
+ */
+(function (global) {
+  'use strict';
+
+  var STR = {
+    ask_scene: { ja: '見たものを聞く', en: 'Ask about this' },
+    ask_tag: { ja: 'このタグについて聞く', en: 'Ask about this tag' },
+    ask_hook: { ja: 'この問いを深掘りする', en: 'Go deeper on this question' },
+    sheet_title: { ja: '見たものを聞く', en: 'Ask about this' },
+    close: { ja: '閉じる', en: 'Close' },
+    retake: { ja: '撮り直す', en: 'Retake' },
+    target_kicker: { ja: '質問の対象', en: 'Asking about' },
+    target_live: { ja: 'いまのカメラ映像', en: 'The live camera' },
+    target_photo: { ja: '撮った写真', en: 'The photo you picked' },
+    target_spot: { ja: '登録スポット', en: 'This registered spot' },
+    target_none: { ja: 'まだ映像がありません', en: 'No picture yet' },
+    from_hook: { ja: '好奇心フックから深掘り', en: 'From the curiosity hook' },
+    from_tag: { ja: 'このタグから', en: 'From this tag' },
+    from_scene: { ja: '見ているものから', en: 'From what you see' },
+    previous: { ja: '前の質問：', en: 'Previous: ' },
+    depth: { ja: '深掘り {n}段目', en: 'Deeper dive, level {n}' },
+    depth_end: {
+      ja: 'この話題はここまで深掘りできます。別のことからまた聞けます。',
+      en: "This thread can't go any deeper. You can start again with something else.",
+    },
+    answer_label: { ja: 'AIによる回答', en: 'Answer from AI' },
+    chips_label: { ja: '次に聞きたくなる質問', en: 'You might ask next' },
+    source_registered: { ja: '登録情報', en: 'Registered info' },
+    source_ai: { ja: 'AI', en: 'AI' },
+    example: { ja: '例示データ', en: 'Example' },
+    empty_title: { ja: 'まだ質問はありません', en: 'No questions yet' },
+    empty_body: {
+      ja: 'カメラの映像の中のことについて、音声か文字で質問できます。',
+      en: 'Ask about what is on camera, by voice or by typing.',
+    },
+    suggest_what: { ja: 'これは何ですか？', en: 'What is this?' },
+    suggest_use: { ja: 'これは何に使うものですか？', en: 'What is this used for?' },
+    placeholder: { ja: '続けて聞く…', en: 'Ask a follow-up…' },
+    placeholder_first: { ja: '質問を書く…', en: 'Type a question…' },
+    send: { ja: '質問を送る', en: 'Send question' },
+    mic: { ja: '音声で質問する', en: 'Ask by voice' },
+    mic_unsupported: {
+      ja: 'このブラウザでは音声入力を使えないので、文字で質問できます。',
+      en: "This browser can't take voice questions, so you can type instead.",
+    },
+    mic_error: {
+      ja: '音声を取り込めませんでした。文字で質問できます。',
+      en: "The voice didn't come through. You can type the question instead.",
+    },
+    notice_direct: {
+      ja: '質問した瞬間の画像と質問文をAI（Gemini）に送ります。画像は端末に保存しません。',
+      en: 'The image and question from the moment you ask are sent to the AI (Gemini). The image is not saved on this device.',
+    },
+    notice_proxy: {
+      ja: '質問した瞬間の画像と質問文を、保存せず中継してAI（Gemini）に送ります。画像は端末にも中継先にも保存しません。',
+      en: 'The image and question from the moment you ask are relayed to the AI (Gemini) and not stored. The image is not saved on this device or by the relay.',
+    },
+    loading: { ja: '回答を書いています…', en: 'Writing an answer…' },
+    retry: { ja: 'もう一度聞く', en: 'Ask again' },
+    edit: { ja: '質問を直す', en: 'Edit question' },
+    staff_button: { ja: 'スタッフに聞く', en: 'Ask a staff member' },
+    staff_ja: { ja: 'これについて教えてください', en: 'これについて教えてください' },
+    staff_en: { ja: 'Could you tell me about this?', en: 'Could you tell me about this?' },
+    lang_fallback: {
+      ja: '質問の回答は、いま英語と日本語に対応しています。この回答は英語で表示します。',
+      en: 'Answers are available in English and Japanese for now. This answer is shown in English.',
+    },
+    not_ready: {
+      ja: '質問の送信先がまだ準備できていません。しばらくしてからもう一度お試しください。',
+      en: "Asking isn't available just yet. Please try again in a little while.",
+    },
+    remains: {
+      ja: '質問はそのまま残っています。',
+      en: 'Your question is still here.',
+    },
+    retake_hint: {
+      ja: 'カメラを起動するか、写真を選ぶと、質問の対象を撮り直せます。',
+      en: 'Start the camera or pick a photo to retake what you are asking about.',
+    },
+  };
+
+  var LIMIT = {
+    shop: {
+      ja: '本日はこのお店のAI質問サービスが混み合っているため、ご利用いただけません。翻訳はこのまま表示されます。',
+      en: "AI questions are busy at this venue today, so they're unavailable right now. Your translation stays on screen.",
+    },
+    session: {
+      ja: 'たくさんのご質問ありがとうございます。しばらくしてからもう一度お試しください。',
+      en: 'Thanks for all your questions! Please try again in a little while.',
+    },
+    ip: {
+      ja: '少し待ってからもう一度お試しください。',
+      en: 'Please wait a moment and try again.',
+    },
+  };
+
+  function uiLang(lang) {
+    return lang === 'ja' ? 'ja' : 'en';
+  }
+
+  function t(lang, key) {
+    var row = STR[key];
+    if (!row) return key;
+    var l = uiLang(lang);
+    return row[l] != null ? row[l] : row.en;
+  }
+
+  function fill(lang, key, vars) {
+    var s = t(lang, key);
+    if (!vars) return s;
+    Object.keys(vars).forEach(function (k) { s = s.replace('{' + k + '}', String(vars[k])); });
+    return s;
+  }
+
+  /** プロキシの3コードを、来訪者向けの文言に変える。該当しなければ null。 */
+  function limitMessage(code, lang) {
+    var key = code === 'SHOP_DAILY_CAP' ? 'shop' : code === 'SESSION_CAP' ? 'session' : code === 'IP_RATE_LIMIT' ? 'ip' : null;
+    if (!key) return null;
+    var l = uiLang(lang);
+    return { code: code, key: key, text: LIMIT[key][l], staff: key === 'shop' };
+  }
+
+  var api = { t: t, fill: fill, limitMessage: limitMessage, uiLang: uiLang, LIMIT: LIMIT, STR: STR };
+  if (typeof module !== 'undefined' && module.exports) module.exports = api;
+  global.CultureLensAskCopy = api;
+})(typeof window !== 'undefined' ? window : globalThis);

@@ -1,0 +1,835 @@
+/**
+ * 案C: 3つの入口を、1つのボトムシートの会話にまとめる。
+ * - カメラ上の「見たものを聞く」
+ * - タグの「このタグについて聞く」
+ * - 好奇心フックの「この問いを深掘りする」（フックの問いを最初の質問として送る）
+ *
+ * 画像は質問の瞬間のフレームだけを最初の1回送る。2段目以降はテキスト。
+ * 端末にも、プロキシを使う場合の中継先にも、画像は保存しない。ログにも出さない。
+ * 既存の翻訳結果は、上限で質問が止まっても消さない。
+ */
+(function (global) {
+  'use strict';
+
+  var DEPTH_MAX = 3;
+  var state = emptyState();
+  var nodes = null;
+  var recognition = null;
+  var previewMode = false;
+  var previewLang = 'ja';
+  var returnFocus = null;
+
+  function emptyState() {
+    return {
+      open: false,
+      origin: 'scene',
+      tagTitle: '',
+      target: null,
+      turns: [],
+      status: 'idle',
+      error: null,
+      staffOpen: false,
+      demo: false,
+      sceneNote: '',
+    };
+  }
+
+  function copy() { return global.CultureLensAskCopy; }
+  function engine() { return global.CultureLensAskEngine; }
+  function page() { return global.CultureLensPage || null; }
+
+  function lang() {
+    if (previewMode) return previewLang;
+    var p = page();
+    var value = p && p.getLang ? p.getLang() : 'en';
+    return value === 'ja' || value === 'en' || value === 'zh' || value === 'ko' ? value : 'en';
+  }
+
+  function uiLang() { return copy().uiLang(lang()); }
+
+  function t(key, vars) { return vars ? copy().fill(lang(), key, vars) : copy().t(lang(), key); }
+
+  function el(tag, className) {
+    var node = document.createElement(tag);
+    if (className) node.className = className;
+    return node;
+  }
+
+  function icon(name) {
+    if (document.getElementById('p-' + name) || document.getElementById(name)) {
+      var id = document.getElementById('p-' + name) ? 'p-' + name : name;
+      return '<svg class="pict ask-icon" aria-hidden="true" focusable="false"><use href="#' + id + '"/></svg>';
+    }
+    if (name === 'mic') return '<svg class="ask-icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="10" rx="3" fill="currentColor"/><path d="M7 11a5 5 0 0 0 10 0" fill="none" stroke="currentColor" stroke-width="2"/><path d="M12 16v3M9 20h6" stroke="currentColor" stroke-width="2"/></svg>';
+    return '<svg class="ask-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6.5h10.5a2 2 0 0 1 2 2V14a2 2 0 0 1-2 2H10l-3.2 2.2V16H6a2 2 0 0 1-2-2V8.5a2 2 0 0 1 2-2z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg>';
+  }
+
+  function ensure() {
+    if (nodes) return nodes;
+    var sheet = el('div', 'ask-sheet');
+    sheet.id = 'ask-sheet';
+    sheet.hidden = true;
+    sheet.setAttribute('role', 'dialog');
+    sheet.setAttribute('aria-modal', 'true');
+    sheet.setAttribute('aria-labelledby', 'ask-sheet-title');
+
+    var head = el('div', 'ask-head');
+    var title = el('h2');
+    title.id = 'ask-sheet-title';
+    var badge = el('span', 'ask-example');
+    badge.hidden = true;
+    var close = el('button', 'ask-close');
+    close.type = 'button';
+    close.id = 'ask-close';
+    close.textContent = '×';
+    head.append(title, badge, close);
+
+    var target = el('div', 'ask-target');
+    var thumb = el('img', 'ask-thumb');
+    thumb.id = 'ask-thumb';
+    thumb.alt = '';
+    var copyBox = el('div', 'ask-target-copy');
+    var kicker = el('div', 'ask-kicker');
+    var label = el('div', 'ask-target-label');
+    copyBox.append(kicker, label);
+    var retake = el('button', 'ask-retake');
+    retake.type = 'button';
+    retake.id = 'ask-retake';
+    target.append(thumb, copyBox, retake);
+
+    var thread = el('div', 'ask-thread');
+    thread.id = 'ask-thread';
+
+    var footer = el('div', 'ask-footer');
+    var row = el('div', 'ask-input-row');
+    var mic = el('button', 'ask-mic');
+    mic.type = 'button';
+    mic.id = 'ask-mic';
+    var input = el('input', 'ask-input');
+    input.id = 'ask-input';
+    input.type = 'text';
+    input.autocomplete = 'off';
+    var send = el('button', 'ask-send');
+    send.type = 'button';
+    send.id = 'ask-send';
+    send.textContent = '↑';
+    row.append(mic, input, send);
+    var micNote = el('p', 'ask-mic-note');
+    micNote.hidden = true;
+    var notice = el('p', 'ask-notice');
+    notice.id = 'ask-notice';
+    footer.append(row, micNote, notice);
+
+    sheet.append(head, target, thread, footer);
+    document.body.appendChild(sheet);
+
+    close.addEventListener('click', closeSheet);
+    retake.addEventListener('click', retakeTarget);
+    send.addEventListener('click', function () { submit(input.value, { retry: false }); });
+    input.addEventListener('keydown', function (e) {
+      if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); submit(input.value, { retry: false }); }
+    });
+    mic.addEventListener('click', toggleMic);
+    thread.addEventListener('click', onThreadClick);
+
+    nodes = { sheet: sheet, title: title, badge: badge, close: close, thumb: thumb, kicker: kicker, label: label, retake: retake, thread: thread, input: input, send: send, mic: mic, micNote: micNote, notice: notice };
+    return nodes;
+  }
+
+  function userTurns() {
+    return state.turns.filter(function (turn) { return turn.role === 'user'; });
+  }
+
+  function paintChrome() {
+    var ui = ensure();
+    var l = lang();
+    ui.sheet.lang = l === 'zh' ? 'zh-Hans' : l === 'ko' ? 'ko' : l;
+    ui.title.textContent = t('sheet_title');
+    ui.close.setAttribute('aria-label', t('close'));
+    ui.badge.textContent = t('example');
+    ui.badge.hidden = !state.demo;
+    ui.kicker.textContent = t('target_kicker');
+    ui.label.textContent = targetLabel();
+    ui.retake.textContent = t('retake');
+    ui.thumb.alt = targetLabel();
+    if (state.target && state.target.thumb) ui.thumb.src = state.target.thumb;
+    else ui.thumb.removeAttribute('src');
+    var first = userTurns().length === 0;
+    ui.input.placeholder = first ? t('placeholder_first') : t('placeholder');
+    ui.send.setAttribute('aria-label', t('send'));
+    ui.send.disabled = state.status === 'loading';
+    ui.mic.setAttribute('aria-label', t('mic'));
+    ui.mic.innerHTML = icon('mic');
+    var transport = global.CultureLensTransport;
+    var proxy = transport && transport.mode && transport.mode() === 'proxy';
+    ui.notice.textContent = t(proxy ? 'notice_proxy' : 'notice_direct');
+    paintThread();
+  }
+
+  function targetLabel() {
+    if (state.origin === 'tag' && state.tagTitle) return state.tagTitle;
+    if (!state.target) return t('target_none');
+    return t(state.target.labelKey || 'target_live');
+  }
+
+  function paintThread() {
+    var ui = ensure();
+    var thread = ui.thread;
+    thread.replaceChildren();
+    if (lang() !== 'ja' && lang() !== 'en') {
+      thread.appendChild(el('p', 'ask-fallback')).textContent = t('lang_fallback');
+    }
+    if (!state.turns.length && state.status !== 'loading' && state.status !== 'error') {
+      thread.appendChild(emptyBlock());
+      return;
+    }
+    var users = userTurns();
+    var lastUser = users[users.length - 1];
+    var lastAssistant = null;
+    state.turns.forEach(function (turn) { if (turn.role === 'assistant') lastAssistant = turn; });
+    state.turns.forEach(function (turn) {
+      if (turn.role === 'user') {
+        if (turn !== lastUser) thread.appendChild(previousLine(turn));
+        else {
+          thread.appendChild(userBubble(turn.text, true));
+          if (turn.depth >= 2) {
+            var depth = el('p', 'ask-depth');
+            depth.textContent = t('depth', { n: turn.depth });
+            thread.appendChild(depth);
+          }
+          if (turn === users[0]) {
+            var origin = el('p', 'ask-origin');
+            origin.textContent = originText();
+            thread.appendChild(origin);
+          }
+        }
+      } else if (turn === lastAssistant) {
+        thread.appendChild(answerBlock(turn, state.status === 'idle'));
+      }
+    });
+    if (state.status === 'loading') thread.appendChild(loadingBlock());
+    if (state.status === 'error') thread.appendChild(errorBlock());
+    var anchor = thread.querySelector('.ask-previous, [data-last-user]');
+    if (anchor) {
+      var top = anchor.getBoundingClientRect().top - thread.getBoundingClientRect().top + thread.scrollTop;
+      thread.scrollTop = Math.max(0, top - 8);
+    } else thread.scrollTop = thread.scrollHeight;
+  }
+
+  function emptyBlock() {
+    var box = el('div', 'ask-empty');
+    var h = el('h3');
+    h.textContent = t('empty_title');
+    var p = el('p');
+    p.textContent = t('empty_body');
+    box.append(h, p);
+    box.appendChild(chipButton(t('suggest_what'), t('suggest_what')));
+    box.appendChild(chipButton(t('suggest_use'), t('suggest_use')));
+    return box;
+  }
+
+  function previousLine(turn) {
+    var p = el('p', 'ask-previous');
+    p.textContent = t('previous') + turn.text;
+    return p;
+  }
+
+  function userBubble(text, last) {
+    var wrap = el('div', 'ask-user');
+    if (last) wrap.setAttribute('data-last-user', '1');
+    var p = el('p');
+    p.textContent = text;
+    wrap.appendChild(p);
+    return wrap;
+  }
+
+  function originText() {
+    if (state.origin === 'hook') return t('from_hook');
+    if (state.origin === 'tag') return t('from_tag') + (state.tagTitle ? '：' + state.tagTitle : '');
+    return t('from_scene');
+  }
+
+  function answerText(turn) {
+    if (uiLang() === 'ja' && turn.answer_ja) return turn.answer_ja;
+    return turn.answer || turn.answer_ja || '';
+  }
+
+  function chipText(chip) {
+    if (uiLang() === 'ja' && chip.q_ja) return chip.q_ja;
+    return chip.q || chip.q_ja || '';
+  }
+
+  function answerBlock(turn, withChips) {
+    var box = el('div', 'ask-answer');
+    var label = el('p', 'ask-answer-label');
+    label.textContent = t('answer_label');
+    box.appendChild(label);
+    var sources = el('div', 'ask-sources');
+    if (turn.grounding === 'registered' || turn.grounding === 'both') sources.appendChild(sourcePill(t('source_registered')));
+    if (turn.grounding === 'ai' || turn.grounding === 'both' || !turn.grounding) sources.appendChild(sourcePill(t('source_ai')));
+    box.appendChild(sources);
+    var body = el('p', 'ask-answer-body');
+    body.textContent = answerText(turn);
+    box.appendChild(body);
+    if (withChips && turn.depth < DEPTH_MAX && turn.chips && turn.chips.length) {
+      var chipsLabel = el('p', 'ask-chips-label');
+      chipsLabel.textContent = t('chips_label');
+      box.appendChild(chipsLabel);
+      turn.chips.slice(0, 3).forEach(function (chip) {
+        var text = chipText(chip);
+        if (text) box.appendChild(chipButton(text, text));
+      });
+    } else if (withChips && turn.depth >= DEPTH_MAX) {
+      var end = el('p', 'ask-depth-end');
+      end.textContent = t('depth_end');
+      box.appendChild(end);
+    }
+    return box;
+  }
+
+  function sourcePill(text) {
+    var s = el('span', 'ask-source');
+    s.textContent = text;
+    return s;
+  }
+
+  function chipButton(label, question) {
+    var btn = el('button', 'ask-chip');
+    btn.type = 'button';
+    btn.dataset.question = question;
+    btn.innerHTML = icon('bubble');
+    var span = el('span');
+    span.textContent = label;
+    btn.appendChild(span);
+    return btn;
+  }
+
+  function loadingBlock() {
+    var box = el('div', 'ask-skeleton');
+    box.setAttribute('aria-busy', 'true');
+    box.append(el('span'), el('span'), el('span'));
+    var label = el('p', 'ask-loading-label');
+    label.textContent = t('loading');
+    box.appendChild(label);
+    return box;
+  }
+
+  function errorBlock() {
+    var err = state.error || {};
+    var limit = copy().limitMessage(err.code, lang());
+    if (limit) return limitBlock(limit);
+    var box = el('div', 'ask-error');
+    var described = describeFailure(err);
+    var h = el('h3');
+    h.textContent = described.title;
+    var p = el('p');
+    p.textContent = described.text;
+    var actions = el('div', 'ask-error-actions');
+    actions.append(actionButton('ask-retry', 'retry', t('retry')), actionButton('ask-edit', 'edit', t('edit')));
+    box.append(h, p, actions);
+    return box;
+  }
+
+  function limitBlock(limit) {
+    var box = el('div', 'ask-limit');
+    var p = el('p');
+    p.textContent = limit.text;
+    box.appendChild(p);
+    if (limit.staff) {
+      var actions = el('div', 'ask-limit-actions');
+      actions.appendChild(actionButton('ask-staff', 'staff', t('staff_button')));
+      box.appendChild(actions);
+      if (state.staffOpen) {
+        var card = el('div', 'ask-staff-card');
+        var ja = el('p');
+        ja.lang = 'ja';
+        ja.textContent = copy().t('ja', 'staff_ja');
+        var en = el('p');
+        en.lang = 'en';
+        en.textContent = copy().t('en', 'staff_en');
+        card.append(ja, en);
+        box.appendChild(card);
+      }
+    }
+    return box;
+  }
+
+  function actionButton(id, action, label) {
+    var btn = el('button');
+    btn.type = 'button';
+    btn.id = id;
+    btn.dataset.action = action;
+    btn.textContent = label;
+    if (action === 'retry') btn.className = 'primary';
+    return btn;
+  }
+
+  function describeFailure(err) {
+    var F = global.CultureLensAiFailure;
+    var base = F ? F.describeAiFailure(err, uiLang()) : null;
+    var title = base ? base.title : (uiLang() === 'ja' ? 'AIの応答に時間がかかりすぎました' : 'The AI took too long to respond');
+    var text = base ? base.text : (uiLang() === 'ja' ? 'もう一度お試しください。' : 'Please try again.');
+    if (err && err.code === 'NOT_CONFIGURED') {
+      title = uiLang() === 'ja' ? 'まだ準備できていません' : 'Not available yet';
+      text = t('not_ready');
+    }
+    if (err && err.code === 'DEPTH_CAP') {
+      title = uiLang() === 'ja' ? 'ここまで深掘りできます' : 'End of this thread';
+      text = t('depth_end');
+    }
+    return { title: title, text: text + (text.indexOf(t('remains')) === -1 ? ' ' + t('remains') : '') };
+  }
+
+  function onThreadClick(e) {
+    var chip = e.target.closest('.ask-chip');
+    if (chip) { submit(chip.dataset.question || chip.textContent, { retry: false }); return; }
+    var action = e.target.closest('[data-action]');
+    if (!action) return;
+    if (action.dataset.action === 'retry') {
+      var users = userTurns();
+      var last = users.length ? users[users.length - 1] : null;
+      submit((last && last.text) || nodes.input.value, { retry: true });
+    } else if (action.dataset.action === 'edit') {
+      var again = userTurns();
+      var text = (again.length && again[again.length - 1].text) || '';
+      if (text && !nodes.input.value) nodes.input.value = text;
+      nodes.input.focus();
+      nodes.input.select();
+    } else if (action.dataset.action === 'staff') {
+      state.staffOpen = true;
+      paintThread();
+    }
+  }
+
+  function openSheet(opener) {
+    ensure();
+    state.open = true;
+    state.staffOpen = false;
+    nodes.sheet.hidden = false;
+    document.body.classList.add('ask-open');
+    returnFocus = opener || document.activeElement;
+    paintChrome();
+    nodes.input.focus();
+  }
+
+  function closeSheet() {
+    if (!nodes) return;
+    state.open = false;
+    nodes.sheet.hidden = true;
+    document.body.classList.remove('ask-open');
+    stopMic();
+    if (returnFocus && returnFocus.focus) returnFocus.focus();
+  }
+
+  function onKey(e) {
+    if (e.key !== 'Escape' || !state.open) return;
+    e.stopPropagation();
+    closeSheet();
+  }
+
+  function sceneAvailable() {
+    if (previewMode) return true;
+    var p = page();
+    if (!p) return false;
+    if (p.hasStream && p.hasStream()) return true;
+    if (p.photoMode && p.photoMode()) return true;
+    if (document.body.classList.contains('spot-view')) return true;
+    return false;
+  }
+
+  function ensureSceneButton() {
+    var stage = document.getElementById('stage');
+    if (!stage) return;
+    var btn = document.getElementById('btn-ask-scene');
+    if (!btn) {
+      btn = el('button');
+      btn.type = 'button';
+      btn.id = 'btn-ask-scene';
+      btn.addEventListener('click', function () { openFrom('scene', btn); });
+      stage.appendChild(btn);
+    }
+    btn.innerHTML = icon('bubble') + '<span></span>';
+    btn.querySelector('span').textContent = t('ask_scene');
+    btn.hidden = !sceneAvailable();
+  }
+
+  function ensureTagButtons() {
+    var cards = document.querySelectorAll('#tag-cards .tag-card');
+    cards.forEach(function (card, index) {
+      var btn = card.querySelector('.ask-entry-tag');
+      if (!btn) {
+        btn = el('button', 'ask-entry ask-entry-tag');
+        btn.type = 'button';
+        btn.addEventListener('click', function () {
+          var title = card.querySelector('h3');
+          openFrom('tag', btn, { tagTitle: title ? title.textContent : '', index: index });
+        });
+        card.appendChild(btn);
+      }
+      btn.innerHTML = icon('bubble') + '<span></span>';
+      btn.querySelector('span').textContent = t('ask_tag');
+    });
+  }
+
+  function ensureHookButton() {
+    var hook = document.getElementById('hook-text');
+    var box = document.getElementById('gap-box');
+    if (!hook || !box || box.classList.contains('hidden') || !hook.textContent.trim()) {
+      var stale = box && box.querySelector('.ask-entry-hook');
+      if (stale) stale.remove();
+      return;
+    }
+    var btn = box.querySelector('.ask-entry-hook');
+    if (!btn) {
+      btn = el('button', 'ask-entry ask-entry-hook');
+      btn.type = 'button';
+      btn.addEventListener('click', function () { openFrom('hook', btn, { question: hook.textContent.trim() }); });
+      hook.insertAdjacentElement('afterend', btn);
+    }
+    btn.innerHTML = icon('bubble') + '<span></span>';
+    btn.querySelector('span').textContent = t('ask_hook');
+  }
+
+  function contextText() {
+    var p = page();
+    var r = p && p.getResult ? p.getResult() : null;
+    if (!r) return '';
+    return [r.scene_summary, r.extended_translation, r.extended_translation_ja, r.cultural_gap, r.cultural_gap_ja, r.curiosity_hook, r.curiosity_hook_ja]
+      .filter(Boolean).join('\n').slice(0, 2000);
+  }
+
+  function registeredText() {
+    var p = page();
+    var r = p && p.getResult ? p.getResult() : null;
+    if (!r || r.source !== 'registered' || !p.getSpot) return '';
+    return engine().buildRegisteredText(p.getSpot());
+  }
+
+  function priorText() {
+    var lines = [];
+    if (state.sceneNote) lines.push(state.sceneNote);
+    state.turns.forEach(function (turn) {
+      if (turn.role === 'user') lines.push('Q: ' + turn.text);
+      else lines.push('A: ' + (turn.answer_ja || turn.answer || ''));
+    });
+    return lines.join('\n').slice(0, 4000);
+  }
+
+  function freezeTarget() {
+    var p = page();
+    if (p && p.photoMode && p.photoMode() && p.currentPhotoFrame && p.currentPhotoFrame()) {
+      var frame = p.currentPhotoFrame();
+      state.target = { kind: 'photo', labelKey: 'target_photo', frame: frame, thumb: frame.dataUrl || ('data:image/jpeg;base64,' + frame.data) };
+      return;
+    }
+    if (p && p.hasStream && p.hasStream() && p.captureLive) {
+      var live = p.captureLive();
+      state.target = { kind: 'live', labelKey: 'target_live', frame: live, thumb: 'data:image/jpeg;base64,' + live.data };
+      return;
+    }
+    var photo = document.getElementById('photo');
+    var spot = document.getElementById('spot-photo');
+    var img = (photo && photo.getAttribute('src') && !photo.classList.contains('hidden')) ? photo : spot;
+    if (img && img.getAttribute('src')) {
+      state.target = { kind: document.body.classList.contains('spot-view') ? 'spot' : 'photo', labelKey: document.body.classList.contains('spot-view') ? 'target_spot' : 'target_photo', frame: null, thumb: img.src };
+      downscaleElement(img);
+      return;
+    }
+    state.target = { kind: 'none', labelKey: 'target_none', frame: null, thumb: '' };
+  }
+
+  function downscaleElement(img) {
+    if (!img.naturalWidth || !engine()) return;
+    var size = engine().downscaleDimensions(img.naturalWidth, img.naturalHeight, engine().LONG_EDGE);
+    try {
+      var canvas = document.createElement('canvas');
+      canvas.width = size.width;
+      canvas.height = size.height;
+      canvas.getContext('2d').drawImage(img, 0, 0, size.width, size.height);
+      var url = canvas.toDataURL('image/jpeg', 0.72);
+      state.target.frame = { mimeType: 'image/jpeg', data: url.split(',')[1] };
+      state.target.thumb = url;
+      if (nodes) nodes.thumb.src = url;
+    } catch (e) { /* 画像を読めないときはサムネイルの URL だけ残し、本文はテキストで聞く */ }
+  }
+
+  function openFrom(origin, opener, extra) {
+    extra = extra || {};
+    state = emptyState();
+    state.origin = origin;
+    state.tagTitle = extra.tagTitle || '';
+    state.demo = !!(previewMode ? true : (page() && page().isDemo && page().isDemo()));
+    freezeTarget();
+    if (nodes) nodes.input.value = '';
+    openSheet(opener);
+    if (origin === 'hook' && extra.question) submit(extra.question, { retry: false });
+  }
+
+  async function submit(text, opts) {
+    text = String(text || '').trim();
+    if (!text || state.status === 'loading') return;
+    if (!previewMode && (!opts || !opts.retry) && userTurns().length === 0 && state.target && state.target.frame && state.target.frame.data) {
+      await downscaleCurrentFrame();
+    }
+    var retry = opts && opts.retry;
+    var users = userTurns();
+    var depth = retry && users.length ? users[users.length - 1].depth : users.length + 1;
+    if (!retry && depth > DEPTH_MAX) {
+      state.status = 'error';
+      state.error = { code: 'DEPTH_CAP' };
+      paintChrome();
+      return;
+    }
+    var p = page();
+    var demo = previewMode ? false : !!(p && p.isDemo && p.isDemo());
+    var transport = global.CultureLensTransport;
+    var proxy = transport && transport.mode && transport.mode() === 'proxy';
+    if (!previewMode && !demo && !proxy && p && p.hasKey && !p.hasKey()) {
+      if (p.showKeyRequired) p.showKeyRequired();
+      if (nodes && !nodes.input.value) nodes.input.value = text;
+      return;
+    }
+    if (!retry) state.turns.push({ role: 'user', text: text, depth: depth });
+    state.status = 'loading';
+    state.error = null;
+    state.demo = demo || state.demo;
+    paintChrome();
+    if (previewMode) return;
+    try {
+      var result = await engine().askAboutScene({
+        question: text,
+        lang: lang(),
+        depth: depth,
+        demo: demo,
+        frame: depth < 2 && state.target ? state.target.frame : null,
+        contextText: contextText(),
+        registeredText: registeredText(),
+        priorText: depth >= 2 ? priorText() : '',
+        facilityId: p && p.facilityId ? p.facilityId() : '',
+      });
+      state.turns.push({
+        role: 'assistant',
+        depth: depth,
+        answer: result.answer,
+        answer_ja: result.answer_ja,
+        chips: result.chips,
+        grounding: result.grounding,
+        source: result.source,
+      });
+      if (depth === 1 && result.scene_note) state.sceneNote = result.scene_note;
+      state.status = 'idle';
+      state.demo = demo || result.source === 'demo';
+      if (nodes) nodes.input.value = '';
+    } catch (err) {
+      state.status = 'error';
+      state.error = err || { code: 'unknown' };
+      if (nodes && !nodes.input.value) nodes.input.value = text;
+    }
+    paintChrome();
+  }
+
+  function downscaleCurrentFrame() {
+    var frame = state.target && state.target.frame;
+    if (!frame || !frame.data) return Promise.resolve();
+    var url = 'data:' + (frame.mimeType || 'image/jpeg') + ';base64,' + frame.data;
+    return new Promise(function (resolve) {
+      var img = new Image();
+      img.onload = function () {
+        var size = engine().downscaleDimensions(img.naturalWidth, img.naturalHeight, engine().LONG_EDGE);
+        if (size.scale === 1) { resolve(); return; }
+        try {
+          var canvas = document.createElement('canvas');
+          canvas.width = size.width;
+          canvas.height = size.height;
+          canvas.getContext('2d').drawImage(img, 0, 0, size.width, size.height);
+          var next = canvas.toDataURL('image/jpeg', 0.72);
+          state.target.frame = { mimeType: 'image/jpeg', data: next.split(',')[1] };
+          state.target.thumb = next;
+        } catch (e) { /* 縮小できないときは、すでに長辺を抑えたフレームを送る */ }
+        resolve();
+      };
+      img.onerror = function () { resolve(); };
+      img.src = url;
+    });
+  }
+
+  function retakeTarget() {
+    var p = page();
+    if (p && p.hasStream && p.hasStream()) {
+      freezeTarget();
+      paintChrome();
+      return;
+    }
+    var note = nodes.micNote;
+    if (p && document.getElementById('btn-camera') && !p.hasStream()) {
+      note.hidden = false;
+      note.textContent = t('retake_hint');
+      document.getElementById('btn-camera').focus();
+      return;
+    }
+    freezeTarget();
+    paintChrome();
+  }
+
+  function toggleMic() {
+    var Rec = global.SpeechRecognition || global.webkitSpeechRecognition;
+    if (!Rec) {
+      nodes.micNote.hidden = false;
+      nodes.micNote.textContent = t('mic_unsupported');
+      return;
+    }
+    if (recognition) { stopMic(); return; }
+    recognition = new Rec();
+    recognition.lang = lang() === 'ja' ? 'ja-JP' : 'en-US';
+    recognition.interimResults = false;
+    recognition.onresult = function (ev) {
+      var said = ev.results && ev.results[0] && ev.results[0][0] && ev.results[0][0].transcript;
+      if (said) nodes.input.value = said;
+      stopMic();
+    };
+    recognition.onerror = function () {
+      nodes.micNote.hidden = false;
+      nodes.micNote.textContent = t('mic_error');
+      stopMic();
+    };
+    try { recognition.start(); } catch (e) {
+      nodes.micNote.hidden = false;
+      nodes.micNote.textContent = t('mic_error');
+      recognition = null;
+    }
+  }
+
+  function stopMic() {
+    if (!recognition) return;
+    try { recognition.onresult = null; recognition.onerror = null; recognition.stop(); } catch (e) { /* すでに止まっている */ }
+    recognition = null;
+  }
+
+  function sync() {
+    if (!document.getElementById('stage') && !document.getElementById('tag-cards')) return;
+    ensureSceneButton();
+    ensureTagButtons();
+    ensureHookButton();
+    if (state.open) paintChrome();
+  }
+
+  function preview(name) {
+    previewMode = true;
+    previewLang = (typeof location !== 'undefined' && new URLSearchParams(location.search).get('lang')) || 'ja';
+    state = emptyState();
+    state.demo = true;
+    state.target = {
+      kind: 'spot',
+      labelKey: 'target_spot',
+      thumb: 'packs/media/demo-tempura-01/tendon.jpg',
+      frame: null,
+    };
+    var tendonQ = 'なぜ天丼は、丼ひとつで食べるようになったのでしょうか？';
+    var tendonA = engine().demoAnswer(tendonQ);
+    var tareQ = '天丼のタレは、なぜ甘辛いのですか？';
+    var tareA = engine().demoAnswer(tareQ);
+    if (name === 'answer' || name === 'desktop') {
+      state.origin = 'hook';
+      state.open = true;
+      state.turns = [
+        { role: 'user', text: tendonQ, depth: 1 },
+        assistantFrom(tendonA, 1, 'both'),
+      ];
+    } else if (name === 'drill') {
+      state.origin = 'hook';
+      state.open = true;
+      state.turns = [
+        { role: 'user', text: tendonQ, depth: 1 },
+        assistantFrom(tendonA, 1, 'both'),
+        { role: 'user', text: tareQ, depth: 2 },
+        assistantFrom(tareA, 2),
+      ];
+    } else if (name === 'empty') {
+      state.origin = 'scene';
+      state.open = true;
+    } else if (name === 'loading') {
+      state.origin = 'scene';
+      state.open = true;
+      state.status = 'loading';
+      state.turns = [{ role: 'user', text: tendonQ, depth: 1 }];
+    } else if (name === 'error') {
+      state.origin = 'hook';
+      state.open = true;
+      state.status = 'error';
+      state.error = { timeout: true, name: 'AbortError' };
+      state.turns = [{ role: 'user', text: tendonQ, depth: 1 }];
+    } else if (name === 'shop') {
+      state.origin = 'hook';
+      state.open = true;
+      state.status = 'error';
+      state.error = { code: 'SHOP_DAILY_CAP', scope: 'image_ask' };
+      state.staffOpen = true;
+      state.turns = [{ role: 'user', text: tendonQ, depth: 1 }];
+    } else {
+      state.open = false;
+    }
+    fillPreviewPage();
+    ensure();
+    if (state.open) {
+      nodes.sheet.hidden = false;
+      document.body.classList.add('ask-open');
+      if (name === 'shop' || name === 'error') nodes.input.value = state.turns[0].text;
+    } else {
+      nodes.sheet.hidden = true;
+      document.body.classList.remove('ask-open');
+    }
+    paintChrome();
+    sync();
+  }
+
+  function assistantFrom(raw, depth, grounding) {
+    var norm = engine().normalizeAskResult(raw, { hadRegistered: false, source: 'demo' });
+    return {
+      role: 'assistant',
+      depth: depth,
+      answer: norm.answer,
+      answer_ja: norm.answer_ja,
+      chips: norm.chips,
+      grounding: grounding || norm.grounding,
+      source: 'demo',
+    };
+  }
+
+  function fillPreviewPage() {
+    var cards = document.getElementById('tag-cards');
+    var hook = document.getElementById('hook-text');
+    if (cards && !cards.children.length) {
+      var card = el('div', 'tag-card');
+      var h = el('h3');
+      h.textContent = '天丼';
+      var desc = el('p');
+      desc.textContent = '大海老2本と季節の野菜3種を揚げ、ご飯の上にのせて甘辛いタレをかけた丼。';
+      var whyL = el('p', 'why-label');
+      whyL.textContent = 'なぜ大切か';
+      var why = el('p', 'why');
+      why.textContent = '江戸時代、江戸で働く人のための「早く・安く・おいしく」食べられる一膳として広まりました。';
+      card.append(h, desc, whyL, why);
+      cards.appendChild(card);
+    }
+    if (hook && !hook.textContent) hook.textContent = 'なぜ天丼は、丼ひとつで食べるようになったのでしょうか？';
+    var gap = document.getElementById('gap-box');
+    if (gap) gap.classList.remove('hidden');
+    var photo = document.getElementById('photo');
+    if (photo) photo.removeAttribute('hidden');
+  }
+
+  function init() {
+    document.addEventListener('keydown', onKey, true);
+    if (document.body && document.body.hasAttribute('data-ask-preview')) return;
+    ensure();
+    sync();
+  }
+
+  var api = { sync: sync, preview: preview, openFrom: openFrom };
+  if (typeof module !== 'undefined' && module.exports) module.exports = api;
+  global.CultureLensAsk = api;
+  if (typeof document !== 'undefined') {
+    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);
+    else init();
+  }
+})(typeof window !== 'undefined' ? window : globalThis);

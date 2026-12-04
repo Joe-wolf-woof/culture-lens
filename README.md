@@ -60,3 +60,7 @@ python3 -m http.server 8080
 本番の来訪者向けに、拡張翻訳と「見たものを聞く／深掘り」を Gemini へ中継する Worker を `workers/ask-proxy/` に置いてある。秘密の名前は `GEMINI_API_KEY`。値はリポジトリに無い。デプロイ手順と上限の説明は `workers/ask-proxy/README.md`。
 
 この Worker はまだ公開していない。サイトの既定は、これまでどおりブラウザから利用者のキーで直接呼ぶ。本番の静的ファイルは `gh-pages` から出る。`gh-pages` は `main` と CNAME の末尾改行以外同じで、ここをマージしても Pages も Worker も自動では変わらない。
+
+## 見たものを聞く（質問シート）
+
+カメラ上の「見たものを聞く」、タグの「このタグについて聞く」、好奇心フックの「この問いを深掘りする」は、同じボトムシートに入る。呼び出しの切替は `ai-config.js`（既定 `direct`）。`proxy` にするときは、上の Worker をデプロイしたあとに `mode` と `proxyBase` を入れる。表示確認用の `ask-preview.html` は本番の画面からはリンクしていない。
