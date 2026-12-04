@@ -5,7 +5,7 @@
  * 出力: 字幕 + Three.js 空間タグピン
  */
 import * as THREE from 'three';
-import { extendedTranslate, buildPrompt, getApiKey, setApiKey, hasApiKey, MOCK_RESULT } from './engine/translate-engine.js?v=20261126-1';
+import { extendedTranslate, getApiKey, setApiKey, hasApiKey, MOCK_RESULT } from './engine/translate-engine.js?v=20261126-1';
 
 const $ = (id) => document.getElementById(id);
 const video = $('camera');
@@ -584,12 +584,9 @@ resizeGL();
 /* ---------- 拡張翻訳の実行 ---------- */
 async function runTranslate() {
   const useDemo = $('chk-demo').checked;
-  // 既定は direct（従来の直接呼び出し）。proxy は ai-config.js が明示したときだけ。
-  const useProxy = window.CultureLensTransport && window.CultureLensTransport.mode() === 'proxy';
   // B-9 キーレス分離: キー未設定でAI生成が押されたら、モックで誤魔化さず
   // 「AI生成は追加機能」という案内を出す。登録スポットの表示はこの経路を通らない。
-  // プロキシモードの来訪者はキーを持たないので、この案内には入れない。
-  if (!useDemo && !useProxy && !hasApiKey()) { trackAiFailure('key-required'); showAiKeyRequiredGuidance(); return; }
+  if (!useDemo && !hasApiKey()) { trackAiFailure('key-required'); showAiKeyRequiredGuidance(); return; }
   hideAiFailureGuidance();
   const transcript = $('transcript').value.trim();
   $('btn-translate').disabled = true;
@@ -609,23 +606,7 @@ async function runTranslate() {
   }
 
   try {
-    let result;
-    if (useDemo) result = { ...MOCK_RESULT, source: 'demo' };
-    else if (useProxy) {
-      result = await window.CultureLensTransport.extendedTranslate({
-        facilityId: (currentPack && currentPack.facility_id) || (facilityContext && facilityContext.facilityId) || '',
-        contents: [{
-          role: 'user',
-          parts: [
-            { text: buildPrompt(transcript, resultLang) },
-            { inline_data: { mime_type: frame.mimeType, data: frame.data } },
-          ],
-        }],
-        direct: () => extendedTranslate(frame, transcript, { lang: resultLang }),
-      });
-    } else {
-      result = await extendedTranslate(frame, transcript, { lang: resultLang });
-    }
+    const result = useDemo ? { ...MOCK_RESULT, source: 'demo' } : await extendedTranslate(frame, transcript, { lang: resultLang });
     hideAiFailureGuidance();
     renderResult(result);
     // 計測（3-3）: AI生成の成功を ai_generate として送る（出所は ai_source で区別）
@@ -1499,7 +1480,6 @@ function renderTexts() {
     $('gap-text').textContent = pick(r.cultural_gap, r.cultural_gap_ja);
     $('hook-text').textContent = pick(r.curiosity_hook, r.curiosity_hook_ja);
   }
-  if (window.CultureLensAsk && window.CultureLensAsk.sync) window.CultureLensAsk.sync();
 }
 
 // 文化タグパネルの見出し・空状態・ギャップ／フックの見出し（R24、V3）: 以前は日本語固定。既存の4言語キーで出す
@@ -1861,7 +1841,7 @@ $('btn-photo-save').addEventListener('click', () => {
 });
 initPackContext();
 
-// 「見たものを聞く」シートへの橋。質問UIは ask-sheet.js。ここは既存の状態を渡すだけ。
+// 質問シート（ask-sheet.js）が読む状態。翻訳の処理そのものは変えない。
 window.CultureLensPage = {
   getLang: () => resultLang,
   getResult: () => lastResult,
@@ -1873,6 +1853,5 @@ window.CultureLensPage = {
   currentPhotoFrame: () => (photoMode && currentPhoto) ? currentPhoto.frame : null,
   isDemo: () => !!($('chk-demo') && $('chk-demo').checked),
   hasKey: () => hasApiKey(),
-  showKeyRequired: () => showAiKeyRequiredGuidance(),
+  showResult: (result) => renderResult(result),
 };
-if (window.CultureLensAsk && window.CultureLensAsk.sync) window.CultureLensAsk.sync();

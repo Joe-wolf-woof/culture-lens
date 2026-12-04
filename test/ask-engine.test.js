@@ -92,6 +92,12 @@ test('demo answers differ by question and are marked as examples', () => {
   assert.equal(a.source, 'demo');
   assert.equal(b.source, 'demo');
   assert.ok(a.next_questions.length >= 2 && a.next_questions.length <= 3);
+  const tendonQ = 'なぜ天丼は、丼ひとつで食べるようになったのでしょうか？';
+  const level1 = engine.demoAnswer(tendonQ, 1);
+  const level2 = engine.demoAnswer(tendonQ, 2);
+  assert.notEqual(level1.next_questions[0].q_ja, level2.next_questions[0].q_ja);
+  const sauce1 = engine.demoAnswer('天丼のタレは、なぜ甘辛いのですか？', 1);
+  assert.notEqual(level1.next_questions[0].q_ja, sauce1.next_questions[0].q_ja);
 });
 
 test('long edge scales down to about 1024 and leaves smaller frames alone', () => {

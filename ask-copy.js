@@ -77,6 +77,19 @@
       ja: '質問はそのまま残っています。',
       en: 'Your question is still here.',
     },
+    key_required_title: { ja: 'AI生成にはAPIキーが必要です', en: 'AI questions need an API key' },
+    key_required_text: {
+      ja: '質問は追加機能です。Gemini APIキーは右上の「設定」から登録できます。',
+      en: 'Asking is an add-on. You can add a Gemini API key from Settings, at the top right.',
+    },
+    try_demo: { ja: 'デモで試す', en: 'Try the demo' },
+    hide_target: { ja: '対象をしまう', en: 'Hide the picture' },
+    show_target: { ja: '対象を表示', en: 'Show the picture' },
+    report_answer: { ja: 'この回答を報告', en: 'Report this answer' },
+    report_privacy: {
+      ja: 'この報告では、質問文と回答文、出典（登録情報／AI）、段数、言語、呼び出し方だけを送ります。画像は送りません。送った文章は確認のため、誤り報告の受け口に残します。',
+      en: 'This report sends only the question, the answer, the source label (registered info / AI), the depth, the language, and how the answer was requested. The image is not sent. That text is kept at the report endpoint so it can be reviewed.',
+    },
     retake_hint: {
       ja: 'カメラを起動するか、写真を選ぶと、質問の対象を撮り直せます。',
       en: 'Start the camera or pick a photo to retake what you are asking about.',

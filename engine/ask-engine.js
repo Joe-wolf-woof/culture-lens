@@ -151,42 +151,77 @@
     };
   }
 
-  function demoAnswer(question) {
+  var DEMO_CHIPS = {
+    tendon: [
+      { q: 'Why is the tendon sauce sweet and savory?', q_ja: '天丼のタレは、なぜ甘辛いのですか？' },
+      { q: 'How is tempura different from tendon?', q_ja: '天ぷらと天丼は、どう違うのですか？' },
+      { q: 'Why did this become a one-bowl meal?', q_ja: 'なぜ丼ひとつで食べる形になったのですか？' },
+      { q: 'Which vegetables are usually on top?', q_ja: '上に乗せる野菜は、何が多いですか？' },
+    ],
+    tare: [
+      { q: 'Why does the tempura batter stay crisp?', q_ja: '天ぷらの衣はなぜ、さくさくになるの？' },
+      { q: 'How is the sauce made?', q_ja: 'タレは、どうやって作るの？' },
+      { q: 'Does every shop use the same sauce?', q_ja: 'タレの味は、店ごとに違うのですか？' },
+      { q: 'Why mix sugar with soy sauce?', q_ja: 'なぜ醤油に砂糖を加えるのですか？' },
+    ],
+    diff: [
+      { q: 'Why is the sauce sweet and savory?', q_ja: '天丼のタレは、なぜ甘辛いのですか？' },
+      { q: 'What vegetables are typical on a tendon?', q_ja: '天丼には、どんな野菜が乗ることが多いですか？' },
+      { q: 'Is tempura eaten without rice?', q_ja: '天ぷらは、ご飯なしでも食べるのですか？' },
+      { q: 'When did tendon become common?', q_ja: '天丼は、いつごろからあるのですか？' },
+    ],
+    generic: [
+      { q: 'What is the story behind this?', q_ja: 'これには、どんな背景がありますか？' },
+      { q: 'How do people usually eat this?', q_ja: 'ふつうは、どうやって食べるのですか？' },
+      { q: 'Who usually makes this?', q_ja: 'これは、だれが作ることが多いですか？' },
+      { q: 'What should I notice first?', q_ja: '最初に、どこを見るとよいですか？' },
+    ],
+  };
+
+  function chipsForDepth(bank, depth) {
+    var start = (Math.max(1, Number(depth) || 1) - 1) * 2;
+    var out = [];
+    for (var i = 0; i < 2; i++) out.push(bank[(start + i) % bank.length]);
+    return out;
+  }
+
+  function demoBank(question) {
     var q = String(question || '');
-    if (/タレ|甘辛|sauce/i.test(q)) {
+    if (/タレ|甘辛|sauce/i.test(q)) return 'tare';
+    if (/違|difference|天ぷらと天丼/i.test(q)) return 'diff';
+    if (/天丼|tendon|丼|天井/i.test(q)) return 'tendon';
+    return 'generic';
+  }
+
+  function demoAnswer(question, depth) {
+    var q = String(question || '');
+    var bank = demoBank(q);
+    var chips = chipsForDepth(DEMO_CHIPS[bank], depth);
+    if (bank === 'tare') {
       return {
         answer: 'In general, the sweet-savory tare — soy sauce, mirin and sugar — soaks into the crisp coating while still tasting right with the rice. The sweetness softens the weight of the oil and makes the bowl easy to finish.',
         answer_ja: '一般的には、醤油・みりん・砂糖を合わせた甘辛いタレが、衣に染み込みながらもご飯とよく合うためとされています。甘さが油の重さを和らげ、最後まで食べやすくする役割もあります。',
-        next_questions: [
-          { q: 'Why does the tempura batter stay crisp?', q_ja: '天ぷらの衣はなぜ、さくさくになるの？' },
-          { q: 'How is the sauce made?', q_ja: 'タレは、どうやって作るの？' },
-        ],
+        next_questions: chips,
         grounding: 'ai',
         scene_note: 'A bowl of tendon: shrimp and vegetable tempura over rice with tare.',
         source: 'demo',
       };
     }
-    if (/違|difference|天ぷらと天丼/i.test(q)) {
+    if (bank === 'diff') {
       return {
         answer: 'Tempura is the fried seafood and vegetables on their own. Tendon is those pieces set over rice in one bowl and finished with tare, so the meal is complete without another dish.',
         answer_ja: '天ぷらは海老や野菜を揚げたものそのものです。天丼はそれをご飯にのせ、タレをかけて丼ひとつにまとめたもので、別の皿がなくても一膳になります。',
-        next_questions: [
-          { q: 'Why is the sauce sweet and savory?', q_ja: '天丼のタレは、なぜ甘辛いのですか？' },
-          { q: 'What vegetables are typical on a tendon?', q_ja: '天丼には、どんな野菜が乗ることが多いですか？' },
-        ],
+        next_questions: chips,
         grounding: 'ai',
         scene_note: 'Tendon, a tempura rice bowl.',
         source: 'demo',
       };
     }
-    if (/天丼|tendon|丼|天井/i.test(q)) {
+    if (bank === 'tendon') {
       return {
         answer: 'In general, people working in Edo-period Tokyo needed a meal they could eat quickly with one hand on a short break, and putting rice and a topping in one bowl is told as the start of donburi. Tendon spread as tempura set over rice and finished with a sweet-savory sauce.',
         answer_ja: '一般的には、江戸時代の江戸で働く人たちが、短い昼休みに片手で素早く食べられるよう、ご飯とおかずを一つの器にまとめたのが丼物の始まりとされています。天丼は天ぷらをご飯にのせ、甘辛いタレをかけた形で広まりました。',
-        next_questions: [
-          { q: 'Why is the tendon sauce sweet and savory?', q_ja: '天丼のタレは、なぜ甘辛いのですか？' },
-          { q: 'How is tempura different from tendon?', q_ja: '天ぷらと天丼は、どう違うのですか？' },
-        ],
+        next_questions: chips,
         grounding: 'both',
         scene_note: 'Two shrimp and seasonal vegetables fried and set over rice with tare. This is example data.',
         source: 'demo',
@@ -196,10 +231,7 @@
     return {
       answer: 'This is example data, not a live answer. A connected AI would answer "' + short + '" from the picture and any registered notes, and would offer two or three follow-up questions.',
       answer_ja: 'これは例示データで、本番の回答ではありません。AIをつなぐと、「' + short + '」に対して、映像と登録情報をもとに答え、次の質問を2〜3個添えます。',
-      next_questions: [
-        { q: 'What is the story behind this?', q_ja: 'これには、どんな背景がありますか？' },
-        { q: 'How do people usually eat this?', q_ja: 'ふつうは、どうやって食べるのですか？' },
-      ],
+      next_questions: chips,
       grounding: 'ai',
       scene_note: 'Example scene note for a follow-up that does not resend the image.',
       source: 'demo',
@@ -272,7 +304,7 @@
     }
     var built = buildAskParts(opts);
     if (opts.demo) {
-      var sample = demoAnswer(opts.question || '');
+      var sample = demoAnswer(opts.question || '', depth);
       if (built.hadRegistered && sample.grounding === 'ai' && /天丼|tendon|丼/.test(opts.question || '')) sample.grounding = 'both';
       return normalizeAskResult(sample, { hadRegistered: built.hadRegistered, source: 'demo' });
     }
@@ -302,6 +334,7 @@
     buildAskParts: buildAskParts,
     normalizeAskResult: normalizeAskResult,
     demoAnswer: demoAnswer,
+    chipsForDepth: chipsForDepth,
     askAboutScene: askAboutScene,
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;

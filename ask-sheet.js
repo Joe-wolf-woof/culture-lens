@@ -24,6 +24,9 @@
       open: false,
       origin: 'scene',
       tagTitle: '',
+      tagBody: '',
+      hookQuestion: '',
+      targetCollapsed: false,
       target: null,
       turns: [],
       status: 'idle',
@@ -85,6 +88,13 @@
     head.append(title, badge, close);
 
     var target = el('div', 'ask-target');
+    var toggle = el('button', 'ask-target-toggle');
+    toggle.type = 'button';
+    toggle.id = 'ask-target-toggle';
+    toggle.addEventListener('click', function () {
+      state.targetCollapsed = !state.targetCollapsed;
+      paintChrome();
+    });
     var thumb = el('img', 'ask-thumb');
     thumb.id = 'ask-thumb';
     thumb.alt = '';
@@ -95,7 +105,7 @@
     var retake = el('button', 'ask-retake');
     retake.type = 'button';
     retake.id = 'ask-retake';
-    target.append(thumb, copyBox, retake);
+    target.append(toggle, thumb, copyBox, retake);
 
     var thread = el('div', 'ask-thread');
     thread.id = 'ask-thread';
@@ -132,7 +142,7 @@
     mic.addEventListener('click', toggleMic);
     thread.addEventListener('click', onThreadClick);
 
-    nodes = { sheet: sheet, title: title, badge: badge, close: close, thumb: thumb, kicker: kicker, label: label, retake: retake, thread: thread, input: input, send: send, mic: mic, micNote: micNote, notice: notice };
+    nodes = { sheet: sheet, title: title, badge: badge, close: close, thumb: thumb, kicker: kicker, label: label, retake: retake, toggle: toggle, thread: thread, input: input, send: send, mic: mic, micNote: micNote, notice: notice };
     return nodes;
   }
 
@@ -148,6 +158,8 @@
     ui.close.setAttribute('aria-label', t('close'));
     ui.badge.textContent = t('example');
     ui.badge.hidden = !state.demo;
+    ui.sheet.classList.toggle('is-target-collapsed', !!state.targetCollapsed);
+    ui.toggle.textContent = t(state.targetCollapsed ? 'show_target' : 'hide_target');
     ui.kicker.textContent = t('target_kicker');
     ui.label.textContent = targetLabel();
     ui.retake.textContent = t('retake');
@@ -167,6 +179,7 @@
   }
 
   function targetLabel() {
+    if (state.origin === 'hook' && state.hookQuestion) return state.hookQuestion;
     if (state.origin === 'tag' && state.tagTitle) return state.tagTitle;
     if (!state.target) return t('target_none');
     return t(state.target.labelKey || 'target_live');
@@ -209,11 +222,19 @@
     });
     if (state.status === 'loading') thread.appendChild(loadingBlock());
     if (state.status === 'error') thread.appendChild(errorBlock());
-    var anchor = thread.querySelector('.ask-previous, [data-last-user]');
-    if (anchor) {
-      var top = anchor.getBoundingClientRect().top - thread.getBoundingClientRect().top + thread.scrollTop;
-      thread.scrollTop = Math.max(0, top - 8);
-    } else thread.scrollTop = thread.scrollHeight;
+    var newest = thread.lastElementChild;
+    if (newest) newest.setAttribute('data-newest', '1');
+    scrollThreadToNewest();
+  }
+
+  function scrollThreadToNewest() {
+    var thread = nodes.thread;
+    var newest = thread.querySelector('[data-newest]');
+    if (!newest) { thread.scrollTop = thread.scrollHeight; return; }
+    var top = newest.getBoundingClientRect().top - thread.getBoundingClientRect().top + thread.scrollTop;
+    var view = thread.clientHeight || 0;
+    if (newest.offsetHeight >= view) thread.scrollTop = Math.max(0, top);
+    else thread.scrollTop = Math.max(0, top + newest.offsetHeight - view + 8);
   }
 
   function emptyBlock() {
@@ -223,9 +244,34 @@
     var p = el('p');
     p.textContent = t('empty_body');
     box.append(h, p);
-    box.appendChild(chipButton(t('suggest_what'), t('suggest_what')));
-    box.appendChild(chipButton(t('suggest_use'), t('suggest_use')));
+    seedChips().forEach(function (item) { box.appendChild(chipButton(item.label, item.question)); });
     return box;
+  }
+
+  function seedChips() {
+    if (state.origin === 'tag' && state.tagTitle) {
+      var title = state.tagTitle;
+      var ja = uiLang() === 'ja';
+      var chips = ja ? [
+        { label: '「' + title + '」は、どういうものですか？', question: '「' + title + '」は、どういうものですか？' },
+        { label: '「' + title + '」は、なぜ大切なのですか？', question: '「' + title + '」は、なぜ大切なのですか？' },
+      ] : [
+        { label: 'What is “' + title + '”?', question: 'What is “' + title + '”?' },
+        { label: 'Why does “' + title + '” matter here?', question: 'Why does “' + title + '” matter here?' },
+      ];
+      var body = String(state.tagBody || '').replace(/\s+/g, ' ').trim();
+      if (body) {
+        var clip = body.length > 36 ? body.slice(0, 36) + '…' : body;
+        chips.push(ja
+          ? { label: '「' + clip + '」について、もう少し教えてください', question: body + ' について、もう少し教えてください' }
+          : { label: 'Tell me more about: ' + clip, question: 'Tell me more about this: ' + body });
+      }
+      return chips.slice(0, 3);
+    }
+    return [
+      { label: t('suggest_what'), question: t('suggest_what') },
+      { label: t('suggest_use'), question: t('suggest_use') },
+    ];
   }
 
   function previousLine(turn) {
@@ -316,6 +362,7 @@
 
   function errorBlock() {
     var err = state.error || {};
+    if (err.code === 'API_KEY_REQUIRED' || err.code === 'NOT_CONFIGURED') return gateBlock(err.code);
     var limit = copy().limitMessage(err.code, lang());
     if (limit) return limitBlock(limit);
     var box = el('div', 'ask-error');
@@ -364,15 +411,28 @@
     return btn;
   }
 
+  function gateBlock(code) {
+    var box = el('div', 'ask-error');
+    var h = el('h3');
+    var p = el('p');
+    if (code === 'NOT_CONFIGURED') {
+      h.textContent = uiLang() === 'ja' ? 'まだ準備できていません' : 'Not available yet';
+      p.textContent = t('not_ready') + ' ' + t('remains');
+    } else {
+      h.textContent = t('key_required_title');
+      p.textContent = t('key_required_text') + ' ' + t('remains');
+    }
+    var actions = el('div', 'ask-error-actions');
+    actions.append(actionButton('ask-try-demo', 'demo', t('try_demo')), actionButton('ask-edit', 'edit', t('edit')));
+    box.append(h, p, actions);
+    return box;
+  }
+
   function describeFailure(err) {
     var F = global.CultureLensAiFailure;
     var base = F ? F.describeAiFailure(err, uiLang()) : null;
     var title = base ? base.title : (uiLang() === 'ja' ? 'AIの応答に時間がかかりすぎました' : 'The AI took too long to respond');
     var text = base ? base.text : (uiLang() === 'ja' ? 'もう一度お試しください。' : 'Please try again.');
-    if (err && err.code === 'NOT_CONFIGURED') {
-      title = uiLang() === 'ja' ? 'まだ準備できていません' : 'Not available yet';
-      text = t('not_ready');
-    }
     if (err && err.code === 'DEPTH_CAP') {
       title = uiLang() === 'ja' ? 'ここまで深掘りできます' : 'End of this thread';
       text = t('depth_end');
@@ -398,7 +458,21 @@
     } else if (action.dataset.action === 'staff') {
       state.staffOpen = true;
       paintThread();
+    } else if (action.dataset.action === 'demo') {
+      tryDemoInSheet();
     }
+  }
+
+  function tryDemoInSheet() {
+    var box = document.getElementById('chk-demo');
+    if (box) box.checked = true;
+    var users = userTurns();
+    var typed = nodes && nodes.input ? nodes.input.value.trim() : '';
+    var text = typed || (users.length ? users[users.length - 1].text : '');
+    state.demo = true;
+    state.error = null;
+    state.status = 'idle';
+    submit(text, { retry: users.length > 0 });
   }
 
   function openSheet(opener) {
@@ -451,6 +525,86 @@
     btn.innerHTML = icon('bubble') + '<span></span>';
     btn.querySelector('span').textContent = t('ask_scene');
     btn.hidden = !sceneAvailable();
+    placeSceneButton();
+  }
+
+  /* PR #4 の renderedMediaRect と同じ規則。
+     写真は contain（レターボックスを除く）、カメラは cover（はみ出しを除く）。
+     実際の object-fit が cover なら cover に合わせる。 */
+  function renderedMediaRect(stage) {
+    var W = stage.clientWidth || 1;
+    var H = stage.clientHeight || 1;
+    var full = { left: 0, top: 0, right: W, bottom: H, width: W, height: H };
+    var photo = document.getElementById('photo');
+    var video = document.getElementById('camera');
+    var spot = document.getElementById('spot-photo');
+    var elMedia = null;
+    var iw = 0;
+    var ih = 0;
+    var fit = 'contain';
+    if (photo && photo.getAttribute('src') && !photo.classList.contains('hidden')) {
+      elMedia = photo;
+      iw = photo.naturalWidth || 0;
+      ih = photo.naturalHeight || 0;
+    } else if (video && video.videoWidth && !video.classList.contains('hidden')) {
+      elMedia = video;
+      iw = video.videoWidth;
+      ih = video.videoHeight;
+      fit = 'cover';
+    } else if (spot && spot.getAttribute('src') && spot.naturalWidth) {
+      var shown = global.getComputedStyle ? global.getComputedStyle(spot).display !== 'none' : true;
+      if (shown) {
+        elMedia = spot;
+        iw = spot.naturalWidth;
+        ih = spot.naturalHeight;
+        fit = 'cover';
+      }
+    }
+    if (elMedia && global.getComputedStyle && global.getComputedStyle(elMedia).objectFit === 'cover') fit = 'cover';
+    if (!iw || !ih) return full;
+    var scale = fit === 'contain' ? Math.min(W / iw, H / ih) : Math.max(W / iw, H / ih);
+    var dw = iw * scale;
+    var dh = ih * scale;
+    var ox = (W - dw) / 2;
+    var oy = (H - dh) / 2;
+    return {
+      left: Math.max(0, ox),
+      top: Math.max(0, oy),
+      right: Math.min(W, ox + dw),
+      bottom: Math.min(H, oy + dh),
+      width: W,
+      height: H,
+    };
+  }
+
+  function placeSceneButton() {
+    var btn = document.getElementById('btn-ask-scene');
+    var stage = document.getElementById('stage');
+    if (!btn || !stage || btn.hidden) return;
+    var rect = renderedMediaRect(stage);
+    var gap = 10;
+    var btnH = Math.max(44, btn.offsetHeight || 44);
+    var btnW = Math.max(44, btn.offsetWidth || 44);
+    var right = Math.max(8, rect.width - rect.right + 12);
+    var bottomEdge = rect.bottom - 12;
+    var bar = document.getElementById('subtitle-bar');
+    if (bar && !bar.classList.contains('hidden')) {
+      var stageBox = stage.getBoundingClientRect();
+      var barBox = bar.getBoundingClientRect();
+      if (barBox.height > 1 && stageBox.height > 1) {
+        var barTop = barBox.top - stageBox.top;
+        bottomEdge = Math.min(bottomEdge, barTop - gap);
+      }
+    }
+    var top = bottomEdge - btnH;
+    var minTop = rect.top + 8;
+    if (top < minTop) top = minTop;
+    var maxRight = rect.width - rect.left - btnW - 8;
+    if (right > maxRight && maxRight > 8) right = maxRight;
+    btn.style.right = right + 'px';
+    btn.style.left = 'auto';
+    btn.style.bottom = 'auto';
+    btn.style.top = Math.round(top) + 'px';
   }
 
   function ensureTagButtons() {
@@ -462,7 +616,11 @@
         btn.type = 'button';
         btn.addEventListener('click', function () {
           var title = card.querySelector('h3');
-          openFrom('tag', btn, { tagTitle: title ? title.textContent : '', index: index });
+          var bits = [];
+          card.querySelectorAll('p').forEach(function (para) {
+            if (!para.classList.contains('why-label')) bits.push(para.textContent);
+          });
+          openFrom('tag', btn, { tagTitle: title ? title.textContent : '', tagBody: bits.join(' '), index: index });
         });
         card.appendChild(btn);
       }
@@ -558,7 +716,10 @@
     state = emptyState();
     state.origin = origin;
     state.tagTitle = extra.tagTitle || '';
+    state.tagBody = extra.tagBody || '';
+    state.hookQuestion = origin === 'hook' ? (extra.question || '') : '';
     state.demo = !!(previewMode ? true : (page() && page().isDemo && page().isDemo()));
+    state.targetCollapsed = !!(global.innerHeight && global.innerHeight <= 720);
     freezeTarget();
     if (nodes) nodes.input.value = '';
     openSheet(opener);
@@ -585,8 +746,11 @@
     var transport = global.CultureLensTransport;
     var proxy = transport && transport.mode && transport.mode() === 'proxy';
     if (!previewMode && !demo && !proxy && p && p.hasKey && !p.hasKey()) {
-      if (p.showKeyRequired) p.showKeyRequired();
-      if (nodes && !nodes.input.value) nodes.input.value = text;
+      if (!retry) state.turns.push({ role: 'user', text: text, depth: depth });
+      state.status = 'error';
+      state.error = { code: 'API_KEY_REQUIRED' };
+      if (nodes) nodes.input.value = text;
+      paintChrome();
       return;
     }
     if (!retry) state.turns.push({ role: 'user', text: text, depth: depth });
@@ -780,6 +944,11 @@
     }
     paintChrome();
     sync();
+    var photo = document.getElementById('photo');
+    if (photo) {
+      if (photo.complete) placeSceneButton();
+      else photo.addEventListener('load', placeSceneButton);
+    }
   }
 
   function assistantFrom(raw, depth, grounding) {
@@ -818,10 +987,79 @@
     if (photo) photo.removeAttribute('hidden');
   }
 
+  function bindProxyTranslate() {
+    function intercept(e) {
+      var transport = global.CultureLensTransport;
+      if (!transport || transport.mode() !== 'proxy') return;
+      var demo = document.getElementById('chk-demo');
+      if (demo && demo.checked) return;
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      runProxyTranslate();
+    }
+    ['btn-translate', 'btn-photo-translate'].forEach(function (id) {
+      var b = document.getElementById(id);
+      if (b && !b.dataset.askProxy) {
+        b.dataset.askProxy = '1';
+        b.addEventListener('click', intercept, true);
+      }
+    });
+  }
+
+  async function runProxyTranslate() {
+    var p = page();
+    var field = document.getElementById('transcript');
+    var transcript = field ? field.value.trim() : '';
+    var frame = { mimeType: 'image/jpeg', data: '' };
+    if (p && p.photoMode && p.photoMode() && p.currentPhotoFrame && p.currentPhotoFrame()) frame = p.currentPhotoFrame();
+    else if (p && p.hasStream && p.hasStream() && p.captureLive) frame = p.captureLive();
+    var prompt = transcript;
+    try {
+      var mod = await import('./engine/translate-engine.js');
+      if (mod && mod.buildPrompt) prompt = mod.buildPrompt(transcript, lang());
+    } catch (e) { /* プロンプトが取れなければ質問文だけを送る */ }
+    var status = document.getElementById('status-chip');
+    if (status) status.textContent = '拡張翻訳中…';
+    try {
+      var data = await global.CultureLensTransport.postProxy('translate', {
+        facilityId: p && p.facilityId ? p.facilityId() : '',
+        depth: 1,
+      }, [{ role: 'user', parts: [
+        { text: prompt },
+        { inline_data: { mime_type: frame.mimeType || 'image/jpeg', data: frame.data || '' } },
+      ] }]);
+      var parsed = global.CultureLensTransport.parseGemini(data);
+      if (p && p.showResult) p.showResult(parsed);
+      if (status) status.textContent = '拡張翻訳を表示中';
+    } catch (err) {
+      if (status) status.textContent = t('not_ready');
+    }
+  }
+
+  function watchResults() {
+    if (!global.MutationObserver) return;
+    var nodesToWatch = ['tag-cards', 'hook-text', 'gap-box', 'subtitle-bar', 'subtitle-extended'];
+    nodesToWatch.forEach(function (id) {
+      var node = document.getElementById(id);
+      if (!node) return;
+      var obs = new MutationObserver(function () { sync(); });
+      obs.observe(node, { childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ['class'] });
+    });
+    global.addEventListener('resize', placeSceneButton);
+    if (global.ResizeObserver) {
+      var stage = document.getElementById('stage');
+      var bar = document.getElementById('subtitle-bar');
+      if (stage) new ResizeObserver(placeSceneButton).observe(stage);
+      if (bar) new ResizeObserver(placeSceneButton).observe(bar);
+    }
+  }
+
   function init() {
     document.addEventListener('keydown', onKey, true);
     if (document.body && document.body.hasAttribute('data-ask-preview')) return;
     ensure();
+    bindProxyTranslate();
+    watchResults();
     sync();
   }
 
