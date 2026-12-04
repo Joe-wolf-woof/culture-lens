@@ -16,7 +16,7 @@
  *   【事実の扱い】として接地ルールを明文化した（一般的な文化知識の補足は可、
  *   語り手個人の事情の創作は禁止）。
  *
- * Gemini キーが無ければ API_KEY_REQUIRED を投げる（B-9）。モック（チャイの
+ * Gemini キーが無ければ API_KEY_REQUIRED を投げる（B-9）。モック（木彫り熊の
  * デモデータ）は、利用者がデモを明示選択した場合にだけ main.js が使う。
  * モデルフォールバックは HowLink の「見せる」高速化と同じ処方:
  * 軽量モデル（lite）を先頭に試し、モデルごとのタイムアウトと全体デッドラインで
@@ -132,30 +132,68 @@ export function buildPrompt(transcript, lang) {
 }
 
 export const MOCK_RESULT = {
-  literal_translation: "This is masala chai made from whole spices.",
-  extended_translation: "He doesn't buy tea bags. He crushes whole spices by hand — because in his home, warmth is something you make, not something you buy.",
-  literal_translation_ja: "これはホールスパイスから作るマサラチャイです。",
-  extended_translation_ja: "彼はティーバッグを買わない。ホールスパイスを手で砕く。彼の家では、温かさは買うものではなく、作るものだからだ。",
-  speaker_emotion: "proud — he slows down when describing the two-handed grip on the cup",
-  scene_summary: "A small home kitchen; a pot of masala chai simmering, whole spices beside it.",
+  literal_translation: 'This is a carved wooden bear from Hokkaido.',
+  extended_translation: 'The salmon in its mouth is the Yakumo souvenir pose, a settlers’ winter craft from the 1920s. It is not an Ainu ceremonial carving, though visitors often mix the two up.',
+  literal_translation_ja: 'これは北海道の木彫りの熊です。',
+  extended_translation_ja: '鮭をくわえた姿は、八雲で1920年代に広まった土産の形だ。アイヌの熊彫りとは別のもので、旅人はよく二つを混ぜて見てしまう。',
+  literal_translation_zh: '这是北海道的木雕熊。',
+  extended_translation_zh: '嘴里衔着鲑鱼的姿态，是1920年代在八云作为伴手礼流传开的。它和阿伊努人的熊雕不是一回事，但游客常常把两者混在一起。',
+  literal_translation_ko: '이것은 홋카이도의 나무 곰 조각입니다.',
+  extended_translation_ko: '입에 연어를 문 모습은 1920년대 야쿠모에서 퍼진 기념품의 형태입니다. 아이누의 곰 조각과는 다른 것인데, 여행객은 둘을 자주 섞어 봅니다.',
+  speaker_emotion: 'matter-of-fact',
+  scene_summary: 'A small wooden bear with a salmon in its mouth, the kind sold as a Hokkaido souvenir.',
+  scene_summary_ja: '口に鮭をくわえた、小さな木彫りの熊。北海道の土産でよく見る形。',
+  scene_summary_zh: '嘴里衔着鲑鱼的小木雕熊，是北海道常见的伴手礼样子。',
+  scene_summary_ko: '입에 연어를 문 작은 나무 곰. 홋카이도 기념품에서 흔한 형태.',
   tags: [
-    { title: "Masala chai from whole spices", title_ja: "ホールスパイスのマサラチャイ", x: 0.45, y: 0.55, description: "Cardamom, cloves and ginger, crushed just before brewing — never pre-mixed powder.", description_ja: "カルダモン、クローブ、生姜を、淹れる直前に砕く。混ぜ合わせ済みの粉は使わない。", why_it_matters: "Grinding spices by hand is a small daily act of care; the aroma is the signal that 'someone is home'.", why_it_matters_ja: "スパイスを手で砕くのは、日々の小さな手入れ。その香りが『誰かが家にいる』合図になる。" },
-    { title: "The two-handed cup", title_ja: "両手で持つカップ", x: 0.6, y: 0.7, description: "Holding a hot cup with both palms is a winter habit across Japan, for tea and soup alike.", description_ja: "熱いカップを両手のひらで包むのは、日本中で見られる冬の習慣。お茶でも汁物でも同じだ。", why_it_matters: "Warmth through the palms is treated as comfort itself — the drink is almost an excuse.", why_it_matters_ja: "手のひらの温かさ自体が心地よさとして扱われる。飲み物は、ほとんど口実にすぎない。" },
+    {
+      title: 'Salmon in the mouth', title_ja: '鮭をくわえた姿', title_zh: '衔着鲑鱼的姿态', title_ko: '연어를 문 모습',
+      x: 0.34, y: 0.46,
+      description: 'The pose most people picture for this souvenir: a bear holding a salmon.',
+      description_ja: 'この土産でいちばん見かけるポーズ。熊が鮭をくわえている。',
+      description_zh: '这种伴手礼最常见的姿态：熊衔着一条鲑鱼。',
+      description_ko: '이 기념품에서 가장 흔한 자세. 곰이 연어를 물고 있다.',
+      why_it_matters: 'The salmon made the carving readable at a glance as a Hokkaido bear.',
+      why_it_matters_ja: '鮭があるので、一目で北海道の熊だと分かる。',
+      why_it_matters_zh: '有了鲑鱼，一眼就能看出这是北海道的熊。',
+      why_it_matters_ko: '연어가 있어서, 한눈에 홋카이도의 곰으로 보인다.',
+    },
+    {
+      title: 'The Yakumo souvenir bear', title_ja: '八雲の木彫り熊', title_zh: '八云的木雕熊', title_ko: '야쿠모의 나무 곰',
+      x: 0.76, y: 0.62,
+      description: 'Carved around Yakumo as a winter side job, then sold to travelers.',
+      description_ja: '八雲のあたりで、冬の副業として彫られ、旅人に売られた。',
+      description_zh: '在八云一带作为冬天的副业雕刻，再卖给旅客。',
+      description_ko: '야쿠모 근처에서 겨울 부업으로 깎아, 여행객에게 팔았다.',
+      why_it_matters: 'That trade, not an Ainu rite, is what turned the bear into a trip souvenir.',
+      why_it_matters_ja: 'アイヌの儀式ではなく、この仕事が熊を旅の土産にした。',
+      why_it_matters_zh: '把熊变成旅行伴手礼的，是这门手艺，不是阿伊努的仪式。',
+      why_it_matters_ko: '곰을 여행 기념품으로 만든 것은 아이누의 의식이 아니라 이 일이다.',
+    },
   ],
-  cultural_gap: "In Japan, a drink can be a hand-warmer first and a beverage second — convenience stores even sell hot canned drinks purely to hold on cold train platforms.",
-  curiosity_hook: "What everyday object in your home would carry this much memory for you?",
-  cultural_gap_ja: "日本では、飲み物はまず『手を温めるもの』で、次に飲み物であることがある。コンビニでは、寒い駅のホームで持つためだけに、温かい缶飲料が売られている。",
-  curiosity_hook_ja: "あなたの家で、これほど記憶を背負った日用品は何ですか？",
+  cultural_gap: 'Many visitors treat every wooden bear as Ainu. The salmon-biting souvenir was a settlers’ craft in Yakumo. Ainu carvers have their own bear tradition.',
+  cultural_gap_ja: '木彫りの熊をすべてアイヌのものだと思い込みやすい。鮭をくわえた土産は八雲の開拓者たちの仕事で、アイヌの熊彫りは別の伝統だ。',
+  cultural_gap_zh: '游客容易把所有木雕熊都当成阿伊努的东西。衔着鲑鱼的伴手礼是八云开拓者的手艺，阿伊努的熊雕是另一条传统。',
+  cultural_gap_ko: '나무 곰을 모두 아이누의 것으로 여기기 쉽다. 연어를 문 기념품은 야쿠모 개척민의 일이고, 아이누의 곰 조각은 다른 전통이다.',
+  curiosity_hook: 'Which souvenir from your home is mistaken for something older than it is?',
+  curiosity_hook_ja: 'あなたの土地の土産で、実際より古いものだと勘違いされがちなものは何ですか？',
+  curiosity_hook_zh: '你家乡的伴手礼里，哪一种常被看成比实际更古老的东西？',
+  curiosity_hook_ko: '당신 고장의 기념품 가운데, 실제보다 오래된 것으로 오해받기 쉬운 것은 무엇인가요?',
   source: 'mock',
 };
 
-/* デモ用の見本。入力の言葉に近いものを選び、どれも当たらなければチャイに戻す。
+/* デモ用の見本。入力の言葉に近いものを選び、どれも当たらなければ木彫り熊に戻す。
    どれも実翻訳ではなく見本なので、表示側は必ず「サンプル結果」と出す。
    直訳は短く、背景は extended 側だけに置く。 */
 const DEMO_SAMPLES = [
   {
-    id: 'chai',
-    keywords: ['チャイ', 'chai', 'マサラ', 'masala', 'スパイス', 'spice'],
+    id: 'bear',
+    keywords: [
+      '熊', 'クマ', 'くま', '木彫り', '木彫り熊', '木彫りの熊', '北海道', '八雲', 'アイヌ',
+      'bear', 'carving', 'wooden bear', 'wood carving', 'hokkaido', 'yakumo', 'ainu',
+      '木雕熊', '木雕', '八云', '阿伊努', '鲑鱼',
+      '나무곰', '곰', '목각', '홋카이도', '야쿠모', '아이누', '연어',
+    ],
     result: MOCK_RESULT,
   },
   {
@@ -271,7 +309,7 @@ const DEMO_SAMPLES = [
 ];
 
 /**
- * 入力文に含まれる語がいちばん多い見本を返す。どれも当たらなければチャイ。
+ * 入力文に含まれる語がいちばん多い見本を返す。どれも当たらなければ木彫り熊。
  * 返るのは見本データそのもの（複製しない）。呼び出し側で source を上書きする。
  * @param {string} transcript
  * @returns {{id:string, result:object}}

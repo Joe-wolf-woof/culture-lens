@@ -5,7 +5,7 @@
  * 出力: 字幕 + Three.js 空間タグピン
  */
 import * as THREE from 'three';
-import { extendedTranslate, getApiKey, setApiKey, hasApiKey, pickDemoSample } from './engine/translate-engine.js?v=20261204-3';
+import { extendedTranslate, getApiKey, setApiKey, hasApiKey, pickDemoSample } from './engine/translate-engine.js?v=20261204-8';
 
 const $ = (id) => document.getElementById(id);
 const video = $('camera');
@@ -1644,13 +1644,21 @@ function stopQrScan() {
    全体で1つ（localStorage に保存）。resultLang の宣言は前段にある
    （初期表示から参照するため）。対応言語は en/zh/ko/ja。
    AI生成結果は en/ja では二言語JSON、zh/ko では主フィールドに当該
-   言語が入るため、pick() は「ja のとき _ja 側、それ以外は主側」で
-   4言語すべて正しく選べる。 */
+   言語が入る。見本だけ _zh / _ko を持つことがある。fieldText は
+   その接尾辞があれば使い、無ければ主フィールドに戻る。 */
 let lastResult = null;
 const pick = (en, ja) => (resultLang === 'ja' ? (ja || en || '') : (en || ''));
-const tagTitle = (tag) => pick(tag.title, tag.title_ja);
-const tagDesc = (tag) => pick(tag.description, tag.description_ja);
-const tagWhy = (tag) => pick(tag.why_it_matters, tag.why_it_matters_ja);
+function fieldText(obj, name) {
+  if (!obj) return '';
+  if (resultLang === 'ja' || resultLang === 'zh' || resultLang === 'ko') {
+    const v = obj[name + '_' + resultLang];
+    if (v) return v;
+  }
+  return obj[name] || '';
+}
+const tagTitle = (tag) => fieldText(tag, 'title');
+const tagDesc = (tag) => fieldText(tag, 'description');
+const tagWhy = (tag) => fieldText(tag, 'why_it_matters');
 
 function updateLangChip() {
   const short = (I18n && I18n.LANG_SHORT[resultLang]) || resultLang;
@@ -1757,10 +1765,10 @@ function renderTexts() {
   const r = lastResult;
   if (!r) return;
   renderDemoSampleLabel(r);
-  $('subtitle-original').textContent = pick(r.literal_translation, r.literal_translation_ja);
-  $('subtitle-extended').textContent = pick(r.extended_translation, r.extended_translation_ja);
+  $('subtitle-original').textContent = fieldText(r, 'literal_translation');
+  $('subtitle-extended').textContent = fieldText(r, 'extended_translation');
   // スポット表示中（body.spot-view）は字幕の代わりにここで読む（DESIGN.md 5.1）。表示可否は CSS が決める
-  const ext = pick(r.extended_translation, r.extended_translation_ja) || '';
+  const ext = fieldText(r, 'extended_translation') || '';
   $('spot-extended').textContent = ext;
   $('spot-extended').classList.toggle('hidden', !ext);
   // D23（DESIGN.md 0.4）: 拡張翻訳文はアレルゲンの直後の金の線つきの塊。ラベルは表示言語
@@ -1784,8 +1792,8 @@ function renderTexts() {
   });
   if (r.cultural_gap || r.curiosity_hook) {
     $('gap-box').classList.remove('hidden');
-    $('gap-text').textContent = pick(r.cultural_gap, r.cultural_gap_ja);
-    $('hook-text').textContent = pick(r.curiosity_hook, r.curiosity_hook_ja);
+    $('gap-text').textContent = fieldText(r, 'cultural_gap');
+    $('hook-text').textContent = fieldText(r, 'curiosity_hook');
   }
 }
 
@@ -1820,7 +1828,7 @@ function renderResult(r) {
   setSpotView(!!r && r.source === 'registered');
   updateSourceBadge(r);
   renderTexts();
-  const speakText = pick(r.extended_translation, r.extended_translation_ja);
+  const speakText = fieldText(r, 'extended_translation');
   if ($('chk-speak').checked && speakText) {
     const u = new SpeechSynthesisUtterance(speakText);
     u.lang = (I18n && I18n.SPEECH_LOCALES[resultLang]) || 'en-US'; u.rate = 0.98;
