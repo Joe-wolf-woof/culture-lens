@@ -1,0 +1,45 @@
+# culturelens-ask-proxy
+# 既存の culturelens-endpoint（/event /report /health）とは別の Worker。
+# 計測のソースはこのリポジトリに無いので、AI 中継だけをここへ分けてある。
+# このファイルを置いてもデプロイはしない。手順は README.md。
+#
+# 秘密 GEMINI_API_KEY はここに書かない。
+#   npx wrangler secret put GEMINI_API_KEY
+#
+# 上限は [vars]。ダッシュボードの変数を変えてもコード変更は不要（再デプロイまたは
+# ダッシュボード上の設定変更で反映される）。秘密の値は [vars] に置かない。
+
+name = "culturelens-ask-proxy"
+main = "src/index.js"
+compatibility_date = "2026-12-04"
+
+[vars]
+SHOP_DAILY_TRANSLATIONS = "60"
+SHOP_DAILY_IMAGE_ASKS = "60"
+SHOP_DAILY_TEXT_ASKS = "120"
+SESSION_MAX_TRANSLATIONS = "10"
+SESSION_MAX_QUESTIONS = "20"
+IP_RATE_PER_MIN = "5"
+DEPTH_CAP = "3"
+MAX_OUT_TRANSLATE = "2048"
+MAX_OUT_ASK = "1024"
+ASK_TIMEOUT_MS = "12000"
+TRANSLATE_TIMEOUT_MS = "25000"
+SESSION_TTL_SEC = "43200"
+MAX_BODY_BYTES = "4000000"
+TEXT_ONLY_MAX_BYTES = "65536"
+GEMINI_MODEL = "gemini-3.5-flash-lite"
+# IP を Durable Object の名前にそのまま入れないための混ぜ合わせ。秘密ではない。
+IP_HASH_SALT = "culturelens-ask-proxy-v1"
+# 空ならコード内の3オリジン（culturelens.jp / www / joe-wolf-woof.github.io）。
+# 上書きするときはカンマ区切りの完全一致。
+ALLOWED_ORIGINS = ""
+
+[[durable_objects.bindings]]
+name = "CAP_COUNTER"
+class_name = "CapCounter"
+
+# Free でも使えるのは SQLite バックエンドだけ。キーバリュー版の新規作成はしない。
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["CapCounter"]

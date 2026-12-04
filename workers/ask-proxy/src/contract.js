@@ -1,0 +1,82 @@
+/**
+ * culturelens-ask-proxy の公開契約。
+ * クライアント（ask シート）はこの error コードだけを見て文言を選ぶ。
+ * 画像バイト・質問文・APIキーはこのオブジェクトには入らない。
+ *
+ * 上限の数値は初期値。実行時は Worker の vars（環境変数）が上書きする。
+ * コードを変えずにダッシュボードまたは wrangler.toml の [vars] で変更できる。
+ */
+
+export const ERROR = {
+  SHOP_DAILY_CAP: 'SHOP_DAILY_CAP',
+  SESSION_CAP: 'SESSION_CAP',
+  IP_RATE_LIMIT: 'IP_RATE_LIMIT',
+  DEPTH_CAP: 'DEPTH_CAP',
+  IMAGE_NOT_ALLOWED: 'IMAGE_NOT_ALLOWED',
+  ORIGIN_NOT_ALLOWED: 'ORIGIN_NOT_ALLOWED',
+  BAD_REQUEST: 'BAD_REQUEST',
+  TIMEOUT: 'TIMEOUT',
+  UPSTREAM: 'UPSTREAM',
+  NOT_CONFIGURED: 'NOT_CONFIGURED',
+};
+
+/** 来訪者向けの3文言に対応するコード。これ以外はクライアントが F-30 型の案内に落とす。 */
+export const VISITOR_LIMIT_CODES = [
+  ERROR.SHOP_DAILY_CAP,
+  ERROR.SESSION_CAP,
+  ERROR.IP_RATE_LIMIT,
+];
+
+export const DEFAULTS = {
+  shopDailyTranslations: 60,
+  shopDailyImageAsks: 60,
+  shopDailyTextAsks: 120,
+  sessionMaxTranslations: 10,
+  sessionMaxQuestions: 20,
+  ipRatePerMin: 5,
+  depthCap: 3,
+  maxOutTranslate: 2048,
+  maxOutAsk: 1024,
+  askTimeoutMs: 12000,
+  translateTimeoutMs: 25000,
+  sessionTtlSec: 43200,
+  maxBodyBytes: 4_000_000,
+  textOnlyMaxBytes: 65_536,
+  model: 'gemini-3.5-flash-lite',
+};
+
+export const DEFAULT_ORIGINS = [
+  'https://culturelens.jp',
+  'https://www.culturelens.jp',
+  'https://joe-wolf-woof.github.io',
+];
+
+export const MODEL_ALLOWLIST = [
+  'gemini-3.5-flash-lite',
+  'gemini-3.5-flash',
+  'gemini-3-flash-preview',
+  'gemini-flash-latest',
+  'gemini-2.5-flash',
+];
+
+/** 秘密の名前だけ。値はリポジトリに置かない。 */
+export const SECRET_NAME = 'GEMINI_API_KEY';
+
+export function statusFor(code) {
+  switch (code) {
+    case ERROR.SHOP_DAILY_CAP:
+    case ERROR.SESSION_CAP:
+    case ERROR.IP_RATE_LIMIT:
+      return 429;
+    case ERROR.ORIGIN_NOT_ALLOWED:
+      return 403;
+    case ERROR.TIMEOUT:
+      return 504;
+    case ERROR.UPSTREAM:
+      return 502;
+    case ERROR.NOT_CONFIGURED:
+      return 500;
+    default:
+      return 400;
+  }
+}

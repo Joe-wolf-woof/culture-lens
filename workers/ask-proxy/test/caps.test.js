@@ -1,0 +1,357 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { ERROR, statusFor } from '../src/contract.js';
+import {
+  blankState,
+  containsInlineData,
+  generationConfigJson,
+  limitsFromEnv,
+  shopBucket,
+  take,
+  tokyoDate,
+  wrapContents,
+} from '../src/caps.js';
+import { allowedOrigins, checkOrigin } from '../src/cors.js';
+import { safeLogLine } from '../src/log.js';
+import { handleRequest } from '../src/index.js';
+
+test('take stops at the limit and does not increment past it', () => {
+  let state = blankState();
+  for (let i = 0; i < 3; i++) {
+    const r = take(state, { field: 'ask', limit: 3, windowMs: 0, now: 1_000 });
+    assert.equal(r.ok, true);
+    state = r.state;
+  }
+  const blocked = take(state, { field: 'ask', limit: 3, windowMs: 0, now: 1_000 });
+  assert.equal(blocked.ok, false);
+  assert.equal(blocked.count, 3);
+  assert.equal(state.counts.ask, 3);
+});
+
+test('IP window resets after 60s', () => {
+  let state = blankState();
+  for (let i = 0; i < 5; i++) {
+    const r = take(state, { field: 'n', limit: 5, windowMs: 60_000, now: 10_000 });
+    assert.equal(r.ok, true);
+    state = r.state;
+  }
+  assert.equal(take(state, { field: 'n', limit: 5, windowMs: 60_000, now: 10_000 }).ok, false);
+  const reset = take(state, { field: 'n', limit: 5, windowMs: 60_000, now: 70_001 });
+  assert.equal(reset.ok, true);
+  assert.equal(reset.count, 1);
+});
+
+test('tokyo date rolls at JST midnight', () => {
+  assert.equal(tokyoDate(Date.UTC(2026, 11, 3, 14, 59)), '2026-12-03');
+  assert.equal(tokyoDate(Date.UTC(2026, 11, 3, 15, 0)), '2026-12-04');
+});
+
+test('wrapContents injects the server token cap and rejects a client cap', () => {
+  const body = '{"contents":[{"role":"user","parts":[{"text":"hi"}]}]}';
+  const wrapped = wrapContents(body, generationConfigJson('gemini-3.5-flash-lite', 1024));
+  assert.ok(wrapped.startsWith('{"generationConfig":'));
+  assert.match(wrapped, /"maxOutputTokens":1024/);
+  assert.match(wrapped, /"thinkingLevel":"minimal"/);
+  assert.equal(wrapContents(`{"contents":[],"maxOutputTokens":99999}`, generationConfigJson('gemini-2.5-flash', 2048)), null);
+  const twoFive = wrapContents(body, generationConfigJson('gemini-2.5-flash', 2048));
+  assert.match(twoFive, /"thinkingBudget":0/);
+  assert.doesNotMatch(twoFive, /thinkingLevel/);
+});
+
+test('inline image is detected without parsing JSON', () => {
+  const marker = 'SECRET_IMAGE_BYTES_DO_NOT_LOG';
+  const bytes = new TextEncoder().encode(`{"contents":[{"parts":[{"inline_data":{"data":"${marker}"}}]}]}`);
+  assert.equal(containsInlineData(bytes), true);
+  assert.equal(containsInlineData(new TextEncoder().encode('{"contents":[{"parts":[{"text":"only"}]}]}')), false);
+});
+
+test('env overrides defaults and ignores junk', () => {
+  const limits = limitsFromEnv({ SHOP_DAILY_TRANSLATIONS: '12', IP_RATE_PER_MIN: 'nope', ASK_TIMEOUT_MS: '8000' });
+  assert.equal(limits.shopDailyTranslations, 12);
+  assert.equal(limits.ipRatePerMin, 5);
+  assert.equal(limits.askTimeoutMs, 8000);
+  assert.equal(limits.shopDailyImageAsks, 60);
+});
+
+test('shop bucket splits image asks from text follow-ups', () => {
+  const limits = limitsFromEnv({});
+  assert.deepEqual(shopBucket('translate', true, limits).field, 'translate');
+  assert.equal(shopBucket('ask', true, limits).limit, 60);
+  assert.equal(shopBucket('ask', false, limits).field, 'text_ask');
+  assert.equal(shopBucket('ask', false, limits).limit, 120);
+});
+
+test('status codes for the three visitor limits are 429', () => {
+  assert.equal(statusFor(ERROR.SHOP_DAILY_CAP), 429);
+  assert.equal(statusFor(ERROR.SESSION_CAP), 429);
+  assert.equal(statusFor(ERROR.IP_RATE_LIMIT), 429);
+  assert.equal(statusFor(ERROR.DEPTH_CAP), 400);
+  assert.equal(statusFor(ERROR.TIMEOUT), 504);
+});
+
+test('origins are an exact match, not a suffix', () => {
+  assert.deepEqual(allowedOrigins({}), [
+    'https://culturelens.jp',
+    'https://www.culturelens.jp',
+    'https://joe-wolf-woof.github.io',
+  ]);
+  const ok = checkOrigin(new Request('https://worker.test/ask', { headers: { Origin: 'https://www.culturelens.jp' } }), {});
+  assert.equal(ok.ok, true);
+  const bad = checkOrigin(new Request('https://worker.test/ask', { headers: { Origin: 'https://culturelens.jp.evil.example' } }), {});
+  assert.equal(bad.ok, false);
+  const none = checkOrigin(new Request('https://worker.test/ask'), {});
+  assert.equal(none.ok, true);
+});
+
+test('safe log drops image bytes, keys, and ids', () => {
+  const line = safeLogLine({
+    method: 'POST',
+    path: '/ask',
+    status: 200,
+    route: 'ask',
+    ms: 12,
+    body: 'SECRET_IMAGE_BYTES_DO_NOT_LOG',
+    key: 'AIzaSHOULD_NOT_APPEAR',
+    ip: '203.0.113.5',
+    session: 'sess-secret',
+  });
+  assert.equal(line.includes('SECRET_IMAGE'), false);
+  assert.equal(line.includes('AIza'), false);
+  assert.equal(line.includes('203.0.113'), false);
+  assert.equal(line.includes('sess-secret'), false);
+  assert.match(line, /"path":"\/ask"/);
+});
+
+function memoryNamespace() {
+  const objs = new Map();
+  return {
+    idFromName(name) { return name; },
+    get(id) {
+      if (!objs.has(id)) objs.set(id, blankState());
+      return {
+        fetch: async (input, init) => {
+          const req = new Request(input, init);
+          const msg = await req.json();
+          const state = objs.get(id);
+          const result = take(state, {
+            field: msg.field,
+            limit: msg.limit,
+            windowMs: msg.windowMs || 0,
+            now: Date.now(),
+          });
+          if (result.ok) objs.set(id, result.state);
+          return Response.json({ ok: result.ok, count: result.count });
+        },
+      };
+    },
+    snapshot(id) { return objs.get(id) || null; },
+  };
+}
+
+function envWith(over) {
+  return {
+    GEMINI_API_KEY: 'AIzaTESTKEY_DO_NOT_LOG',
+    CAP_COUNTER: memoryNamespace(),
+    SHOP_DAILY_TRANSLATIONS: '60',
+    SHOP_DAILY_IMAGE_ASKS: '60',
+    SHOP_DAILY_TEXT_ASKS: '120',
+    SESSION_MAX_TRANSLATIONS: '10',
+    SESSION_MAX_QUESTIONS: '20',
+    IP_RATE_PER_MIN: '5',
+    DEPTH_CAP: '3',
+    MAX_OUT_TRANSLATE: '2048',
+    MAX_OUT_ASK: '1024',
+    ASK_TIMEOUT_MS: '12000',
+    TRANSLATE_TIMEOUT_MS: '25000',
+    ...over,
+  };
+}
+
+function contentsBody(withImage) {
+  const parts = [{ text: 'why is the sauce sweet?' }];
+  if (withImage) {
+    parts.push({ inline_data: { mime_type: 'image/jpeg', data: 'SECRET_IMAGE_BYTES_DO_NOT_LOG' } });
+  }
+  return JSON.stringify({ contents: [{ role: 'user', parts }] });
+}
+
+function askRequest({ session = 'sess1', facility = 'shop1', depth = 1, body, origin = 'https://culturelens.jp' } = {}) {
+  return new Request('https://worker.test/ask', {
+    method: 'POST',
+    headers: {
+      Origin: origin,
+      'Content-Type': 'application/json',
+      'X-CL-Session': session,
+      'X-CL-Facility': facility,
+      'X-CL-Depth': String(depth),
+    },
+    body,
+  });
+}
+
+async function readError(res) {
+  return res.json();
+}
+
+test('handler returns the three cap error codes', async () => {
+  const logs = [];
+  const orig = console.log;
+  console.log = (line) => logs.push(String(line));
+  try {
+    const ipEnv = envWith({ IP_RATE_PER_MIN: '2', SESSION_MAX_QUESTIONS: '20' });
+    const okFetch = async () => Response.json({ candidates: [{ content: { parts: [{ text: '{"answer":"ok"}' }] } }] });
+    for (let i = 0; i < 2; i++) {
+      const res = await handleRequest(askRequest({ session: `ip${i}`, body: contentsBody(false), depth: 2 }), ipEnv, { fetch: okFetch });
+      assert.equal(res.status, 200, `warmup ${i}`);
+    }
+    const ipBlocked = await handleRequest(askRequest({ session: 'ip2', body: contentsBody(false), depth: 2 }), ipEnv, { fetch: okFetch });
+    assert.equal(ipBlocked.status, 429);
+    assert.equal((await readError(ipBlocked)).error, ERROR.IP_RATE_LIMIT);
+
+    const sessionEnv = envWith({ SESSION_MAX_QUESTIONS: '1', IP_RATE_PER_MIN: '50' });
+    const first = await handleRequest(askRequest({ session: 'same', body: contentsBody(false), depth: 2 }), sessionEnv, { fetch: okFetch });
+    assert.equal(first.status, 200);
+    const sessionBlocked = await handleRequest(askRequest({ session: 'same', body: contentsBody(false), depth: 2 }), sessionEnv, { fetch: okFetch });
+    assert.equal(sessionBlocked.status, 429);
+    assert.equal((await readError(sessionBlocked)).error, ERROR.SESSION_CAP);
+
+    const shopEnv = envWith({ SHOP_DAILY_IMAGE_ASKS: '1', IP_RATE_PER_MIN: '50', SESSION_MAX_QUESTIONS: '20' });
+    const img1 = await handleRequest(askRequest({ session: 'a', body: contentsBody(true), depth: 1 }), shopEnv, { fetch: okFetch });
+    assert.equal(img1.status, 200);
+    const img2 = await handleRequest(askRequest({ session: 'b', body: contentsBody(true), depth: 1 }), shopEnv, { fetch: okFetch });
+    assert.equal(img2.status, 429);
+    const shopBody = await readError(img2);
+    assert.equal(shopBody.error, ERROR.SHOP_DAILY_CAP);
+    assert.equal(shopBody.scope, 'image_ask');
+
+    const textEnv = envWith({ SHOP_DAILY_TEXT_ASKS: '1', IP_RATE_PER_MIN: '50' });
+    await handleRequest(askRequest({ session: 't1', body: contentsBody(false), depth: 2 }), textEnv, { fetch: okFetch });
+    const textBlocked = await handleRequest(askRequest({ session: 't2', body: contentsBody(false), depth: 2 }), textEnv, { fetch: okFetch });
+    const textBody = await readError(textBlocked);
+    assert.equal(textBody.error, ERROR.SHOP_DAILY_CAP);
+    assert.equal(textBody.scope, 'text_ask');
+
+    const trEnv = envWith({ SHOP_DAILY_TRANSLATIONS: '1', IP_RATE_PER_MIN: '50' });
+    const trReq = (session) => new Request('https://worker.test/translate', {
+      method: 'POST',
+      headers: {
+        Origin: 'https://culturelens.jp',
+        'Content-Type': 'application/json',
+        'X-CL-Session': session,
+        'X-CL-Facility': 'shop1',
+      },
+      body: contentsBody(true),
+    });
+    assert.equal((await handleRequest(trReq('tr1'), trEnv, { fetch: okFetch })).status, 200);
+    const trBlocked = await handleRequest(trReq('tr2'), trEnv, { fetch: okFetch });
+    const trJson = await readError(trBlocked);
+    assert.equal(trJson.error, ERROR.SHOP_DAILY_CAP);
+    assert.equal(trJson.scope, 'translate');
+  } finally {
+    console.log = orig;
+  }
+  const joined = logs.join('\n');
+  assert.equal(joined.includes('SECRET_IMAGE'), false);
+  assert.equal(joined.includes('AIza'), false);
+});
+
+test('depth, image-on-follow-up, and origin failures do not call Gemini', async () => {
+  let called = 0;
+  const fetchImpl = async () => { called += 1; return Response.json({ ok: true }); };
+  const env = envWith({ IP_RATE_PER_MIN: '50', SESSION_MAX_QUESTIONS: '1' });
+
+  const deep = await handleRequest(askRequest({ body: contentsBody(false), depth: 4 }), env, { fetch: fetchImpl });
+  assert.equal((await readError(deep)).error, ERROR.DEPTH_CAP);
+
+  const imageFollow = await handleRequest(askRequest({ body: contentsBody(true), depth: 2 }), env, { fetch: fetchImpl });
+  assert.equal((await readError(imageFollow)).error, ERROR.IMAGE_NOT_ALLOWED);
+
+  const still = await handleRequest(askRequest({ session: 'after', body: contentsBody(false), depth: 2 }), env, { fetch: fetchImpl });
+  assert.equal(still.status, 200);
+  assert.equal(called, 1);
+
+  const evil = await handleRequest(askRequest({ origin: 'https://example.com', body: contentsBody(false), depth: 2 }), env, { fetch: fetchImpl });
+  assert.equal(evil.status, 403);
+  assert.equal(evil.headers.get('Access-Control-Allow-Origin'), null);
+  assert.equal((await readError(evil)).error, ERROR.ORIGIN_NOT_ALLOWED);
+
+  const pages = await handleRequest(askRequest({
+    origin: 'https://joe-wolf-woof.github.io',
+    session: 'pages',
+    body: contentsBody(false),
+    depth: 2,
+  }), env, { fetch: fetchImpl });
+  assert.equal(pages.status, 200);
+  assert.equal(pages.headers.get('Access-Control-Allow-Origin'), 'https://joe-wolf-woof.github.io');
+});
+
+test('relay sets the server token cap, hides the key, and does not log the image', async () => {
+  const logs = [];
+  const orig = console.log;
+  console.log = (line) => logs.push(String(line));
+  let sent;
+  const fetchImpl = async (url, init) => {
+    sent = { url, init };
+    return Response.json({ candidates: [{ content: { parts: [{ text: '{"answer":"ok"}' }] } }] });
+  };
+  try {
+    const env = envWith();
+    const res = await handleRequest(askRequest({ body: contentsBody(true), depth: 1 }), env, { fetch: fetchImpl });
+    assert.equal(res.status, 200);
+    const echoed = await res.json();
+    assert.equal(echoed.candidates[0].content.parts[0].text.includes('answer'), true);
+  } finally {
+    console.log = orig;
+  }
+  assert.ok(sent);
+  assert.equal(String(sent.url).includes('key='), false);
+  assert.equal(sent.init.headers['x-goog-api-key'], 'AIzaTESTKEY_DO_NOT_LOG');
+  assert.match(sent.init.body, /"maxOutputTokens":1024/);
+  assert.match(sent.init.body, /SECRET_IMAGE_BYTES_DO_NOT_LOG/);
+  const joined = logs.join('\n');
+  assert.equal(joined.includes('SECRET_IMAGE'), false);
+  assert.equal(joined.includes('AIza'), false);
+  assert.match(sent.init.body, /"contents"/);
+});
+
+test('ask timeout is reported as TIMEOUT and is under 45s by default', async () => {
+  const env = envWith({ ASK_TIMEOUT_MS: '50' });
+  assert.ok(limitsFromEnv(env).askTimeoutMs < 45000);
+  const fetchImpl = async (_url, init) => {
+    assert.ok(init.signal);
+    const err = new Error('timed out');
+    err.name = 'TimeoutError';
+    throw err;
+  };
+  const res = await handleRequest(askRequest({ body: contentsBody(false), depth: 2 }), env, { fetch: fetchImpl });
+  assert.equal(res.status, 504);
+  assert.equal((await readError(res)).error, ERROR.TIMEOUT);
+});
+
+test('missing secret does not call Gemini', async () => {
+  let called = 0;
+  const env = envWith();
+  delete env.GEMINI_API_KEY;
+  const res = await handleRequest(askRequest({ body: contentsBody(false), depth: 2 }), env, {
+    fetch: async () => { called += 1; return Response.json({}); },
+  });
+  assert.equal(res.status, 500);
+  assert.equal((await readError(res)).error, ERROR.NOT_CONFIGURED);
+  assert.equal(called, 0);
+  const raw = JSON.stringify(await handleRequest(askRequest({ session: 'z', body: contentsBody(false), depth: 2 }), env, { fetch: async () => Response.json({}) }).then((r) => r.json()));
+  assert.equal(raw.includes('GEMINI'), false);
+});
+
+test('health, unknown routes, and preflight', async () => {
+  const env = envWith();
+  const health = await handleRequest(new Request('https://worker.test/health'), env);
+  assert.equal((await health.json()).ok, true);
+  const missing = await handleRequest(new Request('https://worker.test/event', { method: 'POST', body: '{}' }), env);
+  assert.equal(missing.status, 404);
+  const pre = await handleRequest(new Request('https://worker.test/ask', {
+    method: 'OPTIONS',
+    headers: { Origin: 'https://www.culturelens.jp' },
+  }), env);
+  assert.equal(pre.status, 204);
+  assert.equal(pre.headers.get('Access-Control-Allow-Origin'), 'https://www.culturelens.jp');
+});
