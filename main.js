@@ -343,22 +343,30 @@ function renderedMediaRect() {
     bottom: Math.min(H, oy + dh),
   };
 }
-function imageToWorld(u, v) {
-  const r = renderedMediaRect();
-  const uu = Math.min(1, Math.max(0, Number(u) || 0));
-  const vv = Math.min(1, Math.max(0, Number(v) || 0));
-  let px = r.ox + uu * r.dw;
-  let py = r.oy + vv * r.dh;
-  const padX = Math.min(6, Math.max(0, (r.right - r.left) / 4));
-  const padY = Math.min(6, Math.max(0, (r.bottom - r.top) / 4));
-  px = Math.min(r.right - padX, Math.max(r.left + padX, px));
-  py = Math.min(r.bottom - padY, Math.max(r.top + padY, py));
-  const fx = px / r.W;
-  const fy = py / r.H;
+function stageFrustum() {
   const dist = 5; // カメラ z=5、タグ面は z=0
   const halfH = dist * Math.tan(THREE.MathUtils.degToRad(cam3d.fov / 2));
   const halfW = halfH * (cam3d.aspect || 1);
-  return { ax: (fx - 0.5) * 2 * halfW, ay: (0.5 - fy) * 2 * halfH, halfW, halfH };
+  return { halfW, halfH };
+}
+function imageToWorld(u, v) {
+  const r = renderedMediaRect();
+  const fr = stageFrustum();
+  const uu = Math.min(1, Math.max(0, Number(u) || 0));
+  const vv = Math.min(1, Math.max(0, Number(v) || 0));
+  const px = r.ox + uu * r.dw;
+  const py = r.oy + vv * r.dh;
+  const xOf = (pixel) => ((pixel / r.W) - 0.5) * 2 * fr.halfW;
+  const yOf = (pixel) => (0.5 - pixel / r.H) * 2 * fr.halfH;
+  const span = Math.max(1, r.right - r.left);
+  return {
+    ax: xOf(px), ay: yOf(py),
+    halfW: fr.halfW, halfH: fr.halfH,
+    photoLeft: xOf(r.left), photoRight: xOf(r.right),
+    photoTop: yOf(r.top), photoBottom: yOf(r.bottom),
+    photoU: (px - r.left) / span,
+    stageW: r.W, stageH: r.H,
+  };
 }
 // 字幕バー（暗い帯）の上端を、タグ面の Y で返す。非表示なら画面下端。
 function subtitleClearY(halfH) {
@@ -373,26 +381,27 @@ function subtitleClearY(halfH) {
   const frac = Math.min(0.62, fromBottom / stageRect.height);
   return -halfH + frac * 2 * halfH;
 }
-// 右端に近いピンはラベルをドットの左へ出す。字幕の帯に入るときは上へ持ち上げる。
-function labelOffset(ax, ay, halfW, halfH, labelHalfW, labelHalfH) {
-  const margin = 0.05;
+// 右端の判定と収め先はステージ全体ではなく、写真の表示矩形（レターボックスを除く）。
+// カメラ（cover）でも写真（contain）でも同じ矩形を使う。
+function labelOffset(place, labelHalfW, labelHalfH) {
+  const { ax, ay, halfW, halfH, photoLeft, photoRight, photoTop, photoBottom, photoU, stageW, stageH } = place;
+  const marginX = (8 / (stageW || 1)) * 2 * halfW;
+  const marginY = (8 / (stageH || 1)) * 2 * halfH;
   const gap = 0.12;
-  const nearRight = ax > halfW * 0.42;
-  const overflowsRight = ax + labelHalfW > halfW - margin;
+  const minX = photoLeft + marginX + labelHalfW;
+  const maxX = photoRight - marginX - labelHalfW;
+  const nearRight = photoU > 0.62;
+  const overflowsRight = ax + labelHalfW > photoRight - marginX;
   let centerX = (nearRight || overflowsRight) ? ax - labelHalfW - gap : ax;
-  const minX = -halfW + margin + labelHalfW;
-  const maxX = halfW - margin - labelHalfW;
-  centerX = minX <= maxX ? Math.min(maxX, Math.max(minX, centerX)) : 0;
-  const minY = -halfH + margin + labelHalfH;
-  const maxY = halfH - margin - labelHalfH;
+  if (minX <= maxX) centerX = Math.min(maxX, Math.max(minX, centerX));
+  else centerX = (photoLeft + photoRight) / 2;
   const bandTop = subtitleClearY(halfH);
+  const minY = Math.max(photoBottom + marginY + labelHalfH, bandTop + labelHalfH);
+  const maxY = photoTop - marginY - labelHalfH;
   let centerY = ay + labelHalfH + gap;
   if (centerY - labelHalfH < bandTop) centerY = bandTop + labelHalfH;
-  if (centerY > maxY) centerY = maxY;
-  if (centerY < minY) centerY = minY;
-  if (centerY - labelHalfH < bandTop && maxY - labelHalfH >= bandTop) {
-    centerY = Math.min(maxY, bandTop + labelHalfH);
-  }
+  if (minY <= maxY) centerY = Math.min(maxY, Math.max(minY, centerY));
+  else centerY = Number.isFinite(maxY) ? maxY : ay;
   return { labelX: centerX - ax, labelDy: centerY - ay };
 }
 const LABEL_FONT = 'bold 28px sans-serif';
@@ -474,10 +483,23 @@ function makeLabelTexture(title, idx) {
   return { texture: tex, aspect: c.width / c.height };
 }
 function syncAnchorLayout(item) {
-  const { ax, ay, halfW, halfH } = imageToWorld(item.u, item.v);
+  const place = imageToWorld(item.u, item.v);
+  let { ax, ay, halfW, halfH, photoLeft, photoRight, photoTop, photoBottom } = place;
+  const dotR = 0.09;
+  const bandTop = subtitleClearY(halfH);
+  // 点そのものも字幕の帯と写真の外に出さない。意味上の位置から、空いている側へ最小限ずらす。
+  if (ay - dotR < bandTop) ay = bandTop + dotR;
+  const minAx = photoLeft + dotR;
+  const maxAx = photoRight - dotR;
+  const minAy = Math.max(photoBottom + dotR, bandTop + dotR);
+  const maxAy = photoTop - dotR;
+  if (minAx <= maxAx) ax = Math.min(maxAx, Math.max(minAx, ax));
+  if (minAy <= maxAy) ay = Math.min(maxAy, Math.max(minAy, ay));
+  else if (Number.isFinite(maxAy)) ay = maxAy;
   item.anchor.position.set(ax, ay, 0);
   const aspect = item.labelAspect || (512 / 120);
-  const w = Math.min(1.36, Math.max(0.9, halfW * 0.72));
+  const photoW = Math.max(0.4, photoRight - photoLeft);
+  const w = Math.min(1.36, Math.max(0.72, halfW * 0.72), photoW * 0.78);
   const h = w / aspect;
   if (!item.labelW || Math.abs(item.labelW - w) > 0.02 || Math.abs((item.labelH || 0) - h) > 0.02) {
     item.label.geometry.dispose();
@@ -485,7 +507,8 @@ function syncAnchorLayout(item) {
     item.labelW = w;
     item.labelH = h;
   }
-  const { labelX, labelDy } = labelOffset(ax, ay, halfW, halfH, w / 2, h / 2);
+  const shifted = { ...place, ax, ay };
+  const { labelX, labelDy } = labelOffset(shifted, w / 2, h / 2);
   item.labelX = labelX;
   item.label.position.set(labelX, labelDy, 0);
   const lineY = labelDy - Math.sign(labelDy || 1) * (h / 2);
