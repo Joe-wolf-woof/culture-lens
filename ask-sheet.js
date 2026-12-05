@@ -35,6 +35,8 @@
       error: null,
       staffOpen: false,
       demo: false,
+      demoSubject: '',
+      tagIndex: -1,
       sceneNote: '',
     };
   }
@@ -266,6 +268,7 @@
   }
 
   function seedChips() {
+    if (!previewMode) return seedChipsFor(state, lang());
     if (state.origin === 'tag' && state.tagTitle) {
       var title = state.tagTitle;
       var ja = uiLang() === 'ja';
@@ -288,6 +291,41 @@
     return [
       { label: t('suggest_what'), question: t('suggest_what') },
       { label: t('suggest_use'), question: t('suggest_use') },
+    ];
+  }
+
+  /* 最初の候補（純関数）。対象そのものについて、何か／どう作られ使われるか／なぜその形か を聞く。
+     デモでは用意した質問だけを出す（見本が特定できなければ出さない。定型文が返る質問を提案しない）。 */
+  function seedChipsFor(s, l) {
+    s = s || {};
+    l = l || 'en';
+    if (s.demo) {
+      var eng = engine();
+      var origin = s.origin === 'tag' ? 'tag' : 'scene';
+      var list = eng && eng.demoEntryChips && s.demoSubject ? eng.demoEntryChips(s.demoSubject, origin, s.tagIndex) : [];
+      var out = [];
+      list.forEach(function (chip) {
+        var text = chipTextFor(chip, l);
+        if (text) out.push({ label: text, question: text });
+      });
+      return out;
+    }
+    if (s.origin === 'tag' && s.tagTitle) {
+      var title = s.tagTitle;
+      var qs = l === 'ja' ? [
+        '「' + title + '」は、どういうものですか？',
+        '「' + title + '」は、どうやって作られ、使われるのですか？',
+        '「' + title + '」は、なぜこの形をしているのですか？',
+      ] : [
+        'What is “' + title + '”?',
+        'How is “' + title + '” made or used?',
+        'Why does “' + title + '” look the way it does?',
+      ];
+      return qs.map(function (q) { return { label: q, question: q }; });
+    }
+    return [
+      { label: copy().t(l, 'suggest_what'), question: copy().t(l, 'suggest_what') },
+      { label: copy().t(l, 'suggest_use'), question: copy().t(l, 'suggest_use') },
     ];
   }
 
@@ -321,7 +359,10 @@
   }
 
   function chipText(chip) {
-    var l = lang();
+    return chipTextFor(chip, lang());
+  }
+
+  function chipTextFor(chip, l) {
     if (l === 'ja' && chip.q_ja) return chip.q_ja;
     if (l === 'zh' && chip.q_zh) return chip.q_zh;
     if (l === 'ko' && chip.q_ko) return chip.q_ko;
@@ -819,10 +860,28 @@
     });
   }
 
+  /* デモで表示中の見本の id（用意した入口のある見本だけ）。登録スポットなどでは空。 */
+  function shownDemoSample() {
+    var p = page();
+    var shown = p && p.getResult ? p.getResult() : null;
+    var id = shown && shown.sample_id;
+    var ids = (engine() && engine().SAMPLE_IDS) || [];
+    return id && ids.indexOf(id) !== -1 ? id : '';
+  }
+
+  /* デモで、フックの文が用意した質問に一致しないなら、定型文しか返らないのでボタンを出さない。 */
+  function hookHasDemoAnswer(text) {
+    if (previewMode) return true;
+    var p = page();
+    if (!(p && p.isDemo && p.isDemo())) return true;
+    var shown = p.getResult ? p.getResult() : null;
+    return !!(engine() && engine().subjectFor(text, shown && shown.sample_id));
+  }
+
   function ensureHookButton() {
     var hook = document.getElementById('hook-text');
     var box = document.getElementById('gap-box');
-    if (!hook || !box || box.classList.contains('hidden') || !hook.textContent.trim()) {
+    if (!hook || !box || box.classList.contains('hidden') || !hook.textContent.trim() || !hookHasDemoAnswer(hook.textContent.trim())) {
       var stale = box && box.querySelector('.ask-entry-hook');
       if (stale) stale.remove();
       return;
@@ -998,6 +1057,8 @@
     state.hookQuestion = origin === 'hook' ? (extra.question || '') : '';
     state.objectName = objectNameFor(origin, extra);
     state.demo = !!(previewMode ? true : (page() && page().isDemo && page().isDemo()));
+    if (origin === 'tag' && typeof extra.index === 'number') state.tagIndex = extra.index;
+    if (state.demo && !previewMode) state.demoSubject = shownDemoSample();
     state.targetCollapsed = !!(global.innerHeight && global.innerHeight <= 720);
     freezeTarget();
     if (nodes) nodes.input.value = '';
@@ -1445,7 +1506,7 @@
     sync();
   }
 
-  var api = { sync: sync, preview: preview, openFrom: openFrom, placeButton: placeSceneButton, resolveAskTarget: resolveAskTarget };
+  var api = { sync: sync, preview: preview, openFrom: openFrom, placeButton: placeSceneButton, resolveAskTarget: resolveAskTarget, seedChipsFor: seedChipsFor };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   global.CultureLensAsk = api;
   if (typeof document !== 'undefined') {
