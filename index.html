@@ -70,6 +70,26 @@
     return primary === 'en' || primary === 'zh' || primary === 'ko' || primary === 'ja' ? primary : null;
   }
 
+  function deviceLang(list) {
+    var items = list;
+    if (typeof items === 'string') items = [items];
+    if (!items || !items.length) return 'en';
+    for (var i = 0; i < items.length; i++) {
+      var code = normalizeUiLang(items[i]);
+      if (code) return code;
+    }
+    return 'en';
+  }
+
+  function deviceLanguages() {
+    try {
+      if (typeof navigator === 'undefined') return [];
+      if (navigator.languages && navigator.languages.length) return navigator.languages;
+      if (navigator.language) return [navigator.language];
+    } catch (e) {}
+    return [];
+  }
+
   function resolveUiLang(opts) {
     opts = opts || {};
     var url = null;
@@ -93,9 +113,26 @@
         if (saved && saved.v === 1) sessionLang = normalizeUiLang(saved.lang);
       } catch (e) { sessionLang = null; }
     }
+    // 自動判定は保存しない。保存するのは利用者が選んだ言語と ?lang= だけ（main.js の既存の規則）。
+    var detected = deviceLang(opts.languages != null ? opts.languages : deviceLanguages());
     if (qLang) return qLang;
-    if (hasPathEntry || hasQueryEntry) return stored || 'ja';
-    return sessionLang || stored || 'ja';
+    if (hasPathEntry || hasQueryEntry) return stored || detected;
+    return sessionLang || stored || detected;
+  }
+
+  function currentUiLang() {
+    var localLang = null;
+    var sessionRaw = null;
+    var href = '';
+    try { localLang = localStorage.getItem('etw_result_lang'); } catch (e) {}
+    try { sessionRaw = sessionStorage.getItem('cl_facility_context'); } catch (e) {}
+    try { href = location.href; } catch (e) {}
+    return resolveUiLang({
+      href: href,
+      localLang: localLang,
+      sessionRaw: sessionRaw,
+      languages: deviceLanguages(),
+    });
   }
 
   function inputSeparator(lang) {
@@ -144,7 +181,7 @@
     setText('lbl-speak', line(lang, 'chk_speak'));
     setText('lbl-demo', line(lang, 'chk_demo'));
     if (doc.documentElement) {
-      doc.documentElement.lang = DOC[lang] || 'ja';
+      doc.documentElement.lang = DOC[lang] || 'en';
       doc.documentElement.setAttribute('data-ui-lang', lang);
       doc.documentElement.setAttribute('data-i18n-ready', '1');
     }
@@ -197,7 +234,9 @@
     SHORT: SHORT,
     STRINGS: STRINGS,
     normalizeUiLang: normalizeUiLang,
+    deviceLang: deviceLang,
     resolveUiLang: resolveUiLang,
+    currentUiLang: currentUiLang,
     inputSeparator: inputSeparator,
     applyEarlyChrome: applyEarlyChrome,
     separateLabelCenters: separateLabelCenters,
@@ -209,16 +248,20 @@
 
 setTimeout(function () {
   var root = document.documentElement;
-  if (!root.hasAttribute('data-i18n-ready')) root.setAttribute('data-i18n-ready', 'timeout');
+  if (root.getAttribute('data-i18n-ready')) return;
+  var boot = window.CultureLensUiBoot;
+  if (boot && document.getElementById('controls-title')) {
+    boot.applyEarlyChrome(document, boot.currentUiLang());
+  }
+  if (!root.hasAttribute('data-i18n-ready') && root.getAttribute('data-ui-lang') === 'ja') {
+    root.setAttribute('data-i18n-ready', 'timeout');
+  }
 }, 1200);
 (function () {
   var boot = window.CultureLensUiBoot;
   if (!boot) return;
-  var localLang = null, sessionRaw = null;
-  try { localLang = localStorage.getItem('etw_result_lang'); } catch (e) {}
-  try { sessionRaw = sessionStorage.getItem('cl_facility_context'); } catch (e) {}
-  var lang = boot.resolveUiLang({ href: location.href, localLang: localLang, sessionRaw: sessionRaw });
-  document.documentElement.lang = boot.DOC[lang] || 'ja';
+  var lang = boot.currentUiLang();
+  document.documentElement.lang = boot.DOC[lang] || 'en';
   document.documentElement.setAttribute('data-ui-lang', lang);
 })();
 </script>
@@ -483,15 +526,7 @@ setTimeout(function () {
 (function () {
   var boot = window.CultureLensUiBoot;
   if (!boot) return;
-  var localLang = null;
-  var sessionRaw = null;
-  try { localLang = localStorage.getItem('etw_result_lang'); } catch (e) {}
-  try { sessionRaw = sessionStorage.getItem('cl_facility_context'); } catch (e) {}
-  boot.applyEarlyChrome(document, boot.resolveUiLang({
-    href: location.href,
-    localLang: localLang,
-    sessionRaw: sessionRaw,
-  }));
+  boot.applyEarlyChrome(document, boot.currentUiLang());
 })();
 </script>
 
@@ -630,6 +665,6 @@ setTimeout(function () {
 <script src="./qr-scanner.js?v=20261126-1"></script>
 <script src="https://cdn.jsdelivr.net/npm/lottie-web@5.12.2/build/player/lottie.min.js"></script>
 <script src="./lottie-status.js?v=20261205-3"></script>
-<script type="module" src="./main.js?v=20261205-4"></script>
+<script type="module" src="./main.js?v=20261205-5"></script>
 </body>
 </html>

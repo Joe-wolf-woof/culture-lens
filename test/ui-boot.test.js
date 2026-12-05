@@ -6,11 +6,20 @@ import { createRequire } from 'node:module';
 const require = createRequire(import.meta.url);
 const boot = require('../ui-boot.js');
 
-test('a direct open with nothing stored is Japanese', () => {
-  assert.equal(boot.resolveUiLang({ href: 'https://culturelens.jp/' }), 'ja');
-  assert.equal(boot.resolveUiLang({ href: 'https://culturelens.jp/', localLang: 'en' }), 'en');
-  assert.equal(boot.resolveUiLang({ href: 'https://culturelens.jp/?lang=en', localLang: 'ja' }), 'en');
-  assert.equal(boot.resolveUiLang({ href: 'https://culturelens.jp/?lang=zh-CN' }), 'zh');
+test('device language is used only when nothing was chosen', () => {
+  assert.equal(boot.resolveUiLang({ href: 'https://culturelens.jp/', languages: ['ja-JP'] }), 'ja');
+  assert.equal(boot.resolveUiLang({ href: 'https://culturelens.jp/', languages: ['en-US'] }), 'en');
+  assert.equal(boot.resolveUiLang({ href: 'https://culturelens.jp/', languages: ['zh-TW'] }), 'zh');
+  assert.equal(boot.resolveUiLang({ href: 'https://culturelens.jp/', languages: ['ko-KR'] }), 'ko');
+  assert.equal(boot.resolveUiLang({ href: 'https://culturelens.jp/', languages: ['fr-FR'] }), 'en');
+  assert.equal(boot.resolveUiLang({ href: 'https://culturelens.jp/', languages: ['fr', 'ja'] }), 'ja');
+  assert.equal(boot.resolveUiLang({ href: 'https://culturelens.jp/?lang=en', languages: ['ja-JP'] }), 'en');
+  assert.equal(boot.resolveUiLang({
+    href: 'https://culturelens.jp/',
+    localLang: 'ko',
+    languages: ['ja-JP'],
+  }), 'ko');
+  assert.equal(boot.resolveUiLang({ href: 'https://culturelens.jp/', languages: [] }), 'en');
 });
 
 test('a saved session language wins over localStorage when the URL has no facility params', () => {
@@ -45,6 +54,12 @@ test('the page inlines the boot script so the first paint does not wait for a fe
   assert.equal(html.includes('data-i18n-ready'), true);
   assert.equal(html.includes('<b id="lang-short">あ</b>'), true);
   assert.equal(html.includes('class="input-sep">／</span>'), true);
+  assert.equal(html.includes('boot.applyEarlyChrome(document, boot.currentUiLang())'), true);
+  assert.equal(html.includes("localStorage.setItem('etw_result_lang'"), false);
+  for (const lang of ['en', 'zh', 'ko', 'ja']) {
+    assert.equal(typeof boot.STRINGS.settings_open[lang], 'string');
+    assert.equal(typeof boot.STRINGS.input_show[lang], 'string');
+  }
 });
 
 test('overlapping pin labels are separated by at least the requested gap', () => {

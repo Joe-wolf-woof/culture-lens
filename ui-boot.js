@@ -46,6 +46,26 @@
     return primary === 'en' || primary === 'zh' || primary === 'ko' || primary === 'ja' ? primary : null;
   }
 
+  function deviceLang(list) {
+    var items = list;
+    if (typeof items === 'string') items = [items];
+    if (!items || !items.length) return 'en';
+    for (var i = 0; i < items.length; i++) {
+      var code = normalizeUiLang(items[i]);
+      if (code) return code;
+    }
+    return 'en';
+  }
+
+  function deviceLanguages() {
+    try {
+      if (typeof navigator === 'undefined') return [];
+      if (navigator.languages && navigator.languages.length) return navigator.languages;
+      if (navigator.language) return [navigator.language];
+    } catch (e) {}
+    return [];
+  }
+
   function resolveUiLang(opts) {
     opts = opts || {};
     var url = null;
@@ -69,9 +89,26 @@
         if (saved && saved.v === 1) sessionLang = normalizeUiLang(saved.lang);
       } catch (e) { sessionLang = null; }
     }
+    // 自動判定は保存しない。保存するのは利用者が選んだ言語と ?lang= だけ（main.js の既存の規則）。
+    var detected = deviceLang(opts.languages != null ? opts.languages : deviceLanguages());
     if (qLang) return qLang;
-    if (hasPathEntry || hasQueryEntry) return stored || 'ja';
-    return sessionLang || stored || 'ja';
+    if (hasPathEntry || hasQueryEntry) return stored || detected;
+    return sessionLang || stored || detected;
+  }
+
+  function currentUiLang() {
+    var localLang = null;
+    var sessionRaw = null;
+    var href = '';
+    try { localLang = localStorage.getItem('etw_result_lang'); } catch (e) {}
+    try { sessionRaw = sessionStorage.getItem('cl_facility_context'); } catch (e) {}
+    try { href = location.href; } catch (e) {}
+    return resolveUiLang({
+      href: href,
+      localLang: localLang,
+      sessionRaw: sessionRaw,
+      languages: deviceLanguages(),
+    });
   }
 
   function inputSeparator(lang) {
@@ -120,7 +157,7 @@
     setText('lbl-speak', line(lang, 'chk_speak'));
     setText('lbl-demo', line(lang, 'chk_demo'));
     if (doc.documentElement) {
-      doc.documentElement.lang = DOC[lang] || 'ja';
+      doc.documentElement.lang = DOC[lang] || 'en';
       doc.documentElement.setAttribute('data-ui-lang', lang);
       doc.documentElement.setAttribute('data-i18n-ready', '1');
     }
@@ -173,7 +210,9 @@
     SHORT: SHORT,
     STRINGS: STRINGS,
     normalizeUiLang: normalizeUiLang,
+    deviceLang: deviceLang,
     resolveUiLang: resolveUiLang,
+    currentUiLang: currentUiLang,
     inputSeparator: inputSeparator,
     applyEarlyChrome: applyEarlyChrome,
     separateLabelCenters: separateLabelCenters,

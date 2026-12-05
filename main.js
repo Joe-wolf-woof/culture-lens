@@ -1054,13 +1054,16 @@ const sessionLang = facilityContext && window.CultureLensI18n
 /* ---------- 表示言語の状態（2-11） ----------
    宣言を後段の表示言語セクションより前に置くのは、キーレス案内などの
    初期表示（このファイルの前段で実行される）から参照するため。
-   優先順位: ?lang= のセッション上書き → localStorage の保存済み設定 → ja。
-   ブラウザの言語（navigator.language）は見ない。?lang= は localStorage に
-   書き戻さない。保存済み値も正規化し、対応外なら ja に倒れる。
+   優先順位: ?lang= → 保存済み（セッション、なければ localStorage）→ 端末の言語。
+   端末は navigator.languages、無ければ navigator.language。主言語が
+   ja / zh / ko / en の最初の一つ。どれも無ければ en。自動判定は保存しない。
+   ?lang= も、これまでどおり localStorage には書き戻さない。
    最初の描画は index.html のインライン（ui-boot.js と同じ解決）が先に行う。 */
-let resultLang = (window.CultureLensI18n
-  ? window.CultureLensI18n.normalizeLang(sessionLang || localStorage.getItem('etw_result_lang'))
-  : null) || 'ja';
+let resultLang = (window.CultureLensUiBoot && window.CultureLensUiBoot.currentUiLang)
+  ? window.CultureLensUiBoot.currentUiLang()
+  : ((window.CultureLensI18n
+    ? window.CultureLensI18n.normalizeLang(sessionLang || localStorage.getItem('etw_result_lang'))
+    : null) || 'en');
 const I18n = window.CultureLensI18n || null;
 // html の lang を表示言語に合わせる（漢字の字形を言語ごとに正しく出すため。DESIGN.md 3）。
 // 初期表示もここで合わせる。zh は簡体字（zh-Hans）
