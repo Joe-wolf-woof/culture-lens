@@ -139,9 +139,10 @@
     }
     function onChipText() {
       var text = chip.textContent || '';
-      if (text.indexOf('拡張翻訳中') !== -1) {
+      var key = chip.dataset.statusKey || '';
+      if (key === 'status_translating' || text.indexOf('拡張翻訳中') !== -1) {
         if (mode !== 'spinner') { show(SPINNER, true, 'spinner'); }
-      } else if (text.indexOf('拡張翻訳を表示中') !== -1) {
+      } else if (key === 'status_translated' || text.indexOf('拡張翻訳を表示中') !== -1) {
         if (mode === 'spinner') {
           show(SUCCESS, false, 'success');
           hideTimer = setTimeout(hide, 1700);
