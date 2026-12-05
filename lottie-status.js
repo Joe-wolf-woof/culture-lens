@@ -140,8 +140,14 @@
     function onChipText() {
       var phase = chip.getAttribute('data-ai-phase') || '';
       var text = chip.textContent || '';
-      var translating = phase === 'translating' || (!phase && text.indexOf('拡張翻訳中') !== -1);
-      var shown = phase === 'shown' || (!phase && text.indexOf('拡張翻訳を表示中') !== -1);
+      var key = chip.dataset.statusKey || '';
+      // 質問シートは data-ai-phase、拡張翻訳は data-status-key。両方あるときは phase を優先する。
+      var translating = phase
+        ? phase === 'translating'
+        : (key === 'status_translating' || text.indexOf('拡張翻訳中') !== -1);
+      var shown = phase
+        ? phase === 'shown'
+        : (key === 'status_translated' || text.indexOf('拡張翻訳を表示中') !== -1);
       if (translating) {
         if (mode !== 'spinner') { show(SPINNER, true, 'spinner'); }
       } else if (shown) {
@@ -153,7 +159,7 @@
         hide();
       }
     }
-    new MutationObserver(onChipText).observe(chip, { childList: true, characterData: true, subtree: true, attributes: true, attributeFilter: ['data-ai-phase'] });
+    new MutationObserver(onChipText).observe(chip, { childList: true, characterData: true, subtree: true, attributes: true, attributeFilter: ['data-ai-phase', 'data-status-key'] });
   }
 
   if (document.readyState === 'loading') {

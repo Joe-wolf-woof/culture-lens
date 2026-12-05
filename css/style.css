@@ -153,7 +153,7 @@ button.ghost { background: transparent; }
 /* カメラ失敗: 映像の中央にアイコン付きのカード。上端の状態チップは見せたままにし、カードの高さを抑えて重ねない */
 #camera-error { position: absolute; z-index: var(--z-stage-notice); left: 50%; top: 50%; transform: translate(-50%, -50%); width: min(88%, 360px); max-height: calc(100% - 96px); overflow: auto; display: flex; flex-direction: column; align-items: center; gap: 8px; text-align: center; background: var(--c-card); color: var(--c-ink); border: 1px solid var(--c-border); border-radius: 12px; padding: 16px 14px; box-shadow: var(--shadow-card); }
 #camera-error .pict { width: 28px; height: 28px; margin-inline-end: 0; color: var(--c-alert); }
-#camera-error p { font-size: 16px; line-height: 1.7; margin: 0; }
+#camera-error p { font-size: 16px; line-height: 1.7; margin: 0; word-break: keep-all; line-break: strict; overflow-wrap: normal; }
 /* Lottie ステータス表示（改善⑭）: ステータスチップの下に重ねる小さい円形バッジ */
 #lottie-status { position: absolute; top: 52px; left: 10px; z-index: var(--z-stage-float); width: 38px; height: 38px; padding: 4px; background: rgba(0,0,0,.65); border: 1px solid rgba(255,255,255,.18); border-radius: 50%; }
 #lottie-status svg { display: block; }
