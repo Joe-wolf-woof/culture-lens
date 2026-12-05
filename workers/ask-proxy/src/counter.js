@@ -14,7 +14,7 @@
  *   Gemini を待っている時間は CPU に入らない。
  *   本番（Paid）は CPU 既定 30 秒なので、同じ形のまま余裕がある。
  */
-import { blankState, nextAlarm, release, take } from './caps.js';
+import { blankState, nextAlarm, refundBucket, release, take, takeBucket } from './caps.js';
 
 export function stateFromRows(rows) {
   const state = blankState();
@@ -62,7 +62,14 @@ export class CapCounter {
       now,
     };
     const releasing = msg.op === 'release';
-    const result = releasing ? release(before, args) : take(before, args);
+    const result = msg.bucket
+      ? (releasing ? refundBucket(before, { capacity: msg.capacity, now }) : takeBucket(before, {
+        capacity: msg.capacity,
+        refill: msg.refill,
+        windowMs: msg.windowMs,
+        now,
+      }))
+      : (releasing ? release(before, args) : take(before, args));
     if (result.state !== before) {
       try {
         sql.exec('DELETE FROM bucket');

@@ -51,14 +51,82 @@ export function cleanSlug(value, fallback) {
 }
 
 const ALLOWED_MIME = new Set(['image/jpeg', 'image/png', 'image/webp']);
-const MAX_TEXT_CHARS = 6_000;
+const MAX_TEXT_CHARS = 16_000;
 const MAX_INLINE_CHARS = 600_000;
 const MAX_CONTENTS = 1;
 const MAX_PARTS = 2;
 export const MAX_IMAGES = 1;
 export const MAX_IMAGE_BYTES = 450_000;
-/** 長辺約 1024px の画像を、公式のタイル課金より多めに見たトークン数。 */
-export const IMAGE_INPUT_TOKENS = 2048;
+/** Gemini 3 系の既定（media_resolution）は画像 1 枚 1,120 トークン。2.5 系は寸法のタイル課金なので多めに見る。 */
+export const IMAGE_INPUT_TOKENS = 1120;
+export const IMAGE_INPUT_TOKENS_2_5 = 2048;
+
+export function imageInputTokens(model) {
+  return String(model || '').includes('2.5') ? IMAGE_INPUT_TOKENS_2_5 : IMAGE_INPUT_TOKENS;
+}
+
+/**
+ * 日本語・絵文字は多め、ASCII は 4 文字で 1 トークン。
+ * 英日が並んだ登録文を、全部 1 文字 1 トークンとは数えない。
+ */
+export function estimateTextTokens(text) {
+  let tokens = 0;
+  const s = String(text || '');
+  for (const ch of s) {
+    const cp = ch.codePointAt(0);
+    if (cp > 0xffff) tokens += 2;
+    else if (cp <= 0x7f) tokens += 0.25;
+    else tokens += 1;
+  }
+  return Math.ceil(tokens);
+}
+
+/** IPv4 はそのまま。IPv4 射影は IPv4 に戻す。IPv6 は /64 まで。 */
+export function ipPrefix(ip) {
+  if (typeof ip !== 'string') return 'unknown';
+  let s = ip.trim().toLowerCase();
+  if (!s || s === 'unknown') return 'unknown';
+  const zone = s.indexOf('%');
+  if (zone !== -1) s = s.slice(0, zone);
+  if (/^\d{1,3}(?:\.\d{1,3}){3}$/.test(s)) return ipv4Key(s);
+  const mapped = s.match(/^::ffff:(\d{1,3}(?:\.\d{1,3}){3})$/);
+  if (mapped) return ipv4Key(mapped[1]);
+  const mappedHex = s.match(/^::ffff:([0-9a-f]{1,4}):([0-9a-f]{1,4})$/);
+  if (mappedHex) {
+    const hi = parseInt(mappedHex[1], 16);
+    const lo = parseInt(mappedHex[2], 16);
+    return ipv4Key([(hi >> 8) & 255, hi & 255, (lo >> 8) & 255, lo & 255].join('.'));
+  }
+  const full = expandIPv6(s);
+  if (!full) return 'bad';
+  return 'v6:' + full.slice(0, 4).map((n) => n.toString(16)).join(':');
+}
+
+function ipv4Key(s) {
+  const parts = s.split('.').map((n) => Number(n));
+  if (parts.length !== 4 || parts.some((n) => !Number.isInteger(n) || n < 0 || n > 255)) return 'bad';
+  return 'v4:' + parts.join('.');
+}
+
+function expandIPv6(s) {
+  if (s.includes('.')) return null;
+  const halves = s.split('::');
+  if (halves.length > 2) return null;
+  const side = (part) => {
+    if (!part) return [];
+    return part.split(':').map((h) => {
+      if (!/^[0-9a-f]{1,4}$/.test(h)) return NaN;
+      return parseInt(h, 16);
+    });
+  };
+  const head = side(halves[0]);
+  const tail = halves.length === 2 ? side(halves[1]) : [];
+  if (head.some((n) => Number.isNaN(n)) || tail.some((n) => Number.isNaN(n))) return null;
+  if (halves.length === 1) return head.length === 8 ? head : null;
+  const missing = 8 - head.length - tail.length;
+  if (missing < 0) return null;
+  return head.concat(Array(missing).fill(0), tail);
+}
 /** リポジトリのパックが実際に送る施設 ID。営業デモ用で、店舗の全体上限とは別枠。 */
 export const SHIPPED_FACILITY_ALLOWLIST = 'demo-tempura-01:4:4:8:demo,sample-tempura-01:4:4:8:demo';
 
@@ -96,19 +164,23 @@ export function generationConfigObject(model, maxOutputTokens) {
 }
 
 /**
- * 入力トークンの見積もり。日本語は 1 文字を 1 トークンとみなす（ASCII より多い側）。
- * 画像はファイルサイズではなく、1 枚あたり IMAGE_INPUT_TOKENS で多めに見る。
+ * 入力トークンの見積もり。日本語は 1 文字 1 トークン、ASCII は 4 文字で 1。
+ * 画像は Gemini 3 系なら 1,120、2.5 系なら 2,048。
  */
-export function estimateInputTokens(body) {
+export function estimateInputTokens(body, model) {
   const contents = (body && body.contents) || [];
   let textChars = 0;
+  let textTokens = 0;
   let images = 0;
   let imageBytes = 0;
   let parts = 0;
   for (const content of contents) {
     for (const part of (content && content.parts) || []) {
       parts += 1;
-      if (part && typeof part.text === 'string') textChars += part.text.length;
+      if (part && typeof part.text === 'string') {
+        textChars += part.text.length;
+        textTokens += estimateTextTokens(part.text);
+      }
       if (part && part.inline_data && part.inline_data.data) {
         images += 1;
         imageBytes += Math.floor(String(part.inline_data.data).length * 3 / 4);
@@ -117,11 +189,12 @@ export function estimateInputTokens(body) {
   }
   return {
     textChars,
+    textTokens,
     images,
     imageBytes,
     parts,
     contents: contents.length,
-    tokens: textChars + images * IMAGE_INPUT_TOKENS,
+    tokens: textTokens + images * imageInputTokens(model),
   };
 }
 
@@ -132,13 +205,13 @@ export function inputBudgetFor(route, limits) {
 }
 
 /** 予算を超える、画像が複数、または画像バイトが上限を超えるときは拒否する。 */
-export function withinInputBudget(body, budget) {
-  const est = estimateInputTokens(body);
+export function withinInputBudget(body, budget, model) {
+  const est = estimateInputTokens(body, model);
   const cap = Number(budget);
   if (!Number.isFinite(cap) || cap < 1) return { ok: false, ...est };
   if (est.contents > MAX_CONTENTS || est.parts > MAX_PARTS || est.images > MAX_IMAGES) return { ok: false, ...est };
   if (est.imageBytes > MAX_IMAGE_BYTES) return { ok: false, ...est };
-  if (est.textChars > cap || est.tokens > cap) return { ok: false, ...est };
+  if (est.tokens > cap) return { ok: false, ...est };
   return { ok: true, ...est };
 }
 
@@ -261,6 +334,42 @@ export function nextAlarm(existingAlarm, now, ttlMs) {
   return now + ttl;
 }
 
+const TOKEN_SCALE = 1000;
+
+/**
+ * 毎分の IP はトークンバケット。capacity が一度に使える回数、refill が 1 窓で戻る回数。
+ * 客が同時に押しても burst までは通り、スクリプトは refill で頭打ちになる。
+ */
+export function takeBucket(state, { capacity, refill, windowMs, now }) {
+  const src = state && state.counts ? state : blankState();
+  const cap = Math.max(1, Math.floor(Number(capacity) || 1));
+  const add = Math.max(1, Math.floor(Number(refill) || 1));
+  const window = Math.max(1, Math.floor(Number(windowMs) || 60_000));
+  const capMilli = cap * TOKEN_SCALE;
+  let milli = src.counts.milli;
+  const fresh = milli === undefined || !src.start;
+  if (fresh) milli = capMilli;
+  else {
+    const elapsed = Math.max(0, now - src.start);
+    const gained = Math.floor((elapsed * add * TOKEN_SCALE) / window);
+    milli = Math.min(capMilli, milli + gained);
+  }
+  const nextStart = now;
+  if (milli < TOKEN_SCALE) {
+    return { ok: false, state: { start: nextStart, counts: { milli: Math.floor(milli) } }, count: 0 };
+  }
+  return { ok: true, state: { start: nextStart, counts: { milli: Math.floor(milli - TOKEN_SCALE) } }, count: 1 };
+}
+
+export function refundBucket(state, { capacity, now }) {
+  const src = state && state.counts ? state : blankState();
+  const capMilli = Math.max(1, Math.floor(Number(capacity) || 1)) * TOKEN_SCALE;
+  let milli = src.counts.milli;
+  if (milli === undefined) milli = capMilli;
+  milli = Math.min(capMilli, milli + TOKEN_SCALE);
+  return { ok: true, state: { start: src.start || now, counts: { milli: Math.floor(milli) } }, count: 1 };
+}
+
 /** 加算を戻す。窓が切れていたら何もしない。 */
 export function release(state, { field, windowMs, now }) {
   const src = state && state.counts ? state : blankState();
@@ -322,12 +431,14 @@ export function limitsFromEnv(env) {
     demoDailyTextAsks: n('DEMO_DAILY_TEXT_ASKS', 8),
     globalDailyCalls: n('GLOBAL_DAILY_CALLS', 100),
     demoDailyCalls: n('DEMO_DAILY_CALLS', 32),
-    ipDailyCalls: n('IP_DAILY_CALLS', 60),
+    ipDailyCalls: n('IP_DAILY_CALLS', 100),
+    ipFacilityDailyCalls: n('IP_FACILITY_DAILY_CALLS', 100),
     translateInputTokens: n('TRANSLATE_INPUT_TOKENS', 6000),
     askInputTokens: n('ASK_INPUT_TOKENS', 6000),
     sessionMaxTranslations: n('SESSION_MAX_TRANSLATIONS', 10),
     sessionMaxQuestions: n('SESSION_MAX_QUESTIONS', 20),
-    ipRatePerMin: n('IP_RATE_PER_MIN', 5),
+    ipRatePerMin: n('IP_RATE_PER_MIN', 10),
+    ipRateBurst: (env && env.IP_RATE_BURST !== undefined && env.IP_RATE_BURST !== '') ? n('IP_RATE_BURST', 0) : 0,
     depthCap: n('DEPTH_CAP', 3),
     maxOutTranslate: n('MAX_OUT_TRANSLATE', 3200),
     maxOutAsk: n('MAX_OUT_ASK', 1024),
