@@ -72,6 +72,20 @@
     not_ready: {
       ja: '質問の送信先がまだ準備できていません。しばらくしてからもう一度お試しください。',
       en: "Asking isn't available just yet. Please try again in a little while.",
+      zh: '提问的发送目的地还没准备好。请稍后再试。',
+      ko: '질문 전송 준비가 아직 되지 않았습니다. 잠시 후 다시 시도해 주세요.',
+    },
+    status_translating: {
+      ja: '拡張翻訳中…',
+      en: 'Extended translation…',
+      zh: '正在扩展翻译…',
+      ko: '확장 번역 중…',
+    },
+    status_shown: {
+      ja: '拡張翻訳を表示中',
+      en: 'Showing the extended translation',
+      zh: '正在显示扩展翻译',
+      ko: '확장 번역을 표시 중',
     },
     remains: {
       ja: '質問はそのまま残っています。',
@@ -100,16 +114,26 @@
     shop: {
       ja: '本日はこのお店のAI質問サービスが混み合っているため、ご利用いただけません。翻訳はこのまま表示されます。',
       en: "AI questions are busy at this venue today, so they're unavailable right now. Your translation stays on screen.",
+      zh: '今天本店的 AI 提问服务较为繁忙，暂时无法使用。翻译内容仍会显示。',
+      ko: '오늘은 이 가게의 AI 질문 서비스가 혼잡하여 이용할 수 없습니다. 번역은 그대로 표시됩니다.',
     },
     session: {
       ja: 'たくさんのご質問ありがとうございます。しばらくしてからもう一度お試しください。',
       en: 'Thanks for all your questions! Please try again in a little while.',
+      zh: '感谢你的许多提问。请稍后再试。',
+      ko: '많은 질문 감사합니다. 잠시 후 다시 시도해 주세요.',
     },
     ip: {
       ja: '少し待ってからもう一度お試しください。',
       en: 'Please wait a moment and try again.',
+      zh: '请稍等片刻后再试。',
+      ko: '잠시 후 다시 시도해 주세요.',
     },
   };
+
+  function spoken(lang) {
+    return lang === 'ja' || lang === 'zh' || lang === 'ko' ? lang : 'en';
+  }
 
   function uiLang(lang) {
     return lang === 'ja' ? 'ja' : 'en';
@@ -129,15 +153,26 @@
     return s;
   }
 
-  /** プロキシの3コードを、来訪者向けの文言に変える。該当しなければ null。 */
-  function limitMessage(code, lang) {
-    var key = code === 'SHOP_DAILY_CAP' ? 'shop' : code === 'SESSION_CAP' ? 'session' : code === 'IP_RATE_LIMIT' ? 'ip' : null;
-    if (!key) return null;
-    var l = uiLang(lang);
-    return { code: code, key: key, text: LIMIT[key][l], staff: key === 'shop' };
+  /** 画面の4言語で引く。その言語の文が無いキーは英語に倒す。 */
+  function line(lang, key) {
+    var row = STR[key];
+    if (!row) return key;
+    var l = spoken(lang);
+    return row[l] != null ? row[l] : row.en;
   }
 
-  var api = { t: t, fill: fill, limitMessage: limitMessage, uiLang: uiLang, LIMIT: LIMIT, STR: STR };
+  /** プロキシの上限コードを、来訪者向けの文言に変える。該当しなければ null。 */
+  function limitMessage(code, lang) {
+    var key = (code === 'SHOP_DAILY_CAP' || code === 'GLOBAL_DAILY_CAP') ? 'shop'
+      : code === 'SESSION_CAP' ? 'session'
+      : code === 'IP_RATE_LIMIT' ? 'ip'
+      : null;
+    if (!key) return null;
+    var l = spoken(lang);
+    return { code: code, key: key, text: LIMIT[key][l] || LIMIT[key].en, staff: key === 'shop' };
+  }
+
+  var api = { t: t, fill: fill, line: line, limitMessage: limitMessage, uiLang: uiLang, LIMIT: LIMIT, STR: STR };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   global.CultureLensAskCopy = api;
 })(typeof window !== 'undefined' ? window : globalThis);

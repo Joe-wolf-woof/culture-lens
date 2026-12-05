@@ -895,7 +895,10 @@
     text = String(text || '').trim();
     if (!text || state.status === 'loading') return;
     if (!previewMode && (!opts || !opts.retry) && userTurns().length === 0 && state.target && state.target.frame && state.target.frame.data) {
+      state.status = 'loading';
+      paintChrome();
       await downscaleCurrentFrame();
+      if (state.status !== 'loading') return;
     }
     var retry = opts && opts.retry;
     var users = userTurns();
@@ -1158,6 +1161,8 @@
     if (photo) photo.removeAttribute('hidden');
   }
 
+  var proxyTranslateBusy = false;
+
   function bindProxyTranslate() {
     function intercept(e) {
       var transport = global.CultureLensTransport;
@@ -1166,9 +1171,10 @@
       if (demo && demo.checked) return;
       e.preventDefault();
       e.stopImmediatePropagation();
+      if (proxyTranslateBusy) return;
       runProxyTranslate();
     }
-    ['btn-translate', 'btn-photo-translate'].forEach(function (id) {
+    ['btn-translate', 'btn-photo-translate', 'btn-ai-retry'].forEach(function (id) {
       var b = document.getElementById(id);
       if (b && !b.dataset.askProxy) {
         b.dataset.askProxy = '1';
@@ -1177,11 +1183,38 @@
     });
   }
 
+  function setTranslateStatus(phase, text) {
+    var status = document.getElementById('status-chip');
+    if (!status) return;
+    if (phase) status.dataset.aiPhase = phase;
+    else delete status.dataset.aiPhase;
+    status.textContent = text;
+  }
+
+  function proxyFailureText(err) {
+    var code = err && err.code;
+    if (code === 'NOT_CONFIGURED' || code === 'FACILITY_NOT_ALLOWED' || code === 'ORIGIN_NOT_ALLOWED') {
+      return copy().line(lang(), 'not_ready');
+    }
+    var limit = copy().limitMessage(code, lang());
+    if (limit) return limit.text;
+    var F = global.CultureLensAiFailure;
+    if (F) return F.describeAiFailure(err, lang()).title;
+    return copy().line(lang(), 'not_ready');
+  }
+
   async function runProxyTranslate() {
+    if (proxyTranslateBusy) return;
+    proxyTranslateBusy = true;
+    var buttons = ['btn-translate', 'btn-photo-translate'].map(function (id) {
+      return document.getElementById(id);
+    }).filter(Boolean);
+    var prevDisabled = buttons.map(function (b) { return b.disabled; });
+    buttons.forEach(function (b) { b.disabled = true; });
     var p = page();
     var field = document.getElementById('transcript');
     var transcript = field ? field.value.trim() : '';
-    var frame = { mimeType: 'image/jpeg', data: '' };
+    var frame = null;
     if (p && p.photoMode && p.photoMode() && p.currentPhotoFrame && p.currentPhotoFrame()) frame = p.currentPhotoFrame();
     else if (p && p.hasStream && p.hasStream() && p.captureLive) frame = p.captureLive();
     var prompt = transcript;
@@ -1189,21 +1222,24 @@
       var mod = await import('./engine/translate-engine.js');
       if (mod && mod.buildPrompt) prompt = mod.buildPrompt(transcript, lang());
     } catch (e) { /* プロンプトが取れなければ質問文だけを送る */ }
-    var status = document.getElementById('status-chip');
-    if (status) status.textContent = '拡張翻訳中…';
+    var parts = [{ text: prompt }];
+    if (frame && frame.data) {
+      parts.push({ inline_data: { mime_type: frame.mimeType || 'image/jpeg', data: frame.data } });
+    }
+    setTranslateStatus('translating', copy().line(lang(), 'status_translating'));
     try {
       var data = await global.CultureLensTransport.postProxy('translate', {
         facilityId: p && p.facilityId ? p.facilityId() : '',
         depth: 1,
-      }, [{ role: 'user', parts: [
-        { text: prompt },
-        { inline_data: { mime_type: frame.mimeType || 'image/jpeg', data: frame.data || '' } },
-      ] }]);
+      }, [{ role: 'user', parts: parts }]);
       var parsed = global.CultureLensTransport.parseGemini(data);
       if (p && p.showResult) p.showResult(parsed);
-      if (status) status.textContent = '拡張翻訳を表示中';
+      setTranslateStatus('shown', copy().line(lang(), 'status_shown'));
     } catch (err) {
-      if (status) status.textContent = t('not_ready');
+      setTranslateStatus('', proxyFailureText(err));
+    } finally {
+      proxyTranslateBusy = false;
+      buttons.forEach(function (b, i) { b.disabled = prevDisabled[i]; });
     }
   }
 

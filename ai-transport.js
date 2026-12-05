@@ -61,8 +61,8 @@
   async function postProxy(route, meta, contents) {
     var base = proxyBase();
     if (!base) throw fail('NOT_CONFIGURED', 500);
-    var facility = (meta && meta.facilityId) || 'unscoped';
-    if (!/^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$/.test(facility)) facility = 'unscoped';
+    var facility = meta && meta.facilityId ? String(meta.facilityId).trim() : '';
+    if (!/^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$/.test(facility)) facility = '';
     var res = await fetch(base + '/' + route, {
       method: 'POST',
       credentials: 'omit',
