@@ -54,9 +54,9 @@
     '- 一般知識で答えるときは「一般的には」と分かる言い方にする。',
     '- 最初の文で、聞かれた質問に答える。',
     '- 画面の字幕・拡張翻訳や、直前の回答を、文ごとそのまま書き写さない。',
-    '- 文化同士や東西の広い比較をしない。「西洋の秋の装飾がイベントに偏りがちなのに対し、日本のディスプレイは」のような対比は書かない。日本での習慣はそれだけで述べ、「一般的に」「〜とされる」と留める。',
+    '- 国や地域を主語にしない。誤解されやすい点を、日本の側から説明する。「西洋の秋の装飾がイベントに偏りがちなのに対し、日本のディスプレイは」のような対比は書かない。日本での習慣はそれだけで述べ、「一般的に」「〜とされる」と留める。',
     '- 次の質問は、来訪者が見ている物について来訪者の側から聞く形にする。来訪者自身の国や地域は聞かない。「あなたの地域では」「in your region」「在你的国家」「당신의 지역에서는」のように相手の地元へ問い返さない。',
-    '- 次の質問は、見ている対象そのものについて、それが何か／どう作られ・使われるか／なぜその形・見た目か、のいずれかを具体的に尋ねる。来訪者への問い返し、来訪者の国・地域・文化の話、地域・国・文化をひとまとめにした比較の問い（「西洋では」「海外では」「in the West」「在西方」「서양에서는」など）は出さない。日本語・英語・中国語・韓国語のどれでも同じ。',
+    '- 次の質問は、見ている対象そのものについて、それが何か／どう作られ・使われるか／なぜその形・見た目か、のいずれかを具体的に尋ねる。来訪者への問い返し、来訪者の国・地域・文化の話、地域・国・文化をひとまとめにした比較の問い（「西洋では」「海外では」「in the West」「在西方」「서양에서는」など）、ほかの国や外国の人を引き合いに出す問い（「お国では」「海外でも買えますか」「Do foreigners like this?」「你们当地有类似的吗？」「다른 나라에도 있나요?」など）は出さない。日本語・英語・中国語・韓国語のどれでも同じ。',
     '- ここまでの規則は、答えと次の質問が日本語・英語・中国語・韓国語のどれでも同じように適用する。',
     '',
     '必ず次のJSONだけを返す:',
@@ -138,65 +138,84 @@
   }
 
   /* ---------- 来訪者への問い返し・地域まとめの質問を落とすガード ----------
-     プロンプトで禁じても出てしまったものを、表示の前に落とす（または安全な問いに置き換える）。
-     次の2種類だけを true にする（迷うものは落とさない。良い質問を落とすほうが害が大きい）。
-     (1) 呼びかけ語が地域・国・文化・出身地の語に「直接つながっている」もの
-         （あなたの地域／お住まいの地域／your country／where you live／你们那里／당신의 지역 など）。
-         語が文の別々の場所にあるだけ（You can see this area… / 你在这个地方…）は落とさない。
-     (2) 地域・国・文化をひとまとめにした「比較の言い回し」
-         （西洋では／欧米と比べて／in the West／Western cafes／在西方／서양에서는 など）。
-         複合語・固有名詞・対象の説明（西洋梨、海外産、Western blot、西方快餐店、서양배、해외 직구）は落とさない。 */
-  var ADDRESS_PATTERNS = [
-    // ja: 呼びかけ語＋の／が／たち＋（住む…）＋地域語、お住まいの＋地域語
-    /(?:あなた|貴方|お客様|お客さん|(?<![一-龥々])君|きみ)(?:たち|方|がた)?(?:の|が)(?:お住まいの|住む|住んでいる|住んでいた|暮らす|暮らしている|育った|生まれた)?(?:地域|地元|国(?!宝|立)|お国|故郷|ふるさと|街|町|地方|文化|出身|母国|祖国)/,
-    /お住まいの(?:地域|国|街|町|地方|ところ|場所)/,
-    // en: your＋地域語の直結、where you live / come from / are from、back home
-    /\byour\s+(?:own\s+)?(?:regions?|country|countries|home\s*town|home country|homeland|native country|culture|cultures|city|town|area|neighbou?rhood|part of the world)\b/i,
-    /\bwhere\s+you(?:'re|\s+are)?\s+(?:live|living|come from|are from|from|grew up)\b/i,
-    /\bback home\b/i,
-    // zh: 你们那里／您那边／你(的)家乡・国家／你所在的地区／你住的城市
-    /(?:你|您)们?那(?:里|边|儿)/,
-    /(?:你|您)们?的?(?:家乡|故乡|老家|国家|祖国|地区|城市|文化)/,
-    /(?:你|您)们?(?:所在|住|居住|生活)的(?:地区|城市|国家|地方)/,
-    // ko: 呼びかけ語＋(의)＋地域語、呼びかけ語＋이/가 사는 곳
-    /(?:당신|여러분|그대|(?<![가-힣])너(?:희(?:들)?)?)(?:의)?\s*(?:지역|고장|나라|국가|고향|동네|문화|도시|출신)/,
-    /(?:당신|여러분|그대|(?<![가-힣])너(?:희(?:들)?)?)(?:이|가)?\s*(?:사는|살고 있는|살던|자란|태어난)\s*(?:곳|지역|나라|도시|동네|고장)/,
-  ];
-  var LUMP_PATTERNS = [
-    // ja: まとめ語＋比較・対比の助詞（西洋では／欧米と比べて／海外には）、対の比較（西洋と日本では／日本と海外の違い／東洋と西洋では）
-    /(?:西洋|東洋|欧米|西欧|海外|諸外国|外国|他の国|他国|アジア|ヨーロッパ|欧州)(?:では|には|に比べ|と比べ|と比較|との違い|との比較|の(?:国々|人々|人たち|方々))/,
-    /(?:日本|東洋|西洋|欧米|アジア)(?:と|や)(?:西洋|東洋|欧米|西欧|海外|外国|アジア|日本)(?:では|とで|の(?:違い|差|比較)|を比べ|で(?:は|どう|違))/,
-    // en（"the West Coast" "the West of …" のような固有名・方角は除く）
-    /\b[Ii]n the (?:West|East|Western world|Eastern world|Orient|Occident)\b(?![\s-]+(?:[A-Z]|of\b))/,
-    /\b(?:compared (?:to|with)|versus|vs\.?|unlike|than(?: in)?)\s+(?:the\s+)?(?:West|East|Western|Eastern|Asian|European|other countries|other cultures|abroad|overseas)\b/i,
-    /\bother (?:countries|cultures|nations)\b/i,
-    /\b(?:East and West|West and East|Eastern and Western|Western and Eastern)\b/i,
-    /\b(?:Western|Eastern|Asian|European)\s+(?:countries|cultures|nations|people|peoples|cafes|cafés|visitors|tourists|homes|households|societies|families|restaurants|cities|customs|traditions)\b/i,
-    /\b(?:Westerners|Easterners)\b/i,
-    /\b(?:than|and|or|vs\.?|versus)\s+abroad\b|\babroad\s+(?:and|or|vs\.?|versus)\b|^\s*abroad\b/i,
-    // zh（西方快餐店・国外产 のような複合語・説明は除く）
-    /在(?:西方|东方|欧美|国外|海外|外国)(?:[，,、。？?]|也|是|会|有|人|呢|怎么|如何|一般|通常|的话|国家|社会)/,
-    /(?:与|和|跟|同|比)(?:西方|东方|欧美)(?!快餐|餐|店|式|风|医|乐|画)/,
-    /(?:与|和|跟|同|比)(?:国外|海外|外国)(?:相比|比较|比起来|对比|的(?:区别|差别|不同)|有什么|不同)/,
-    /(?:西方|东方|欧美)(?:国家|人|各国|社会|家庭)/,
-    /东西方(?!向)|(?:东方|西方)(?:和|与|跟)(?:西方|东方)/,
-    /(?:欧美|西方|东方|国外|海外|外国)(?:和|与|跟)(?:日本|中国|亚洲|东方|西方)/,
-    /(?:日本|中国|亚洲)(?:和|与|跟)(?:西方|欧美|国外|海外|外国)(?:的(?:区别|不同|差别)|有什么|相比|比较)/,
-    // ko（서양배・서양과자・해외 직구・동양화 のような複合語は除く）
-    /(?:서양|동양|서구|해외|외국|유럽|아시아)(?:에서는|에선|에는|보다|에 비해|과 비교|와 비교|의 (?:나라|국가|사람)들?|\s*(?:국가|나라)들)/,
-    /(?:서양|동양|서구)(?:과(?!자)|와|이랑|하고|\s*사람|인(?!형))/,
-    /(?:해외|외국|아시아|유럽)(?:과|와)\s*(?:한국|일본|중국|동양|서양|비교|다른|차이)/,
-  ];
+     プロンプトで禁じても出てしまったものを、表示の前に落とす（または対象についての安全な問いに置き換える）。
+     方針（2026-12 改訂）:
+     - 落とすのは「明らかな文の形」だけ。単語の一致では落とさない（良い質問を落とすほうが害が大きい）。
+       例: in your country／where you live／Where are you from?／compared to Western …／in the West,／Western countries／
+           あなたの国では／お住まいの地域では／欧米と比べて／西洋では／日本と海外の違い／
+           你们国家／你们那里／和西方相比／在西方／당신 나라에서는／당신의 나라／서양에서는／서양과 비교하면。
+     - 判定は言語ごと。isVisitorDirected(text, lang) は lang のパターンだけを使う。
+       lang を省いたときは文字の種類から1言語を推定する（ハングル→ko、かな→ja、漢字のみ→zh、それ以外→en）。
+       zh の一致で ja/en の文を落とすことはしない。
+     - 曖昧なもの（お国では／海外でも買えますか／Do foreigners like this? 等）はここでは扱わず、
+       AI への指示（プロンプト）と人が確かめた問いの文で防ぐ。
+     - 全角アポストロフィ ’ は半角 ' に揃えてから判定する。
+     - 古い iOS Safari（16.4 未満）で読み込めなくなるため、後読み（後ろを見る否定・肯定の条件）は使わない。 */
+  var VISITOR_PATTERNS = {
+    ja: [
+      // 呼びかけ語＋の＋国・地域（あなたの国では／お客様の地元にも／君の国では）
+      /(?:あなた|貴方|皆さん|みなさん|お客様|お客さん|(?:^|[^一-龥々])君|きみ)(?:たち|方|がた)?の(?:お住まいの|住む|住んでいる|暮らす|育った|生まれた)?(?:国|お国|地域|地元|故郷|ふるさと|母国|祖国|街|町|地方|出身地|文化)/,
+      /(?:あなた|貴方|皆さん|みなさん)(?:たち|方|がた)?が(?:住む|住んでいる|暮らす|暮らしている|育った|生まれた)(?:国|地域|街|町|ところ|場所)/,
+      /お住まいの(?:地域|国|街|町|地方|ところ|場所)/,
+      /ご出身の(?:国|地域)/,
+      // まとめた比較（欧米と比べて／西洋では／日本と海外の違い）
+      /(?:欧米|西洋|西欧|東洋|海外|外国|諸外国)(?:と|に)(?:比べ|比較|くらべ)/,
+      /(?:欧米|西洋|西欧|東洋|海外|外国|諸外国|アジア|ヨーロッパ)では/,
+      /(?:日本|東洋|西洋|欧米|アジア)(?:と|や)(?:西洋|東洋|欧米|西欧|海外|外国|アジア|日本)(?:では|とで|の(?:違い|差|比較)|を比べ|で(?:は|どう|違))/,
+    ],
+    en: [
+      /\byour\s+(?:own\s+)?(?:country|countries|home\s*country|home\s*town|hometown|homeland|native\s+country|region|culture|city|town|part of the world)\b/i,
+      /\bwhere\s+(?:you\s+(?:live|come from|grew up|are from)|you're\s+from|are\s+you\s+from|do\s+you\s+(?:live|come from))\b/i,
+      /\b[Ii]n the (?:West|East|Western world|Eastern world)\s*(?:[,?.!]|$)/,
+      /\b(?:compared (?:to|with)|different from|unlike|versus|vs\.?)\s+(?:the\s+)?(?:West|Western|Westerners|Europe|European|abroad|overseas|other countries)\b/,
+      /\b(?:than|compared (?:to|with))\s+(?:abroad|overseas|in the West|in other countries)\b/,
+      /\bWestern (?:countries|nations|world|cultures?|societies|people)\b/,
+      /\bWesterners\b/,
+      /\b(?:East and West|West and East|Eastern and Western|Western and Eastern)\b/,
+    ],
+    zh: [
+      /(?:你|您)们?的?(?:国家|祖国|家乡|故乡|老家)/,
+      /(?:你|您)们?(?:那里|那边|那儿)/,
+      /(?:你|您)们?的(?:地区|城市|文化)/,
+      /(?:你|您)们?(?:所在|居住|生活|住)的?(?:地区|城市|国家)/,
+      /(?:和|与|跟|同|比)(?:西方|东方|欧美|国外|海外|外国)(?:相比|比较|比起来|对比|的(?:区别|差别|不同)|有什么不同)/,
+      /在(?:西方|东方|欧美)(?:[，,、。？?]|也|是|会|有|人们?|呢|怎么|如何|一般|通常|国家)/,
+      /(?:西方|欧美)(?:国家|人|各国|社会)/,
+      /(?:^|[^这那个些买卖])东西方(?:的|之间|文化|差异|比较|相比|对比)/,
+      /(?:欧美|西方|东方|国外|海外|外国)(?:和|与|跟)(?:日本|中国|亚洲|东方|西方)/,
+      /(?:日本|中国|亚洲)(?:和|与|跟)(?:西方|欧美|国外|海外|外国)(?:的(?:区别|不同|差别)|有什么|相比|比较)/,
+    ],
+    ko: [
+      /(?:당신|여러분|그대|고객님|귀하)(?:의)?\s*(?:나라|국가|지역|고향|고장|동네|문화|도시)/,
+      /(?:^|[^가-힣])너(?:희(?:들)?)?의\s*(?:나라|국가|지역|고향|고장|동네|문화|도시)/,
+      /(?:당신|여러분|너희(?:들)?)(?:이|가)?\s*(?:사는|살고 있는|계신|자란|태어난)\s*(?:곳|지역|나라|도시|동네)/,
+      /(?:서양|동양|유럽|해외|외국)(?:에서는|에선)/,
+      /(?:서양|동양|해외|외국)(?:과|와)\s*(?:비교|비해)|(?:서양|동양|해외|외국)에\s*비해|(?:서양|동양)보다/,
+      /(?:서양|동양)(?:과|와)\s*(?:동양|서양|한국|일본|중국)/,
+      /(?:서양|동양)(?:\s*사람들|인들)/,
+    ],
+  };
+  var VISITOR_LANGS = ['ja', 'en', 'zh', 'ko'];
 
   function anyMatch(list, text) {
     for (var i = 0; i < list.length; i++) if (list[i].test(text)) return true;
     return false;
   }
 
-  function isVisitorDirected(text) {
+  /* lang を省いたときの推定（後方互換）。1言語だけを返す。 */
+  function guessLang(text) {
     var s = String(text || '');
+    if (/[가-힣]/.test(s)) return 'ko';
+    if (/[ぁ-んァ-ヶ]/.test(s)) return 'ja';
+    if (/[一-龥]/.test(s)) return 'zh';
+    return 'en';
+  }
+
+  function isVisitorDirected(text, lang) {
+    var s = String(text || '').replace(/[’‘]/g, "'");
     if (!s.trim()) return false;
-    return anyMatch(ADDRESS_PATTERNS, s) || anyMatch(LUMP_PATTERNS, s);
+    var l = VISITOR_LANGS.indexOf(lang) !== -1 ? lang : guessLang(s);
+    return anyMatch(VISITOR_PATTERNS[l], s);
   }
 
   function koTopic(name) {
@@ -232,13 +251,47 @@
   }
 
   /* 来訪者向け・地域まとめの問いなら、対象についての安全な問い（何ですか）に置き換える。 */
+  /* text は lang の文として判定し、差し替えも lang の文で返す。lang を省いたときは文字の種類から推定する。 */
   function guardQuestion(text, objectName, lang) {
-    if (!isVisitorDirected(text)) return text;
-    return safeObjectChips(objectName)[0][chipKey(lang)];
+    var l = VISITOR_LANGS.indexOf(lang) !== -1 ? lang : guessLang(text);
+    if (!isVisitorDirected(text, l)) return text;
+    return safeObjectChips(objectName)[0][chipKey(l)];
   }
 
-  function chipIsVisitorDirected(chip) {
-    return isVisitorDirected(chip.q) || isVisitorDirected(chip.q_ja) || isVisitorDirected(chip.q_zh) || isVisitorDirected(chip.q_ko);
+  /* 画面に出る文（ask-sheet の chipTextFor と同じフォールバック）を、その文の言語だけで判定する。
+     自分の言語の欄が英語の写し（q と同じ）なら英語として判定する。 */
+  function chipShownText(chip, lang) {
+    var key = chipKey(lang);
+    var own = chip[key];
+    if (own && !(key !== 'q' && own === chip.q)) return { text: own, lang: lang };
+    var text = own || chip.q || chip.q_ja || '';
+    return { text: text, lang: guessLang(text) };
+  }
+
+  /* lang を渡したときは、その画面に出る文だけを判定する（zh の一致で ja/en 画面のチップを落とさない）。
+     lang を省いたときは、4言語の欄をそれぞれの言語で判定し、どれかが一致すれば true（後方互換）。 */
+  function chipIsVisitorDirected(chip, lang) {
+    if (!chip) return false;
+    var langs = VISITOR_LANGS.indexOf(lang) !== -1 ? [lang] : VISITOR_LANGS;
+    for (var i = 0; i < langs.length; i++) {
+      var shown = chipShownText(chip, langs[i]);
+      if (isVisitorDirected(shown.text, shown.lang)) return true;
+    }
+    return false;
+  }
+
+  /* 結果の curiosity_hook を言語ごとに判定し、問い返し・地域まとめなら対象についての問いに差し替えた写しを返す。
+     本文（#hook-text）・見比べシート・デモ比較・質問の【文脈】は、すべてこの写しを使う。 */
+  var HOOK_FIELDS = { en: 'curiosity_hook', ja: 'curiosity_hook_ja', zh: 'curiosity_hook_zh', ko: 'curiosity_hook_ko' };
+  function guardHooks(result, objectName) {
+    if (!result || typeof result !== 'object') return result;
+    var out = {};
+    Object.keys(result).forEach(function (k) { out[k] = result[k]; });
+    Object.keys(HOOK_FIELDS).forEach(function (l) {
+      var field = HOOK_FIELDS[l];
+      if (typeof out[field] === 'string' && out[field]) out[field] = guardQuestion(out[field], objectName, l);
+    });
+    return out;
   }
 
   function sameChip(a, b) {
@@ -260,7 +313,7 @@
     var chips = [];
     var dropped = 0;
     all.forEach(function (chip) {
-      if (chipIsVisitorDirected(chip)) { dropped++; return; }
+      if (chipIsVisitorDirected(chip, meta.lang)) { dropped++; return; }
       if (chips.length < 3) chips.push(chip);
     });
     if (dropped) {
@@ -827,20 +880,20 @@
         '多说会炸当季的蔬菜。它不是固定某一种蔬菜的例子。',
         '제철 채소를 튀긴다고 하는 경우가 많습니다. 정해진 한 가지인 예는 아닙니다.', []],
       ['タレは、食べる前にかけるのですか？', 'Is the sauce poured on before you eat?', '酱是在吃之前浇上的吗？', '소스는 먹기 전에 끼얹나요?',
-        'この天丼では、タレは店で回しかけてから出されます。温かいタレで、衣が少ししんなりするのも味のうちとされます。',
-        'Here, the sauce is poured over by the shop before the bowl is served. It is a warm sauce, and the coating softening a little in it is said to be part of the taste.',
-        '这里的天丼由店里浇好酱汁再端上来。酱汁是温热的，一般认为面衣稍微变软也是美味的一部分。',
-        '이 덴돈은 가게에서 소스를 둘러 끼얹은 뒤 내옵니다. 따뜻한 소스라서, 튀김옷이 조금 눅눅해지는 것도 맛의 일부라고 합니다.', []],
+        'この例示の天丼は、甘辛いタレを「かけた」丼と説明されています。店で先にかけて出すか、別に添えて自分でかけるかは店ごとに違い、この例示では決めていません。',
+        'This example describes tendon as a bowl with a sweet-savory sauce on it. Whether the shop pours the sauce before serving or puts it on the side for you differs by shop, and this example does not decide it.',
+        '这个示例把天丼说明为“淋上”甜咸酱汁的一碗。是店里先浇好再端上来，还是另外附上由自己浇，每家店不同，这个示例没有定下来。',
+        '이 예시의 덴돈은 달콤짭짤한 소스를 ‘끼얹은’ 덮밥이라고 설명합니다. 가게에서 먼저 끼얹어 내는지, 따로 곁들여 직접 끼얹는지는 가게마다 다르고, 이 예시에서는 정하지 않았습니다.', []],
       ['天丼は、いつ頃の食べ物だとされますか？', 'When is tendon said to date from?', '天丼一般被认为是什么时候的食物？', '덴돈은 언제쯤의 음식이라고 하나요?',
         '江戸の町で手早く食べる形として広まった、と説明されます。正確な一年をこの例示では決めません。',
         'It is explained as having spread as a quick meal in the city of Edo. This example does not fix one year.',
         '它被解释为在江户城里作为一种吃得快的形式传开。这个示例不确定具体的年份。',
         '에도의 거리에서 빨리 먹는 형태로 퍼졌다고 설명됩니다. 이 예시에서는 정확한 한 해를 정하지 않습니다.', []],
       ['海老は、何尾のることが多いですか？', 'How many shrimp are often on it?', '上面通常有几只虾？', '새우는 몇 마리가 자주 올라가나요?',
-        '海老が二尾のることが多い、とされる店があります。数は店の決めごとです。',
-        'Some shops are said to put two shrimp on it. The number is the shop’s own choice.',
-        '有的店说上面常常两只虾。数量是店里自己定的。',
-        '새우가 두 마리 올라가는 경우가 많다고 하는 가게가 있습니다. 수는 가게가 정한 것입니다.', []],
+        'この例示には海老がのることだけが書かれていて、何尾かは書かれていません。何尾のせるかは店ごとの決めごとです。',
+        'This example only says that shrimp go on it; it does not say how many. How many shrimp to put on is each shop’s own choice.',
+        '这个示例只写了上面有虾，没有写几只。放几只虾是每家店自己定的。',
+        '이 예시에는 새우가 올라간다는 것만 적혀 있고, 몇 마리인지는 적혀 있지 않습니다. 몇 마리를 올릴지는 가게마다 정합니다.', []],
       /* [7] TENDN5（demo-tempura-01/tendon）の hook。答えはパックの extended_translation だけで書く。 */
       ['この天丼の上には、何がのっていますか？', 'What is on top of this tendon?', '这碗天丼上面放着什么？', '이 덴돈 위에는 무엇이 올라가 있나요?',
         '海老2本と季節野菜3種の天ぷらが、ご飯の上にのっています。その上から、温かい甘辛いタレが回しかけてあります。江戸時代に、働く人々の手早い食事として生まれた丼とされます。',
@@ -1098,13 +1151,13 @@
     if (opts.demo) {
       var sample = demoAnswer(opts.question || '', depth, opts.sampleId);
       if (built.hadRegistered && sample.grounding === 'ai' && /天丼|tendon|丼/.test(opts.question || '')) sample.grounding = 'both';
-      return normalizeAskResult(sample, { hadRegistered: built.hadRegistered, source: 'demo', objectName: opts.objectName });
+      return normalizeAskResult(sample, { hadRegistered: built.hadRegistered, source: 'demo', objectName: opts.objectName, lang: opts.lang });
     }
     var transport = global.CultureLensTransport;
     if (transport && transport.mode() === 'proxy') {
       var data = await transport.postProxy('ask', { facilityId: opts.facilityId, depth: depth }, [{ role: 'user', parts: built.parts }]);
       var parsedProxy = transport.parseGemini(data);
-      return normalizeAskResult(parsedProxy, { hadRegistered: built.hadRegistered, source: parsedProxy.source || 'gemini (proxy)', objectName: opts.objectName });
+      return normalizeAskResult(parsedProxy, { hadRegistered: built.hadRegistered, source: parsedProxy.source || 'gemini (proxy)', objectName: opts.objectName, lang: opts.lang });
     }
     var key = getApiKey();
     if (!key) {
@@ -1113,7 +1166,7 @@
       throw missing;
     }
     var parsed = await callDirect(key, built.parts);
-    return normalizeAskResult(parsed, { hadRegistered: built.hadRegistered, source: parsed.source, objectName: opts.objectName });
+    return normalizeAskResult(parsed, { hadRegistered: built.hadRegistered, source: parsed.source, objectName: opts.objectName, lang: opts.lang });
   }
 
   var api = {
@@ -1126,6 +1179,8 @@
     buildAskParts: buildAskParts,
     normalizeAskResult: normalizeAskResult,
     isVisitorDirected: isVisitorDirected,
+    chipIsVisitorDirected: chipIsVisitorDirected,
+    guardHooks: guardHooks,
     safeObjectChips: safeObjectChips,
     guardQuestion: guardQuestion,
     demoAnswer: demoAnswer,

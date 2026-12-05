@@ -271,6 +271,8 @@
     if (!previewMode) return seedChipsFor(state, lang());
     if (state.origin === 'tag' && state.tagTitle) {
       var title = state.tagTitle;
+      // zh/ko のプレビューは、通常のタグ入口と同じ ask-copy の文（英語を混ぜない）
+      if (uiLang() === 'zh' || uiLang() === 'ko') return seedChipsFor({ origin: 'tag', tagTitle: title }, uiLang());
       var ja = uiLang() === 'ja';
       var chips = ja ? [
         { label: '「' + title + '」は、どういうものですか？', question: '「' + title + '」は、どういうものですか？' },
@@ -906,10 +908,16 @@
     btn.querySelector('span').textContent = label;
   }
 
+  /* 【文脈】に入れる hook は、本文（main.js の guardedResult）と同じく言語ごとに判定して差し替えた文にする */
   function contextText() {
     var p = page();
     var r = p && p.getResult ? p.getResult() : null;
     if (!r) return '';
+    var eng = engine();
+    if (eng && eng.guardHooks) {
+      var first = (r.tags || [])[0];
+      r = eng.guardHooks(r, state.objectName || (first && (first.title || first.title_ja)) || '');
+    }
     return [r.scene_summary, r.extended_translation, r.extended_translation_ja, r.cultural_gap, r.cultural_gap_ja, r.curiosity_hook, r.curiosity_hook_ja]
       .filter(Boolean).join('\n').slice(0, 2000);
   }
@@ -1234,10 +1242,16 @@
     } finally { sync.busy = false; }
   }
 
+  /* ?lang=zh-CN / ko-KR / en-US / ja-JP なども ja/en/zh/ko に揃える。無い・不明なときは ja（従来どおり） */
+  function normalizePreviewLang(value) {
+    var base = String(value || '').trim().toLowerCase().split(/[-_]/)[0];
+    return base === 'ja' || base === 'en' || base === 'zh' || base === 'ko' ? base : 'ja';
+  }
+
   function preview(name) {
     previewMode = true;
     previewName = name || 'entry';
-    previewLang = (typeof location !== 'undefined' && new URLSearchParams(location.search).get('lang')) || 'ja';
+    previewLang = normalizePreviewLang(typeof location !== 'undefined' ? new URLSearchParams(location.search).get('lang') : '');
     state = emptyState();
     state.demo = true;
     state.target = {
@@ -1317,7 +1331,7 @@
   }
 
   function assistantFrom(raw, depth, grounding) {
-    var norm = engine().normalizeAskResult(raw, { hadRegistered: false, source: 'demo' });
+    var norm = engine().normalizeAskResult(raw, { hadRegistered: false, source: 'demo', lang: lang() });
     return {
       role: 'assistant',
       depth: depth,
@@ -1439,7 +1453,7 @@
     else if (p && p.hasStream && p.hasStream() && p.captureLive) frame = p.captureLive();
     var prompt = transcript;
     try {
-      var mod = await import('./engine/translate-engine.js?v=20261205-10');
+      var mod = await import('./engine/translate-engine.js?v=20261205-11');
       if (mod && mod.buildPrompt) prompt = mod.buildPrompt(transcript, lang());
     } catch (e) { /* プロンプトが取れなければ質問文だけを送る */ }
     var parts = [{ text: prompt }];

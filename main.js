@@ -5,7 +5,7 @@
  * 出力: 字幕 + Three.js 空間タグピン
  */
 import * as THREE from 'three';
-import { extendedTranslate, getApiKey, setApiKey, hasApiKey, pickDemoSample } from './engine/translate-engine.js?v=20261205-10';
+import { extendedTranslate, getApiKey, setApiKey, hasApiKey, pickDemoSample } from './engine/translate-engine.js?v=20261205-11';
 
 const $ = (id) => document.getElementById(id);
 const video = $('camera');
@@ -1318,7 +1318,7 @@ function renderPractical(spot) {
     notes: [pr.price ? pick(pr.price.note) : null, pick(pr.portion_note)],
     allergens: pr.allergens,
     dietary: pr.dietary,
-    confirmed: pr.last_confirmed_at || (spot.supervision && spot.supervision.last_confirmed_at) || null,
+    confirmed: spotConfirmedDate(spot),
   });
   if (!html) { box.classList.add('hidden'); return; }
   body.innerHTML = html;
@@ -1388,6 +1388,20 @@ function renderDishCard(spot, defLang) {
   $('allergen-card').classList.toggle('hidden', !tags.length);
   card.classList.remove('hidden');
 }
+// 確認済み（監修済み）は、confirmed_pack_version がいまのパックの pack_version と同じときだけ（pack-loader の isSupervised）
+function packVersionOf(pack) {
+  return pack && typeof pack.pack_version === 'number' ? pack.pack_version : null;
+}
+function spotSupervised(spot) {
+  const P = window.CultureLensPacks;
+  return !!(spot && P && P.isSupervised && P.isSupervised(spot, packVersionOf(currentPack)));
+}
+// 確認日: 実務情報（価格など）の確認日を優先。監修の確認日は、確認済みが有効なときだけ使う
+function spotConfirmedDate(spot) {
+  if (!spot) return null;
+  if (spot.practical && spot.practical.last_confirmed_at) return spot.practical.last_confirmed_at;
+  return spotSupervised(spot) && spot.supervision.last_confirmed_at ? spot.supervision.last_confirmed_at : null;
+}
 function displaySpot(spot, pack, route) {
   const prevSpotId = currentSpot && currentSpot.spot_id;
   currentSpot = spot;
@@ -1397,19 +1411,20 @@ function displaySpot(spot, pack, route) {
   hideAiFailureGuidance(); // スポットが替わったら、前のAI失敗案内は引き継がない
   const P = window.CultureLensPacks;
   const defLang = (I18n && pack && pack.facility && I18n.normalizeLang(pack.facility.default_lang)) || 'en';
+  const packVersion = packVersionOf(pack || currentPack);
   const d = (previewAuthorized && P.decidePreviewDisplay)
-    ? P.decidePreviewDisplay({ spot: spot, lang: resultLang, defaultLang: defLang })
-    : P.decideDisplay({ spot: spot, lang: resultLang, defaultLang: defLang });
+    ? P.decidePreviewDisplay({ spot: spot, lang: resultLang, defaultLang: defLang, packVersion: packVersion })
+    : P.decideDisplay({ spot: spot, lang: resultLang, defaultLang: defLang, packVersion: packVersion });
   hideSpotGuidance();
   $('practical-box').classList.add('hidden');
   updatePreviewBadge(d.kind === 'preview');
   if (d.kind === 'preview') {
-    renderRegisteredResult(P.contentToResult(d.content, spot));
+    renderRegisteredResult(P.contentToResult(d.content, spot, packVersion));
     renderPractical(spot);
     renderDishCard(spot, defLang);
     setStatus('status_preview');
   } else if (d.kind === 'registered' || d.kind === 'registered-fallback-lang') {
-    renderRegisteredResult(P.contentToResult(d.content, spot));
+    renderRegisteredResult(P.contentToResult(d.content, spot, packVersion));
     renderPractical(spot);
     renderDishCard(spot, defLang);
     setStatus(d.kind === 'registered-fallback-lang' ? 'status_fallback_lang' : 'status_registered');
@@ -1502,7 +1517,7 @@ function renderPhotoCard() {
   if (img && ph.getAttribute('src') !== img) ph.src = img;
   if (!img) ph.removeAttribute('src');
   $('photo-caption-text').textContent = tr(PHOTO_CAPTION_KEYS[state]);
-  const verified = !!(currentSpot && currentSpot.supervision && currentSpot.supervision.supervised);
+  const verified = spotSupervised(currentSpot);
   $('photo-badge').innerHTML = verified ? pict('p-verified') + escapeHtml(tr('photo_badge_verified')) : '';
   $('photo-badge').classList.toggle('hidden', !verified);
   // D23（DESIGN.md 0.4）: 登録写真の表示中は、確認済みバッジを写真の左上の pill に（✓ は濃い金）
@@ -1561,8 +1576,7 @@ function renderFacilityInfo(pack) {
 }
 // 情報の確認日: 表示中スポットの確認日。未選択時は公開スポットのうち最新の日付
 function facilityConfirmedDate(pack) {
-  const dateOf = (sp) => (sp && ((sp.practical && sp.practical.last_confirmed_at)
-    || (sp.supervision && sp.supervision.last_confirmed_at))) || null;
+  const dateOf = spotConfirmedDate;
   if (currentSpot && dateOf(currentSpot)) return dateOf(currentSpot);
   const dates = (pack.spots || []).filter((sp) => sp.status === 'published').map(dateOf).filter(Boolean).sort();
   return dates.length ? dates[dates.length - 1] : null;
@@ -1983,15 +1997,18 @@ function renderTexts() {
 }
 
 // AIが来訪者への問い返しや地域まとめの問いを返したときは、最初のタグの対象についての問いに置き換える。
-// 質問ボタン（ask-sheet.js）は hook-text の表示を読むので、送る質問もこの文に揃う
-function guardedHook(r) {
-  const hook = fieldText(r, 'curiosity_hook');
+// en/ja/zh/ko の hook をそれぞれの言語で判定する（ask-engine の guardHooks）。本文・見比べシート・
+// デモ比較は、どれもこの差し替え後の写しを使う。質問ボタン（ask-sheet.js）は hook-text の表示を読み、
+// 【文脈】も同じ guardHooks を通すので、送る質問・文脈もこの文に揃う
+function guardedResult(r) {
   const guard = window.CultureLensAskEngine;
-  if (!guard || !guard.isVisitorDirected || !guard.isVisitorDirected(hook)) return hook;
+  if (!r || !guard || !guard.guardHooks) return r;
   const first = (r.tags || [])[0];
   const name = first ? tagTitle(first) : '';
-  const key = { ja: 'q_ja', zh: 'q_zh', ko: 'q_ko' }[resultLang] || 'q';
-  return guard.safeObjectChips(name)[0][key];
+  return guard.guardHooks(r, name);
+}
+function guardedHook(r) {
+  return fieldText(guardedResult(r), 'curiosity_hook');
 }
 
 // 文化タグパネルの見出し・空状態・ギャップ／フックの見出し（R24、V3）: 以前は日本語固定。既存の4言語キーで出す
@@ -2074,7 +2091,7 @@ function renderCompareTexts() {
 // AI 生成・デモの結果は従来どおり結果の *_ja を使う
 function compareSource() {
   const r = lastResult;
-  if (!r || r.source !== 'registered' || !currentSpot || !currentSpot.content) return r;
+  if (!r || r.source !== 'registered' || !currentSpot || !currentSpot.content) return guardedResult(r);
   const en = currentSpot.content.en || {};
   const ja = currentSpot.content.ja || {};
   const tagsEn = Array.isArray(en.tags) ? en.tags : [];
@@ -2086,13 +2103,13 @@ function compareSource() {
     tags.push({ title: a.title, description: a.description, why_it_matters: a.why_it_matters,
       title_ja: b.title, description_ja: b.description, why_it_matters_ja: b.why_it_matters });
   }
-  return {
+  return guardedResult({
     literal_translation: en.literal_translation, literal_translation_ja: ja.literal_translation,
     extended_translation: en.extended_translation, extended_translation_ja: ja.extended_translation,
     tags: tags,
     cultural_gap: en.cultural_gap, cultural_gap_ja: ja.cultural_gap,
     curiosity_hook: en.curiosity_hook, curiosity_hook_ja: ja.curiosity_hook,
-  };
+  });
 }
 function openCompare() {
   const r = compareSource();
@@ -2154,7 +2171,7 @@ function demoPracticalLines(summary) {
 }
 function renderDemoCompare() {
   if (!DC || !lastResult) return;
-  const cmp = DC.buildComparison(lastResult, { lang: resultLang, practical: demoComparePractical(), pickText: demoPickText });
+  const cmp = DC.buildComparison(guardedResult(lastResult), { lang: resultLang, practical: demoComparePractical(), pickText: demoPickText });
   if (!cmp) return;
   $('demo-compare-banner').textContent = tr('demo_compare_banner');
   $('demo-compare-title').textContent = tr('demo_compare_title');

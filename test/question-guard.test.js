@@ -19,13 +19,16 @@ test('prompts ask for a concrete question about the object, not a lumped or visi
     assert.ok(p.includes('来訪者に問い返す形'), 'no turning back to the visitor');
     assert.ok(p.includes('悪い例: 「あなたの地域のカフェでは、季節の移り変わりをどう取り入れていますか？」'));
     assert.ok(p.includes('良い例: 「この手編みのかぼちゃは、何でできていますか？」'));
-    assert.ok(p.includes('広い東西比較にはしない。問いの形にはしない。'));
+    assert.ok(p.includes('国や地域を主語にしない。誤解されやすい点を、日本の側から説明する。問いの形にはしない。'));
+    assert.equal(p.includes('東西'), false, 'no east-west wording left');
+    assert.ok(p.includes('Do foreigners like this?'), 'ambiguous questions are handled by the prompt');
   }
   const ask = engine.buildAskParts({ question: 'これは何？', lang: 'ja' }).parts[0].text;
   assert.ok(ask.includes('それが何か／どう作られ・使われるか／なぜその形・見た目か、のいずれかを具体的に尋ねる'));
   assert.ok(ask.includes('ひとまとめにした比較の問い'));
   assert.ok(ask.includes('来訪者への問い返し'));
   ['あなたの地域では', 'in your region', '在你的国家', '당신의 지역에서는'].forEach((s) => assert.ok(ask.includes(s), s));
+  ['お国では', '海外でも買えますか', 'Do foreigners like this?', '你们当地有类似的吗？', '다른 나라에도 있나요?'].forEach((s) => assert.ok(ask.includes(s), s));
 });
 
 test('isVisitorDirected catches visitor-directed and lumped questions in four languages', () => {
@@ -38,7 +41,7 @@ test('isVisitorDirected catches visitor-directed and lumped questions in four la
     'In your region, how do cafes show the seasons?',
     'Is there something like this where you live?',
     'How is this different in the West?',
-    'Do Western cafes decorate for autumn like this?',
+    'How is this different from Western cafes?',
     '你们那里的咖啡馆，会怎样表现季节变化？',
     '在你的国家，有类似的东西吗？',
     '西方和日本的秋季装饰有什么不同？',
@@ -113,8 +116,8 @@ test('normalizeAskResult drops visitor-directed chips and fills with object chip
   const allBad = engine.normalizeAskResult({ next_questions: [
     { q: 'Is there something like this where you live?', q_ja: 'お住まいの地域にもありますか？' },
     { q: 'x', q_ja: 'y', q_zh: '你们那里有吗？' },
-    { q: 'Do Asian cafes do this?', q_ja: 'z' },
-    { q: 'abroad?', q_ja: 'w' },
+    { q: 'Is this common in the West?', q_ja: 'z' },
+    { q: 'Where are you from?', q_ja: 'w' },
   ] }, { objectName: 'かぼちゃ' });
   assert.deepEqual(allBad.chips.map((c) => c.q_ja), ['「かぼちゃ」は何ですか？', '「かぼちゃ」は、どのように作られ、使われますか？', '「かぼちゃ」は、なぜこの形（見た目）なのですか？']);
 
@@ -175,8 +178,83 @@ test('no demo or sample question is visitor-directed', async () => {
 test('main.js guards the displayed curiosity hook', () => {
   const src = fs.readFileSync(path.join(root, 'main.js'), 'utf8');
   assert.match(src, /\$\('hook-text'\)\.textContent = guardedHook\(r\)/);
-  assert.match(src, /isVisitorDirected\(hook\)/);
-  assert.match(src, /safeObjectChips\(name\)\[0\]/);
+  assert.match(src, /guard\.guardHooks\(r, name\)/);
+  assert.match(src, /DC\.buildComparison\(guardedResult\(lastResult\)/);
   const sheet = fs.readFileSync(path.join(root, 'ask-sheet.js'), 'utf8');
   assert.match(sheet, /objectName: state\.objectName \|\| ''/);
+});
+
+/* main.js / ask-sheet.js から関数の本文を取り出し、スタブで動かす（ブラウザ無しで検査するため）。 */
+function extractFunction(src, name) {
+  const start = src.indexOf('function ' + name + '(');
+  assert.ok(start !== -1, name);
+  let i = src.indexOf('{', start);
+  let depth = 0;
+  for (; i < src.length; i++) {
+    if (src[i] === '{') depth++;
+    else if (src[i] === '}') { depth--; if (depth === 0) return src.slice(start, i + 1); }
+  }
+  throw new Error('unbalanced ' + name);
+}
+
+const QUESTIONING = {
+  scene_summary: 'cafe',
+  tags: [{ title: 'Pumpkin', title_ja: 'かぼちゃ' }],
+  cultural_gap: 'gap', cultural_gap_ja: 'ギャップ',
+  curiosity_hook: 'How do cafes decorate in your country?',
+  curiosity_hook_ja: 'あなたの国ではカフェをどう飾りますか？',
+};
+
+test('compare sheet, demo compare and the ask context use the replaced hook, in every language', () => {
+  const main = fs.readFileSync(path.join(root, 'main.js'), 'utf8');
+  const fns = ['fieldText', 'guardedResult', 'compareSource'].map((n) => extractFunction(main, n)).join('\n');
+  for (const resultLang of ['en', 'ja', 'zh', 'ko']) {
+    const make = new Function('window', 'resultLang', 'lastResult', 'currentSpot',
+      fns + '\nconst tagTitle = (tag) => fieldText(tag, "title");\nreturn { compareSource, guardedResult };');
+    const m = make({ CultureLensAskEngine: engine }, resultLang, QUESTIONING, null);
+    const cmp = m.compareSource();
+    assert.ok(!cmp.curiosity_hook.includes('your country'), resultLang + ' compare en');
+    assert.ok(!cmp.curiosity_hook_ja.includes('あなたの国'), resultLang + ' compare ja');
+    assert.match(cmp.curiosity_hook, /^What is “(Pumpkin|かぼちゃ)”\?$/);
+    assert.match(cmp.curiosity_hook_ja, /^「(Pumpkin|かぼちゃ)」は何ですか？$/);
+    // デモ比較（demo-compare.js）にも差し替え後の写しが渡る
+    const DC = require('../demo-compare.js');
+    const ext = DC.buildComparison(m.guardedResult(QUESTIONING), { lang: resultLang }).extended;
+    assert.doesNotMatch(ext.curiosity_hook, /your country|あなたの国/, resultLang + ' demo compare');
+    // 登録スポットの見比べ（パックの en/ja を並べる経路）も同じ
+    const spot = { content: { en: { curiosity_hook: QUESTIONING.curiosity_hook, tags: [] }, ja: { curiosity_hook: QUESTIONING.curiosity_hook_ja, tags: [] } } };
+    const reg = make({ CultureLensAskEngine: engine }, resultLang, { source: 'registered', tags: [] }, spot).compareSource();
+    assert.equal(reg.curiosity_hook, 'What is this?');
+    assert.equal(reg.curiosity_hook_ja, 'これは何ですか？');
+  }
+
+  const sheet = fs.readFileSync(path.join(root, 'ask-sheet.js'), 'utf8');
+  const ctx = new Function('page', 'engine', 'state', extractFunction(sheet, 'contextText') + '\nreturn contextText();');
+  const text = ctx(() => ({ getResult: () => QUESTIONING }), () => engine, { objectName: '' });
+  assert.ok(!text.includes('How do cafes decorate in your country?'), 'context en');
+  assert.ok(!text.includes('あなたの国ではカフェをどう飾りますか？'), 'context ja');
+  assert.ok(text.includes('What is “Pumpkin”?'), text);
+  assert.ok(text.includes('「Pumpkin」は何ですか？'), text);
+  assert.ok(text.includes('ギャップ'));
+});
+
+test('ask preview: ?lang is normalized and zh/ko tag entries use zh/ko questions', () => {
+  const sheet = fs.readFileSync(path.join(root, 'ask-sheet.js'), 'utf8');
+  const norm = new Function(extractFunction(sheet, 'normalizePreviewLang') + '\nreturn normalizePreviewLang;')();
+  assert.equal(norm('zh-CN'), 'zh');
+  assert.equal(norm('ko-KR'), 'ko');
+  assert.equal(norm('en_US'), 'en');
+  assert.equal(norm('JA'), 'ja');
+  assert.equal(norm(''), 'ja');
+  assert.equal(norm(null), 'ja');
+  assert.equal(norm('fr'), 'ja');
+
+  const askCopy = require('../ask-copy.js');
+  const fns = extractFunction(sheet, 'seedChips') + '\n' + extractFunction(sheet, 'seedChipsFor');
+  for (const l of ['zh', 'ko']) {
+    const seed = new Function('previewMode', 'state', 'uiLang', 'copy', 'engine', 't', 'lang',
+      fns + '\nreturn seedChips();')(true, { origin: 'tag', tagTitle: '天丼', tagBody: 'Shrimp tempura' }, () => l, () => askCopy, () => null, (k) => askCopy.t(l, k), () => l);
+    assert.equal(seed.length, 3, l);
+    seed.forEach((c) => assert.doesNotMatch(c.label, /[A-Za-z]{3,}/, l + ': ' + c.label));
+  }
 });

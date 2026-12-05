@@ -59,10 +59,37 @@
     return null;
   }
 
+  /* ---------- 確認済み（監修済み）の判定 ----------
+     supervised:true は、確認したときのパック版（supervision.confirmed_pack_version）が
+     いまのパックの pack_version と同じときだけ有効。確認後に文を変えて版を上げたのに
+     データ側で supervised を戻し忘れても、確認済みの表示が出ないようにする。
+     packVersion が数でなければ（版が分からなければ）確認済みにしない。 */
+  function isSupervised(spot, packVersion) {
+    var sv = spot && spot.supervision;
+    if (!sv || sv.supervised !== true) return false;
+    return typeof packVersion === 'number' && sv.confirmed_pack_version === packVersion;
+  }
+
+  /* 読み込んだパックのスポットに規則を当てる。満たさないスポットの supervision は supervised:false の写しにする
+     （表示側が spot.supervision を直接読んでも確認済みにならないように）。 */
+  function applySupervisionRule(pack) {
+    if (!pack || !Array.isArray(pack.spots)) return pack;
+    pack.spots.forEach(function (spot) {
+      var sv = spot && spot.supervision;
+      if (!sv || sv.supervised !== true || isSupervised(spot, pack.pack_version)) return;
+      var copy = {};
+      Object.keys(sv).forEach(function (k) { copy[k] = sv[k]; });
+      copy.supervised = false;
+      spot.supervision = copy;
+    });
+    return pack;
+  }
+
   /* ---------- ハイブリッド判定（2-5、仕様§2.5の5段階） ---------- */
 
   /**
-   * @param {{spot:object|null, lang:string, defaultLang:string}} input
+   * @param {{spot:object|null, lang:string, defaultLang:string, packVersion:number}} input
+   *        packVersion はスポットを含むパックの pack_version（確認済みの判定に使う。isSupervised）
    * @returns {{kind:string, spot:object|null, content:object|null,
    *            contentLang:string|null, supervised:boolean,
    *            practical:object|null, status:string|null}}
@@ -82,7 +109,7 @@
       return { kind: 'ai', spot: null, content: null, contentLang: null, supervised: false, practical: null, status: null };
     }
     var practical = spot.practical || null;
-    var supervised = !!(spot.supervision && spot.supervision.supervised);
+    var supervised = isSupervised(spot, input.packVersion);
     if (spot.status === 'draft') {
       return { kind: 'not-found', spot: spot, content: null, contentLang: null, supervised: supervised, practical: practical, status: spot.status };
     }
@@ -142,7 +169,7 @@
     var lang = (input && input.lang) || 'en';
     var defaultLang = (input && input.defaultLang) || 'en';
     var practical = spot.practical || null;
-    var supervised = !!(spot.supervision && spot.supervision.supervised);
+    var supervised = isSupervised(spot, input.packVersion);
     var content = spot.content || {};
     var contentLang = null;
     if (content[lang]) contentLang = lang;
@@ -157,7 +184,8 @@
   }
 
   // 登録コンテンツの言語ブロックを、表示側（AI生成結果と同じ形）に整える
-  function contentToResult(content, spot) {
+  // packVersion はスポットを含むパックの pack_version（確認済みの判定。isSupervised）
+  function contentToResult(content, spot, packVersion) {
     var r = {};
     var keys = ['title', 'literal_translation', 'extended_translation', 'scene_summary', 'tags', 'cultural_gap', 'curiosity_hook'];
     for (var i = 0; i < keys.length; i++) {
@@ -165,7 +193,7 @@
     }
     r.tags = r.tags || [];
     r.source = 'registered';
-    r.supervised = !!(spot && spot.supervision && spot.supervision.supervised);
+    r.supervised = isSupervised(spot, packVersion);
     return r;
   }
 
@@ -231,14 +259,14 @@
     var key = packCacheKey(entry.facility_id);
     var cached = storage ? cacheRead(storage, key) : null;
     if (cached && cached.pack && typeof entry.pack_version === 'number' && cached.pack_version >= entry.pack_version) {
-      return Promise.resolve({ pack: cached.pack, source: 'cache' });
+      return Promise.resolve({ pack: applySupervisionRule(cached.pack), source: 'cache' });
     }
     var url = opts.packBaseUrl ? opts.packBaseUrl + entry.pack_url : './' + (entry.pack_url || '');
     return fetchJson(url).then(function (pack) {
       if (storage) cacheWrite(storage, key, { pack_version: pack.pack_version, pack: pack, fetched_at: opts.now || null });
-      return { pack: pack, source: 'network' };
+      return { pack: applySupervisionRule(pack), source: 'network' };
     }).catch(function (err) {
-      if (cached && cached.pack) return { pack: cached.pack, source: 'cache-fallback' };
+      if (cached && cached.pack) return { pack: applySupervisionRule(cached.pack), source: 'cache-fallback' };
       throw err;
     });
   }
@@ -254,6 +282,8 @@
     decidePreviewDisplay: decidePreviewDisplay,
     isPreviewRequest: isPreviewRequest,
     contentToResult: contentToResult,
+    isSupervised: isSupervised,
+    applySupervisionRule: applySupervisionRule,
     loadManifest: loadManifest,
     loadFacilityPack: loadFacilityPack,
   };

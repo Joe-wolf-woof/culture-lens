@@ -155,7 +155,8 @@ test('every chip path to depth 3 has its own answer in each language', () => {
   const prompt = engine.buildAskParts({ question: 'これは何？', lang: 'ja', depth: 1 }).parts[0].text;
   assert.match(prompt, /最初の文で/);
   assert.match(prompt, /書き写さない/);
-  assert.match(prompt, /東西/);
+  assert.match(prompt, /国や地域を主語にしない。誤解されやすい点を、日本の側から説明する。/);
+  assert.doesNotMatch(prompt, /東西/);
   assert.match(prompt, /あなたの地域では/);
   assert.match(prompt, /in your region/);
   assert.match(prompt, /在你的国家/);

@@ -13,7 +13,7 @@
   },
   "facility_id": "demo-tempura-01",
   "pack_format_version": 1,
-  "pack_version": 12,
+  "pack_version": 13,
   "published_at": "2026-11-26T00:00:00+09:00",
   "spots": [
     {
@@ -47,7 +47,7 @@
               "why_it_matters": "The sauce is what makes one shop's tendon taste different from another's — regulars often choose a shop by its tare."
             }
           ],
-          "cultural_gap": "In Japan, a rice bowl topped with fried food is everyday comfort food. The crisp coating softening slightly in the sauce is part of the pleasure, not a flaw.",
+          "cultural_gap": "A rice bowl topped with fried food is everyday comfort food. The crisp coating softening slightly in the sauce is part of the pleasure, not a flaw.",
           "curiosity_hook": "What is on top of this tendon?"
         },
         "ja": {
@@ -59,7 +59,7 @@
             {
               "title": "天丼",
               "description": "海老と季節野菜の天ぷらをご飯にのせ、醤油ベースの甘辛いタレをかけたもの。",
-              "why_it_matters": "江戸時代に労働者の立ち食いとして生まれ、今も昼食の定番。特別な料理ではなく日常の comfort food である。"
+              "why_it_matters": "江戸時代に労働者の立ち食いとして生まれ、今も昼食の定番。特別な料理ではなく、ふだんの食事である。"
             },
             {
               "title": "タレ",
@@ -67,7 +67,7 @@
               "why_it_matters": "天丼の味の決め手はタレであり、常連はタレで店を選ぶことも多い。"
             }
           ],
-          "cultural_gap": "日本では揚げ物をご飯にのせた丼は日常食。衣がタレで少ししんなりするのも味のうちとされる。",
+          "cultural_gap": "揚げ物をご飯にのせた丼は、ふだんの食事です。衣がタレで少ししんなりするのも、味のうちとされます。",
           "curiosity_hook": "この天丼の上には、何がのっていますか？"
         }
       },
@@ -95,11 +95,10 @@
         "last_confirmed_at": "2026-11-26"
       },
       "supervision": {
-        "supervised": true,
-        "confirmed_by": "デモ店舗・店主役（制作側が兼務）",
-        "last_confirmed_at": "2026-11-26",
-        "content_version": 1,
-        "confirmed_pack_version": 5
+        "supervised": false,
+        "confirmed_by": null,
+        "last_confirmed_at": null,
+        "content_version": 1
       },
       "fallback": {
         "allow_ai": true,
@@ -137,7 +136,7 @@
               "why_it_matters": "The rice is there to reset the palate between bites of fried food, which is why it is served plain."
             }
           ],
-          "cultural_gap": "Outside Japan a 'set' often means a discount bundle. A teishoku is instead a composition: the soup and pickles are part of the dish, not extras.",
+          "cultural_gap": "The word 'set' may bring to mind a discount bundle, but a teishoku is put together as one meal, with the soup and pickles included as part of it.",
           "curiosity_hook": "What comes with this teishoku?"
         },
         "ja": {
@@ -157,7 +156,7 @@
               "why_it_matters": "白いご飯は揚げ物の合間に口を整える役割を持ち、そのため味付けされていない。"
             }
           ],
-          "cultural_gap": "海外では「セット」は割引の束として捉えられがちだが、定食は汁物と漬物まで含めた一つの構成である。",
+          "cultural_gap": "「セット」と聞くと割引の組み合わせを思い浮かべるかもしれませんが、定食は汁物と漬物まで含めて、一つの食事として組み立てたものです。",
           "curiosity_hook": "この定食には、何がついていますか？"
         }
       },
@@ -185,11 +184,10 @@
         "last_confirmed_at": "2026-11-26"
       },
       "supervision": {
-        "supervised": true,
-        "confirmed_by": "デモ店舗・店主役（制作側が兼務）",
-        "last_confirmed_at": "2026-11-26",
-        "content_version": 1,
-        "confirmed_pack_version": 6
+        "supervised": false,
+        "confirmed_by": null,
+        "last_confirmed_at": null,
+        "content_version": 1
       },
       "fallback": {
         "allow_ai": true,
@@ -271,11 +269,10 @@
         "last_confirmed_at": "2026-11-26"
       },
       "supervision": {
-        "supervised": true,
-        "confirmed_by": "デモ店舗・店主役（制作側が兼務）",
-        "last_confirmed_at": "2026-11-26",
-        "content_version": 1,
-        "confirmed_pack_version": 7
+        "supervised": false,
+        "confirmed_by": null,
+        "last_confirmed_at": null,
+        "content_version": 1
       },
       "fallback": {
         "allow_ai": true,
@@ -283,5 +280,5 @@
       }
     }
   ],
-  "updated_at": "2026-12-05T23:10:07+09:00"
+  "updated_at": "2026-12-06T03:30:00+09:00"
 }
