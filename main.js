@@ -5,7 +5,7 @@
  * 出力: 字幕 + Three.js 空間タグピン
  */
 import * as THREE from 'three';
-import { extendedTranslate, getApiKey, setApiKey, hasApiKey, pickDemoSample } from './engine/translate-engine.js?v=20261204-8';
+import { extendedTranslate, getApiKey, setApiKey, hasApiKey, pickDemoSample } from './engine/translate-engine.js?v=20261205-1';
 
 const $ = (id) => document.getElementById(id);
 const video = $('camera');
@@ -49,6 +49,7 @@ async function startCamera() {
 let translateBusy = false;
 function hasTranslateInput() {
   if (stream) return true;
+  if ($('chk-demo').checked) return true; // デモは見本を出すので、入力がなくても押せる
   if (photoMode && currentPhoto) return true;
   const field = $('transcript');
   if (field && field.value.trim()) return true;
@@ -61,7 +62,14 @@ function updateTranslateEnabled() {
   if (!btn || translateBusy) return;
   btn.disabled = !hasTranslateInput();
 }
+// 文字（手入力・音声）を使い始めたら、カメラ失敗カードは片づける
+function onTranscriptInput() {
+  if ($('transcript').value.trim()) hideCameraUnavailable();
+  updateTranslateEnabled();
+}
 function showCameraUnavailable(opts) {
+  // 写真を表示中は、カードで写真を隠さない（状態チップだけで知らせる）
+  if (photoMode) { $('status-chip').textContent = tr('status_camera_failed'); return; }
   const focus = !opts || opts.focus !== false;
   const msg = tr('camera_unavailable');
   const card = $('camera-error');
@@ -107,6 +115,7 @@ function applyDemoUrlMode() {
   if (box) box.checked = true;
   document.body.classList.add('demo-url');
   updateKeylessNotice();
+  updateTranslateEnabled();
   const field = $('transcript');
   if (field) {
     try { field.focus(); } catch (err) { /* 案内だけ残す */ }
@@ -180,6 +189,7 @@ function showPhoto(entry) {
   currentPhoto = entry;
   photoMode = true;
   stopTracking(true);
+  hideCameraUnavailable(); // カメラ失敗カードで写真を隠さない
   const img = $('photo');
   img.src = entry.dataUrl;
   img.classList.remove('hidden');
@@ -198,6 +208,8 @@ function exitPhoto() {
   video.classList.remove('hidden');
   $('photo-bar').classList.add('hidden');
   $('status-chip').textContent = stream ? tr('status_camera_on') : tr('status_camera_off');
+  // 写真をやめたとき、カメラが失敗したままなら案内を戻す（文字入力を使っている間は出さない）
+  if ((cameraState === 'denied' || cameraState === 'failed') && !$('transcript').value.trim()) showCameraUnavailable({ focus: false });
   renderPhotoThumbs();
   updateTranslateEnabled();
 }
@@ -268,7 +280,7 @@ function toggleRecord() {
     let text = '';
     for (const r of ev.results) text += r[0].transcript;
     $('transcript').value = base + text;
-    updateTranslateEnabled();
+    onTranscriptInput();
   };
   recognition.onend = () => { recognition = null; setPictLabel($('btn-record'), 'p-mic', '語る（音声入力）'); $('btn-record').classList.remove('recording'); updateTranslateEnabled(); };
   recognition.onerror = () => { recognition = null; setPictLabel($('btn-record'), 'p-mic', '語る（音声入力）'); $('btn-record').classList.remove('recording'); updateTranslateEnabled(); };
@@ -862,6 +874,7 @@ async function runTranslate() {
   // 「AI生成は追加機能」という案内を出す。登録スポットの表示はこの経路を通らない。
   if (!useDemo && !hasApiKey()) { trackAiFailure('key-required'); showAiKeyRequiredGuidance(); return; }
   hideAiFailureGuidance();
+  hideCameraUnavailable(); // カメラ以外の入力で翻訳するので、結果をカードで隠さない
   const transcript = $('transcript').value.trim();
   translateBusy = true;
   $('btn-translate').disabled = true;
@@ -1721,7 +1734,8 @@ function setResultLang(lang) {
   // 誤り報告の導線と文面も、新しい表示言語で出し直す
   renderReportTexts();
   renderControlsTexts();
-  if (cameraState === 'denied' || cameraState === 'failed') showCameraUnavailable({ focus: false });
+  // カメラ失敗カードは、いま出ているときだけ新しい言語で出し直す（写真・文字の使用中に復活させない）
+  if (!$('camera-error').classList.contains('hidden')) showCameraUnavailable({ focus: false });
   renderTagsPanelTexts();
   renderCompareTexts();
   if (!$('compare').classList.contains('hidden')) openCompare();
@@ -2153,7 +2167,7 @@ $('btn-settings').addEventListener('click', () => { $('api-key').value = getApiK
 $('btn-close-settings').addEventListener('click', () => $('settings').classList.add('hidden'));
 $('btn-save-key').addEventListener('click', () => { setApiKey($('api-key').value.trim()); $('settings').classList.add('hidden'); updateKeylessNotice(); });
 $('chk-demo').addEventListener('change', () => { updateKeylessNotice(); renderControlsTexts(); updateTranslateEnabled(); });
-$('transcript').addEventListener('input', updateTranslateEnabled);
+$('transcript').addEventListener('input', onTranscriptInput);
 $('btn-camera').addEventListener('click', toggleCamera);
 updateCameraButton();
 $('btn-record').disabled = false;
