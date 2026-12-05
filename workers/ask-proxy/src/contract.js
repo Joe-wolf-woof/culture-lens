@@ -9,20 +9,24 @@
 
 export const ERROR = {
   SHOP_DAILY_CAP: 'SHOP_DAILY_CAP',
+  GLOBAL_DAILY_CAP: 'GLOBAL_DAILY_CAP',
   SESSION_CAP: 'SESSION_CAP',
   IP_RATE_LIMIT: 'IP_RATE_LIMIT',
   DEPTH_CAP: 'DEPTH_CAP',
   IMAGE_NOT_ALLOWED: 'IMAGE_NOT_ALLOWED',
+  FACILITY_NOT_ALLOWED: 'FACILITY_NOT_ALLOWED',
   ORIGIN_NOT_ALLOWED: 'ORIGIN_NOT_ALLOWED',
   BAD_REQUEST: 'BAD_REQUEST',
   TIMEOUT: 'TIMEOUT',
   UPSTREAM: 'UPSTREAM',
+  COUNTER_UNAVAILABLE: 'COUNTER_UNAVAILABLE',
   NOT_CONFIGURED: 'NOT_CONFIGURED',
 };
 
 /** 来訪者向けの3文言に対応するコード。これ以外はクライアントが F-30 型の案内に落とす。 */
 export const VISITOR_LIMIT_CODES = [
   ERROR.SHOP_DAILY_CAP,
+  ERROR.GLOBAL_DAILY_CAP,
   ERROR.SESSION_CAP,
   ERROR.IP_RATE_LIMIT,
 ];
@@ -31,11 +35,15 @@ export const DEFAULTS = {
   shopDailyTranslations: 60,
   shopDailyImageAsks: 60,
   shopDailyTextAsks: 120,
+  demoDailyTranslations: 4,
+  demoDailyImageAsks: 4,
+  demoDailyTextAsks: 8,
+  globalDailyCalls: 100,
   sessionMaxTranslations: 10,
   sessionMaxQuestions: 20,
   ipRatePerMin: 5,
   depthCap: 3,
-  maxOutTranslate: 2048,
+  maxOutTranslate: 3200,
   maxOutAsk: 1024,
   askTimeoutMs: 12000,
   translateTimeoutMs: 25000,
@@ -65,11 +73,15 @@ export const SECRET_NAME = 'GEMINI_API_KEY';
 export function statusFor(code) {
   switch (code) {
     case ERROR.SHOP_DAILY_CAP:
+    case ERROR.GLOBAL_DAILY_CAP:
     case ERROR.SESSION_CAP:
     case ERROR.IP_RATE_LIMIT:
       return 429;
     case ERROR.ORIGIN_NOT_ALLOWED:
+    case ERROR.FACILITY_NOT_ALLOWED:
       return 403;
+    case ERROR.COUNTER_UNAVAILABLE:
+      return 503;
     case ERROR.TIMEOUT:
       return 504;
     case ERROR.UPSTREAM:

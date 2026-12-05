@@ -10,7 +10,7 @@
 
 `https://culturelens-endpoint.joe-wolf-woof.workers.dev`（`/event`、`/report`、`/health`）は動いているが、ソースはこのリポジトリに無い。計測と誤り報告の経路には手を入れず、AI の中継だけを別 Worker としてここに置いた。`/event` と `/report` はこの Worker では 404 になる。
 
-本番の静的サイトは `gh-pages` から出る。作業の基点は `main`。`gh-pages` は `main` と CNAME の末尾改行以外同じなので、この Worker を `main` にマージしても Pages の配信ファイルは増えず、本番サイトもこの Worker も自動では変わらない。Worker の公開は、下の手順を JOE が実行したときだけ起きる。
+本番の静的サイトは `gh-pages` から出る。作業の基点は `main`。この Worker を `main` にマージしても Pages の配信ファイルは増えず、本番サイトもこの Worker も自動では変わらない。`gh-pages` をいつ合わせるかは JOE が別に決める。Worker の公開は、下の手順を JOE が実行したときだけ起きる。
 
 ## エンドポイント
 
@@ -26,12 +26,14 @@
 | ヘッダ | 意味 |
 |---|---|
 | `X-CL-Session` | セッション ID（英数・`_`・`-`、64 文字まで）。回数の合計に使う |
-| `X-CL-Facility` | 施設 ID。無い・不正なら `unscoped` として数える（空のまま上限を回避できない） |
+| `X-CL-Facility` | 許可リストにある施設 ID。無い・未知なら `FACILITY_NOT_ALLOWED`。`unscoped` は使わない |
 | `X-CL-Depth` | 質問の段。1 が最初の質問、2 と 3 が深掘り。翻訳では不要 |
 
-本文は Gemini の `contents` だけを JSON で送る。`generationConfig` と `maxOutputTokens` はクライアントが付けない。Worker がサーバー側の上限（翻訳 2048、質問 1024）を先頭に足す。モデルもサーバー側（既定 `gemini-3.5-flash-lite`）。キーはクエリに出さず、`x-goog-api-key` ヘッダで Gemini に渡す。
+本文は JSON で受け、`JSON.parse` したあと組み立て直す。上流へ残すのは `contents` だけ（`text` と、許可した mime・サイズの `inline_data`）。`generationConfig` はサーバーが置く（翻訳の出力上限 3200、質問 1024）。`systemInstruction` はサーバーが渡したときだけ置く。`tools` やクライアントの `generationConfig` / `systemInstruction`、それ以外のキーは捨てる。キー名を Unicode エスケープしても parse 後の名前で落ちる。モデルはサーバー側（既定 `gemini-3.5-flash-lite`）。キーはクエリに出さず、`x-goog-api-key` ヘッダで Gemini に渡す。
 
-深掘り 2 段目以降（`X-CL-Depth` が 2 以上）の本文に `inline_data` / `inlineData` があると `IMAGE_NOT_ALLOWED` で、Gemini には送らない。画像の有無はヘッダではなく本文のバイト列で見る（JSON 全体は解釈しない）。
+許可する画像は `image/jpeg`、`image/png`、`image/webp`。base64 の文字数が 1,500,000 を超える画像は拒否する。深掘り 2 段目以降（`X-CL-Depth` が 2 以上）に画像があると `IMAGE_NOT_ALLOWED` で、Gemini には送らない。画像の有無は組み立て直した本文で見る。
+
+翻訳の出力上限は、ブラウザから直接呼ぶ経路と同じ 3200 にした。2048 のままだと、英日の拡張翻訳 JSON（タグが複数あるとき）が途中で切れる。
 
 ## エラーコード
 
@@ -39,18 +41,21 @@
 
 | code | HTTP | クライアントの扱い |
 |---|---|---|
-| `SHOP_DAILY_CAP` | 429 | 店舗の本日上限。質問側は指定の混雑文。翻訳結果は消さない |
+| `SHOP_DAILY_CAP` | 429 | その施設の本日上限。質問側は指定の混雑文。翻訳結果は消さない |
+| `GLOBAL_DAILY_CAP` | 429 | 全施設を合わせた本日上限。来訪者には店舗の混雑と同じ案内でよい |
 | `SESSION_CAP` | 429 | セッション上限。回数は表示しない |
 | `IP_RATE_LIMIT` | 429 | 同じ IP の 1 分あたり |
 | `DEPTH_CAP` | 400 | 段数の上限（既定 3）を超えた |
 | `IMAGE_NOT_ALLOWED` | 400 | 2 段目以降に画像がある |
-| `ORIGIN_NOT_ALLOWED` | 403 | 許可していない Origin。CORS ヘッダは付けない |
+| `FACILITY_NOT_ALLOWED` | 403 | 施設 ID が許可リストに無い、またはヘッダが無い |
+| `ORIGIN_NOT_ALLOWED` | 403 | Origin が無い、または許可リストに無い。CORS ヘッダは付けない |
 | `BAD_REQUEST` | 400 | 本文・セッション ID が契約と違う |
 | `TIMEOUT` | 504 | 質問の待ちが切れた（既定 12 秒。翻訳は 25 秒。どちらも現行の 45 秒より短い） |
-| `UPSTREAM` | 502 | Gemini が 2xx 以外を返した |
+| `UPSTREAM` | 502 | Gemini が 2xx 以外を返した、または応答前に接続が切れた |
+| `COUNTER_UNAVAILABLE` | 503 | 回数の記録に失敗した。Gemini は呼ばない |
 | `NOT_CONFIGURED` | 500 | 秘密または Durable Object が無い。名前や値は返さない |
 
-Origin が付いていないリクエスト（curl など）は CORS では落とさず、本文の検査まで進む。ブラウザは Origin を付ける。
+Origin が付いていないリクエスト（curl など）は拒否する。ブラウザは Origin を付ける。
 
 許可する Origin（完全一致。末尾一致はしない）:
 
@@ -73,22 +78,40 @@ JOE の決定（2026-12-04）。すべて `[vars]` またはダッシュボー�
 | `SESSION_MAX_QUESTIONS` | 20（初回と深掘りを合わせた数） |
 | `IP_RATE_PER_MIN` | 5 |
 | `DEPTH_CAP` | 3（最初の質問 + 深掘り 2 段） |
-| `MAX_OUT_TRANSLATE` | 2048 |
+| `MAX_OUT_TRANSLATE` | 3200（直接呼び出しと同じ。英日 JSON が切れないようにした） |
 | `MAX_OUT_ASK` | 1024 |
+| `GLOBAL_DAILY_CALLS` | 100（全施設の合計） |
+| `DEMO_DAILY_TRANSLATIONS` | 4 |
+| `DEMO_DAILY_IMAGE_ASKS` | 4 |
+| `DEMO_DAILY_TEXT_ASKS` | 8 |
+| `FACILITY_ALLOWLIST` | `demo:4:4:8`（営業デモ用。本番の施設 ID はここに足す） |
 | `ASK_TIMEOUT_MS` | 12000 |
 | `TRANSLATE_TIMEOUT_MS` | 25000 |
 
-店舗の「本日」は日本時間の暦日。セッションは最初の加算から `SESSION_TTL_SEC`（既定 12 時間）で捨てる。セッション ID を作り直すとセッション回数は戻る。店舗の日次と IP は戻らない。
+店舗の「本日」は日本時間の暦日。セッションの Durable Object は、最初の加算のときにだけ破棄時刻を決める。その後の加算では延ばさない。既定は `SESSION_TTL_SEC`（12 時間 = 43200 秒）。セッション ID を作り直すとセッション回数は戻る。施設の日次、全体の日次、IP は戻らない。
 
-費用の確認（`calculate.py`、保守トークン、有料の `gemini-3.5-flash-lite`、1 USD = 160.35 JPY、Workers の $5 を 1 店舗が全額持つ）: この上限を毎日・出力上限まで使った月は約 **¥4,948**。販売価格 ¥5,980 に対して粗利約 **¥1,032（17.3%）**。提案にあった 80 / 80 / 160 の月約 ¥6,330 は、この価格を超える。
+施設 ID は `FACILITY_ALLOWLIST` にあるものだけ通す。`id` だけならその施設は上の店舗上限を使う。`id:翻訳:画像質問:テキスト深掘り` で個別の回数にする。`demo` は営業デモ用で、初期値は 1 日 4 / 4 / 8。リストに無い ID と、ヘッダが空のリクエストは `FACILITY_NOT_ALLOWED`。共有の `unscoped` バケットは無い。
+
+`GLOBAL_DAILY_CALLS` は施設をまたいだ 1 日の合計。施設を増やしても、この回数を超えた呼び出しは Gemini に届かない。
+
+Gemini が応答する前に失敗した呼び出し（タイムアウト、接続失敗）は、そのリクエストで増やした回数を戻す。上限で拒否したリクエストは、超えたバケットは増やさない。それより前に通ったバケットは回数に残る。Gemini が HTTP で応答した場合（2xx 以外を含む）は戻さない。回数の記録そのものが失敗したときは Gemini を呼ばず `COUNTER_UNAVAILABLE` を返す。
+
+月次の上限は運用者の予算から置いている。全体の 1 日 100 回は、いちばん高い呼び出し（画像つき翻訳）が毎日上限まで使われた場合の見積もりから決めた。
+
+- モデルは有料の `gemini-3.5-flash-lite`（標準）。入力 $0.30 / 100 万トークン、出力 $2.50 / 100 万トークン（thinking も出力の単価）。
+- 1 回の最悪値は、入力 6,000 トークン（プロンプト、語り、長辺約 1024px の画像）＋出力 3,200 トークン＋ thinking 256 トークン。
+- 1 回の金額は 6000/1,000,000×0.30 + 3456/1,000,000×2.50 = $0.01044。円への換算は 1 USD = 160.35 JPY で、約 ¥1.67。
+- 100 回 × 30 日 × $0.01044 = $31.32。同じ換算で約 ¥5,020。
+- 質問の出力上限は 1,024 なので、翻訳より高くはならない。画像のトークンはピクセル数で決まり、ファイルサイズではない。ここでの 6,000 は、その画像とプロンプトを多めに見た数。
 
 ## 回数の置き場所
 
 **SQLite の Durable Objects を使う。** オブジェクトは3種類で、中身は整数のカウンタだけ。
 
 - `ip:<hash>` … 60 秒の固定窓。IP そのものは名前に入れず、SHA-256 の一部だけを使う
-- `session:<id>` … 翻訳回数と質問回数
-- `shop:<facility>:<YYYY-MM-DD>` … 翻訳 / 画像付き質問 / テキスト深掘り
+- `session:<id>` … 翻訳回数と質問回数。破棄時刻は最初の加算から 12 時間で、延長しない
+- `shop:<facility>:<YYYY-MM-DD>` … 翻訳 / 画像付き質問 / テキスト深掘り。施設は許可リストの ID だけ
+- `global:<YYYY-MM-DD>` … 全施設の合計
 
 Rate Limiting binding は窓が 10 秒か 60 秒だけで、ロケーションごとの概算でもある。1 分あたりの IP には使えるが、店舗の 1 日やセッションの合計は表せない。上限の数字を env で変えることとも合わないので、IP も含めて Durable Object に寄せた。
 
@@ -98,8 +121,8 @@ Free（デモ）と Paid（本番）:
 
 - Durable Objects はどちらのプランでも使える。新規に作れるのは SQLite 版だけで、この Worker は `new_sqlite_classes` にしている。
 - Worker の CPU は Free が 1 リクエスト 10ms、Paid が既定 30 秒（最大 5 分）。待っている I/O（Gemini の応答待ち、DO の待ち）は CPU に入らない。
-- 画像を `JSON.parse` しない。先頭が `contents` であることと、`generationConfig` が無いことを文字列で見て、画像パートは `"inline_data"` のバイト列があるかだけを見る。DO にはそのバイトを渡さない。
-- デモを Free で動かすのは、呼び出しが少なく画像をパースしない前提。CPU の Error 1102 が出るなら、そのデモ用 Worker も Paid にする。本番は Paid（決定済み）。Free の 10 万リクエスト/日はアカウント全体の合算なので、本番の客には使わない。
+- 本文は `JSON.parse` してから、許可したフィールドだけを組み立て直す。Durable Object に渡すのはフィールド名と整数だけで、画像バイトは渡さない。
+- 画像を含む JSON の parse は Free の CPU 10ms を超えうる。本番は Paid（決定済み）。デモを Free で動かし、CPU の Error 1102 が出るなら、そのデモ用 Worker も Paid にする。Free の 10 万リクエスト/日はアカウント全体の合算なので、本番の客には使わない。
 
 ## 画像を保存しない
 
@@ -140,6 +163,6 @@ npx wrangler@4 dev --local
 3. 必要ならダッシュボードで `[vars]` の数字を変える。
 4. `npx wrangler deploy`
 5. 出た `*.workers.dev` の URL を、クライアントの `ai-config.js` の `proxyBase` に入れ、`mode` を `proxy` にする。それまではサイトは従来の直接呼び出しのまま。
-6. `gh-pages` は自動では更新されない。サイト側の変更を本番に出すときは、`main` を確認したあと JOE が `gh-pages` を合わせる。CNAME の末尾改行だけが今の差分なので、合わせるときにその 1 行を潰さない。
+6. `gh-pages` は自動では更新されない。サイト側の変更を本番に出すときは、`main` を確認したあと JOE が `gh-pages` を別に合わせる。
 
 Gemini の有料枠（入力を製品改善に使わない枠）にするかどうかは、まだ JOE の判断が残っている。客の写真を中継する本番では有料枠を推奨する。

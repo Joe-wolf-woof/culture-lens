@@ -50,27 +50,102 @@ export function cleanSlug(value, fallback) {
   return SLUG.test(s) ? s : fallback;
 }
 
+const ALLOWED_MIME = new Set(['image/jpeg', 'image/png', 'image/webp']);
+const MAX_TEXT_CHARS = 16_000;
+const MAX_INLINE_CHARS = 1_500_000;
+const MAX_CONTENTS = 8;
+const MAX_PARTS = 8;
+
 /**
- * 本文の先頭に generationConfig をサーバー側の値で足す。
- * クライアントが maxOutputTokens を自分で上げられないように、
- * 本文に generationConfig / maxOutputTokens が既にある場合は拒否する。
- * JSON.parse はしない（画像の展開を避ける）。
+ * クライアント本文を JSON.parse し、上流へ渡すオブジェクトを組み立て直す。
+ * 残すのは contents（text と、許可した mime・サイズの inline_data）だけ。
+ * generationConfig はサーバーが置く。systemInstruction はサーバーが渡したときだけ置く。
+ * tools やクライアントの generationConfig / systemInstruction は捨てる。
+ * エスケープされたキーも parse 後の名前で落ちる。
  */
-export function wrapContents(bodyText, generationConfigJson) {
+export function buildUpstreamBody(bodyText, options) {
   if (typeof bodyText !== 'string') return null;
-  const trimmed = bodyText.trim();
-  if (!trimmed.startsWith('{') || !trimmed.endsWith('}')) return null;
-  if (/"(?:generationConfig|maxOutputTokens)"/.test(trimmed)) return null;
-  if (!/^\{\s*"contents"\s*:/.test(trimmed)) return null;
-  return `{${generationConfigJson},${trimmed.slice(1)}`;
+  let parsed;
+  try { parsed = JSON.parse(bodyText); } catch { return null; }
+  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return null;
+  const contents = sanitizeContents(parsed.contents);
+  if (!contents) return null;
+  const body = {
+    contents,
+    generationConfig: generationConfigObject(options && options.model, options && options.maxOutputTokens),
+  };
+  const system = options && options.systemInstruction;
+  if (typeof system === 'string' && system.trim()) {
+    body.systemInstruction = { parts: [{ text: system }] };
+  }
+  return body;
 }
 
-export function generationConfigJson(model, maxOutputTokens) {
+export function generationConfigObject(model, maxOutputTokens) {
   const cap = Math.max(1, Math.floor(Number(maxOutputTokens) || 1));
   const thinking = String(model).includes('2.5')
-    ? '"thinkingConfig":{"thinkingBudget":0}'
-    : '"thinkingConfig":{"thinkingLevel":"minimal"}';
-  return `"generationConfig":{"responseMimeType":"application/json","maxOutputTokens":${cap},${thinking}}`;
+    ? { thinkingBudget: 0 }
+    : { thinkingLevel: 'minimal' };
+  return { responseMimeType: 'application/json', maxOutputTokens: cap, thinkingConfig: thinking };
+}
+
+export function upstreamHasImage(body) {
+  const contents = body && body.contents;
+  if (!Array.isArray(contents)) return false;
+  for (const content of contents) {
+    const parts = content && content.parts;
+    if (!Array.isArray(parts)) continue;
+    for (const part of parts) {
+      if (part && part.inline_data && part.inline_data.data) return true;
+    }
+  }
+  return false;
+}
+
+function sanitizeContents(contents) {
+  if (!Array.isArray(contents) || contents.length === 0 || contents.length > MAX_CONTENTS) return null;
+  const out = [];
+  for (const content of contents) {
+    if (!content || typeof content !== 'object' || Array.isArray(content)) return null;
+    const partsIn = content.parts;
+    if (!Array.isArray(partsIn) || partsIn.length === 0 || partsIn.length > MAX_PARTS) return null;
+    const role = content.role === undefined || content.role === '' ? 'user' : content.role;
+    if (role !== 'user' && role !== 'model') return null;
+    const parts = [];
+    for (const part of partsIn) {
+      const cleaned = sanitizePart(part);
+      if (cleaned.error) return null;
+      if (cleaned.part) parts.push(cleaned.part);
+    }
+    if (!parts.length) return null;
+    out.push({ role, parts });
+  }
+  return out.length ? out : null;
+}
+
+function sanitizePart(part) {
+  if (!part || typeof part !== 'object' || Array.isArray(part)) return { error: true };
+  for (const key of Object.keys(part)) {
+    if (key !== 'text' && key !== 'inline_data' && key !== 'inlineData') return { error: true };
+  }
+  const out = {};
+  if (typeof part.text === 'string') {
+    if (part.text.length > MAX_TEXT_CHARS) return { error: true };
+    if (part.text.trim()) out.text = part.text;
+  }
+  const inline = part.inline_data || part.inlineData;
+  if (inline !== undefined && inline !== null) {
+    if (typeof inline !== 'object' || Array.isArray(inline)) return { error: true };
+    const mime = String(inline.mime_type || inline.mimeType || '').toLowerCase();
+    const data = inline.data;
+    if (typeof data !== 'string' || !data) return { error: true };
+    if (!ALLOWED_MIME.has(mime)) return { error: true };
+    if (data.length > MAX_INLINE_CHARS) return { error: true };
+    if (!/^[A-Za-z0-9+/_-]+={0,2}$/.test(data)) return { error: true };
+    out.inline_data = { mime_type: mime, data };
+  }
+  if (!out.text && !out.inline_data) return { empty: true };
+  return { part: out };
 }
 
 const INLINE_NEEDLES = [
@@ -104,10 +179,66 @@ export function indexOfBytes(hay, needle) {
  * ルートと画像の有無から、店舗カウンタのフィールドと上限を決める。
  * depth が 2 以上なのに画像がある場合は、ここでは数えない（呼び出し側が拒否する）。
  */
-export function shopBucket(route, hasImage, limits) {
-  if (route === 'translate') return { field: 'translate', limit: limits.shopDailyTranslations, scope: 'translate' };
-  if (hasImage) return { field: 'image_ask', limit: limits.shopDailyImageAsks, scope: 'image_ask' };
-  return { field: 'text_ask', limit: limits.shopDailyTextAsks, scope: 'text_ask' };
+export function shopBucket(route, hasImage, limits, facilityId) {
+  const caps = facilityCaps(limits, facilityId);
+  const translate = caps ? caps.translate : limits.shopDailyTranslations;
+  const imageAsk = caps ? caps.imageAsk : limits.shopDailyImageAsks;
+  const textAsk = caps ? caps.textAsk : limits.shopDailyTextAsks;
+  if (route === 'translate') return { field: 'translate', limit: translate, scope: 'translate' };
+  if (hasImage) return { field: 'image_ask', limit: imageAsk, scope: 'image_ask' };
+  return { field: 'text_ask', limit: textAsk, scope: 'text_ask' };
+}
+
+export function facilityCaps(limits, facilityId) {
+  if (!facilityId || !limits || !limits.facilities) return null;
+  return limits.facilities[facilityId] || null;
+}
+
+/**
+ * 最初の加算で決めた破棄時刻は延ばさない。
+ * すでにアラームがあるときはその時刻を返す。
+ */
+export function nextAlarm(existingAlarm, now, ttlMs) {
+  if (existingAlarm) return existingAlarm;
+  const ttl = Number(ttlMs) || 0;
+  if (ttl <= 0) return null;
+  return now + ttl;
+}
+
+/** 加算を戻す。窓が切れていたら何もしない。 */
+export function release(state, { field, windowMs, now }) {
+  const src = state && state.counts ? state : blankState();
+  const window = Number(windowMs) || 0;
+  if (window > 0 && src.start && now - src.start >= window) {
+    return { ok: true, state: src, count: 0 };
+  }
+  const cur = src.counts[field] || 0;
+  if (cur <= 0) return { ok: true, state: src, count: 0 };
+  const next = { start: src.start || 0, counts: { ...src.counts } };
+  next.counts[field] = cur - 1;
+  return { ok: true, state: next, count: cur - 1 };
+}
+
+export function parseFacilityAllowlist(raw, shop, demo) {
+  const text = typeof raw === 'string' && raw.trim() ? raw.trim() : 'demo';
+  const out = {};
+  for (const part of text.split(',')) {
+    const bits = part.split(':').map((s) => s.trim());
+    const id = bits[0];
+    if (!SLUG.test(id || '')) continue;
+    const base = id === 'demo' ? demo : shop;
+    const num = (index, fallback) => {
+      if (bits[index] === undefined || bits[index] === '') return fallback;
+      const v = Number(bits[index]);
+      return Number.isFinite(v) && v >= 0 ? v : fallback;
+    };
+    out[id] = {
+      translate: num(1, base.translate),
+      imageAsk: num(2, base.imageAsk),
+      textAsk: num(3, base.textAsk),
+    };
+  }
+  return out;
 }
 
 export function sessionBucket(route, limits) {
@@ -123,15 +254,19 @@ export function limitsFromEnv(env) {
     if (!Number.isFinite(v) || v < 0) return fallback;
     return v;
   };
-  return {
+  const limits = {
     shopDailyTranslations: n('SHOP_DAILY_TRANSLATIONS', 60),
     shopDailyImageAsks: n('SHOP_DAILY_IMAGE_ASKS', 60),
     shopDailyTextAsks: n('SHOP_DAILY_TEXT_ASKS', 120),
+    demoDailyTranslations: n('DEMO_DAILY_TRANSLATIONS', 4),
+    demoDailyImageAsks: n('DEMO_DAILY_IMAGE_ASKS', 4),
+    demoDailyTextAsks: n('DEMO_DAILY_TEXT_ASKS', 8),
+    globalDailyCalls: n('GLOBAL_DAILY_CALLS', 100),
     sessionMaxTranslations: n('SESSION_MAX_TRANSLATIONS', 10),
     sessionMaxQuestions: n('SESSION_MAX_QUESTIONS', 20),
     ipRatePerMin: n('IP_RATE_PER_MIN', 5),
     depthCap: n('DEPTH_CAP', 3),
-    maxOutTranslate: n('MAX_OUT_TRANSLATE', 2048),
+    maxOutTranslate: n('MAX_OUT_TRANSLATE', 3200),
     maxOutAsk: n('MAX_OUT_ASK', 1024),
     askTimeoutMs: n('ASK_TIMEOUT_MS', 12000),
     translateTimeoutMs: n('TRANSLATE_TIMEOUT_MS', 25000),
@@ -141,4 +276,14 @@ export function limitsFromEnv(env) {
     model: (env && typeof env.GEMINI_MODEL === 'string' && env.GEMINI_MODEL.trim()) || 'gemini-3.5-flash-lite',
     ipHashSalt: (env && env.IP_HASH_SALT) || 'culturelens-ask-proxy-v1',
   };
+  limits.facilities = parseFacilityAllowlist(env && env.FACILITY_ALLOWLIST, {
+    translate: limits.shopDailyTranslations,
+    imageAsk: limits.shopDailyImageAsks,
+    textAsk: limits.shopDailyTextAsks,
+  }, {
+    translate: limits.demoDailyTranslations,
+    imageAsk: limits.demoDailyImageAsks,
+    textAsk: limits.demoDailyTextAsks,
+  });
+  return limits;
 }

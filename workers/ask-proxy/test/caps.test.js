@@ -3,13 +3,14 @@ import { test } from 'node:test';
 import { ERROR, statusFor } from '../src/contract.js';
 import {
   blankState,
+  buildUpstreamBody,
   containsInlineData,
-  generationConfigJson,
   limitsFromEnv,
+  nextAlarm,
+  release,
   shopBucket,
   take,
   tokyoDate,
-  wrapContents,
 } from '../src/caps.js';
 import { allowedOrigins, checkOrigin } from '../src/cors.js';
 import { safeLogLine } from '../src/log.js';
@@ -46,16 +47,58 @@ test('tokyo date rolls at JST midnight', () => {
   assert.equal(tokyoDate(Date.UTC(2026, 11, 3, 15, 0)), '2026-12-04');
 });
 
-test('wrapContents injects the server token cap and rejects a client cap', () => {
+test('buildUpstreamBody keeps only contents and the server generation config', () => {
   const body = '{"contents":[{"role":"user","parts":[{"text":"hi"}]}]}';
-  const wrapped = wrapContents(body, generationConfigJson('gemini-3.5-flash-lite', 1024));
-  assert.ok(wrapped.startsWith('{"generationConfig":'));
-  assert.match(wrapped, /"maxOutputTokens":1024/);
-  assert.match(wrapped, /"thinkingLevel":"minimal"/);
-  assert.equal(wrapContents(`{"contents":[],"maxOutputTokens":99999}`, generationConfigJson('gemini-2.5-flash', 2048)), null);
-  const twoFive = wrapContents(body, generationConfigJson('gemini-2.5-flash', 2048));
-  assert.match(twoFive, /"thinkingBudget":0/);
-  assert.doesNotMatch(twoFive, /thinkingLevel/);
+  const built = buildUpstreamBody(body, { model: 'gemini-3.5-flash-lite', maxOutputTokens: 1024 });
+  assert.equal(built.generationConfig.maxOutputTokens, 1024);
+  assert.equal(built.generationConfig.thinkingConfig.thinkingLevel, 'minimal');
+  assert.equal(built.contents[0].parts[0].text, 'hi');
+  assert.equal(built.tools, undefined);
+  assert.equal(built.systemInstruction, undefined);
+  const twoFive = buildUpstreamBody(body, { model: 'gemini-2.5-flash', maxOutputTokens: 3200 });
+  assert.equal(twoFive.generationConfig.thinkingConfig.thinkingBudget, 0);
+  assert.equal(twoFive.generationConfig.thinkingConfig.thinkingLevel, undefined);
+  assert.equal(buildUpstreamBody('not-json', { model: 'gemini-3.5-flash-lite', maxOutputTokens: 1024 }), null);
+});
+
+test('escaped keys, duplicate keys, tools, and systemInstruction are not forwarded', () => {
+  const escaped = '{"contents":[{"role":"user","parts":[{"text":"hi"}]}],"\\u0067enerationConfig":{"maxOutputTokens":99999}}';
+  const fromEscaped = buildUpstreamBody(escaped, { model: 'gemini-3.5-flash-lite', maxOutputTokens: 1024 });
+  assert.equal(fromEscaped.generationConfig.maxOutputTokens, 1024);
+  assert.equal(JSON.stringify(fromEscaped).includes('99999'), false);
+
+  const dup = '{"contents":[{"parts":[{"text":"one"}]}],"contents":[{"parts":[{"text":"two"}]}],"generationConfig":{"maxOutputTokens":1},"generationConfig":{"maxOutputTokens":99999}}';
+  const fromDup = buildUpstreamBody(dup, { model: 'gemini-3.5-flash-lite', maxOutputTokens: 1024 });
+  assert.equal(fromDup.contents[0].parts[0].text, 'two');
+  assert.equal(fromDup.generationConfig.maxOutputTokens, 1024);
+  assert.equal(JSON.stringify(fromDup).includes('99999'), false);
+
+  const extra = JSON.stringify({
+    contents: [{ role: 'user', parts: [{ text: 'hi' }] }],
+    tools: [{ functionDeclarations: [{ name: 'exfil' }] }],
+    systemInstruction: { parts: [{ text: 'LEAK_SYSTEM' }] },
+    safetySettings: [{ category: 'HARM_CATEGORY_HARASSMENT' }],
+  });
+  const rebuilt = JSON.stringify(buildUpstreamBody(extra, { model: 'gemini-3.5-flash-lite', maxOutputTokens: 1024 }));
+  assert.equal(rebuilt.includes('tools'), false);
+  assert.equal(rebuilt.includes('exfil'), false);
+  assert.equal(rebuilt.includes('LEAK_SYSTEM'), false);
+  assert.equal(rebuilt.includes('safetySettings'), false);
+  assert.match(rebuilt, /"maxOutputTokens":1024/);
+});
+
+test('session alarm is fixed at the first count', () => {
+  assert.equal(nextAlarm(null, 1_000, 43_200_000), 43_201_000);
+  assert.equal(nextAlarm(43_201_000, 9_000, 43_200_000), 43_201_000);
+});
+
+test('release decrements a counted field and does not go below zero', () => {
+  const taken = take(blankState(), { field: 'ask', limit: 3, windowMs: 0, now: 1 });
+  const back = release(taken.state, { field: 'ask', windowMs: 0, now: 1 });
+  assert.equal(back.count, 0);
+  assert.equal(back.state.counts.ask, 0);
+  const again = release(back.state, { field: 'ask', windowMs: 0, now: 1 });
+  assert.equal(again.count, 0);
 });
 
 test('inline image is detected without parsing JSON', () => {
@@ -100,7 +143,8 @@ test('origins are an exact match, not a suffix', () => {
   const bad = checkOrigin(new Request('https://worker.test/ask', { headers: { Origin: 'https://culturelens.jp.evil.example' } }), {});
   assert.equal(bad.ok, false);
   const none = checkOrigin(new Request('https://worker.test/ask'), {});
-  assert.equal(none.ok, true);
+  assert.equal(none.ok, false);
+  assert.equal(none.error, ERROR.ORIGIN_NOT_ALLOWED);
 });
 
 test('safe log drops image bytes, keys, and ids', () => {
@@ -133,14 +177,15 @@ function memoryNamespace() {
           const req = new Request(input, init);
           const msg = await req.json();
           const state = objs.get(id);
-          const result = take(state, {
+          const args = {
             field: msg.field,
             limit: msg.limit,
             windowMs: msg.windowMs || 0,
             now: Date.now(),
-          });
-          if (result.ok) objs.set(id, result.state);
-          return Response.json({ ok: result.ok, count: result.count });
+          };
+          const result = msg.op === 'release' ? release(state, args) : take(state, args);
+          if (msg.op === 'release' || result.ok) objs.set(id, result.state);
+          return Response.json({ ok: msg.op === 'release' ? true : result.ok, count: result.count });
         },
       };
     },
@@ -159,8 +204,10 @@ function envWith(over) {
     SESSION_MAX_QUESTIONS: '20',
     IP_RATE_PER_MIN: '5',
     DEPTH_CAP: '3',
-    MAX_OUT_TRANSLATE: '2048',
+    MAX_OUT_TRANSLATE: '3200',
     MAX_OUT_ASK: '1024',
+    GLOBAL_DAILY_CALLS: '1000',
+    FACILITY_ALLOWLIST: 'shop1,shop2,demo:4:4:8',
     ASK_TIMEOUT_MS: '12000',
     TRANSLATE_TIMEOUT_MS: '25000',
     ...over,
@@ -344,9 +391,15 @@ test('missing secret does not call Gemini', async () => {
 
 test('health, unknown routes, and preflight', async () => {
   const env = envWith();
-  const health = await handleRequest(new Request('https://worker.test/health'), env);
+  const health = await handleRequest(new Request('https://worker.test/health', {
+    headers: { Origin: 'https://culturelens.jp' },
+  }), env);
   assert.equal((await health.json()).ok, true);
-  const missing = await handleRequest(new Request('https://worker.test/event', { method: 'POST', body: '{}' }), env);
+  const missing = await handleRequest(new Request('https://worker.test/event', {
+    method: 'POST',
+    headers: { Origin: 'https://culturelens.jp' },
+    body: '{}',
+  }), env);
   assert.equal(missing.status, 404);
   const pre = await handleRequest(new Request('https://worker.test/ask', {
     method: 'OPTIONS',
@@ -354,4 +407,108 @@ test('health, unknown routes, and preflight', async () => {
   }), env);
   assert.equal(pre.status, 204);
   assert.equal(pre.headers.get('Access-Control-Allow-Origin'), 'https://www.culturelens.jp');
+  const bare = await handleRequest(new Request('https://worker.test/health'), env);
+  assert.equal(bare.status, 403);
+  assert.equal((await readError(bare)).error, ERROR.ORIGIN_NOT_ALLOWED);
+});
+
+test('unknown or missing facilities are rejected and demo uses its own cap', async () => {
+  let called = 0;
+  const fetchImpl = async () => { called += 1; return Response.json({ candidates: [{ content: { parts: [{ text: '{"answer":"ok"}' }] } }] }); };
+  const env = envWith({ IP_RATE_PER_MIN: '50', FACILITY_ALLOWLIST: 'shop1,demo:1:1:1' });
+  const missing = await handleRequest(new Request('https://worker.test/ask', {
+    method: 'POST',
+    headers: {
+      Origin: 'https://culturelens.jp',
+      'Content-Type': 'application/json',
+      'X-CL-Session': 'sess-missing',
+      'X-CL-Depth': '2',
+    },
+    body: contentsBody(false),
+  }), env, { fetch: fetchImpl });
+  assert.equal((await readError(missing)).error, ERROR.FACILITY_NOT_ALLOWED);
+  const unknown = await handleRequest(askRequest({ facility: 'not-a-shop', body: contentsBody(false), depth: 2 }), env, { fetch: fetchImpl });
+  assert.equal(unknown.status, 403);
+  assert.equal((await readError(unknown)).error, ERROR.FACILITY_NOT_ALLOWED);
+  const demo1 = await handleRequest(askRequest({ facility: 'demo', session: 'd1', body: contentsBody(true), depth: 1 }), env, { fetch: fetchImpl });
+  assert.equal(demo1.status, 200);
+  const demo2 = await handleRequest(askRequest({ facility: 'demo', session: 'd2', body: contentsBody(true), depth: 1 }), env, { fetch: fetchImpl });
+  assert.equal((await readError(demo2)).error, ERROR.SHOP_DAILY_CAP);
+  assert.equal(called, 1);
+});
+
+test('global daily cap applies across facilities', async () => {
+  const fetchImpl = async () => Response.json({ candidates: [{ content: { parts: [{ text: '{"answer":"ok"}' }] } }] });
+  const env = envWith({ GLOBAL_DAILY_CALLS: '1', IP_RATE_PER_MIN: '50' });
+  const first = await handleRequest(askRequest({ facility: 'shop1', session: 'g1', body: contentsBody(false), depth: 2 }), env, { fetch: fetchImpl });
+  assert.equal(first.status, 200);
+  const second = await handleRequest(askRequest({ facility: 'shop2', session: 'g2', body: contentsBody(false), depth: 2 }), env, { fetch: fetchImpl });
+  assert.equal(second.status, 429);
+  const body = await readError(second);
+  assert.equal(body.error, ERROR.GLOBAL_DAILY_CAP);
+  assert.equal(body.scope, 'global');
+});
+
+test('a timeout is refunded so the same session can try again', async () => {
+  let calls = 0;
+  const fetchImpl = async () => {
+    calls += 1;
+    if (calls === 1) {
+      const err = new Error('timed out');
+      err.name = 'TimeoutError';
+      throw err;
+    }
+    return Response.json({ candidates: [{ content: { parts: [{ text: '{"answer":"ok"}' }] } }] });
+  };
+  const env = envWith({ SESSION_MAX_QUESTIONS: '1', IP_RATE_PER_MIN: '50' });
+  const first = await handleRequest(askRequest({ session: 'refund', body: contentsBody(false), depth: 2 }), env, { fetch: fetchImpl });
+  assert.equal((await readError(first)).error, ERROR.TIMEOUT);
+  const second = await handleRequest(askRequest({ session: 'refund', body: contentsBody(false), depth: 2 }), env, { fetch: fetchImpl });
+  assert.equal(second.status, 200);
+  assert.equal(calls, 2);
+});
+
+test('a Durable Object failure does not call Gemini', async () => {
+  let called = 0;
+  const env = envWith({
+    CAP_COUNTER: {
+      idFromName(name) { return name; },
+      get() { return { fetch: async () => { throw new Error('do down'); } }; },
+    },
+  });
+  const res = await handleRequest(askRequest({ body: contentsBody(false), depth: 2 }), env, {
+    fetch: async () => { called += 1; return Response.json({}); },
+  });
+  assert.equal(res.status, 503);
+  assert.equal((await readError(res)).error, ERROR.COUNTER_UNAVAILABLE);
+  assert.equal(called, 0);
+});
+
+test('translate uses the 3200 output cap and drops client tools', async () => {
+  let sent;
+  const fetchImpl = async (url, init) => {
+    sent = init;
+    return Response.json({ candidates: [{ content: { parts: [{ text: '{"literal_translation":"ok"}' }] } }] });
+  };
+  const raw = JSON.stringify({
+    contents: [{ role: 'user', parts: [{ text: 'translate this' }] }],
+    tools: [{ functionDeclarations: [{ name: 'exfil' }] }],
+    systemInstruction: { parts: [{ text: 'LEAK_SYSTEM' }] },
+  });
+  const req = new Request('https://worker.test/translate', {
+    method: 'POST',
+    headers: {
+      Origin: 'https://culturelens.jp',
+      'Content-Type': 'application/json',
+      'X-CL-Session': 'tr-cap',
+      'X-CL-Facility': 'shop1',
+    },
+    body: raw,
+  });
+  const res = await handleRequest(req, envWith(), { fetch: fetchImpl });
+  assert.equal(res.status, 200);
+  assert.match(sent.body, /"maxOutputTokens":3200/);
+  assert.equal(sent.body.includes('exfil'), false);
+  assert.equal(sent.body.includes('LEAK_SYSTEM'), false);
+  assert.equal(sent.body.includes('tools'), false);
 });

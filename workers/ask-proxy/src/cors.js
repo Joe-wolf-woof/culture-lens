@@ -9,13 +9,13 @@ export function allowedOrigins(env) {
 }
 
 /**
- * Origin が無いリクエスト（curl、サーバ間）は CORS では落とさない。
- * ブラウザは必ず Origin を付けるので、許可リストと完全一致したものだけ通す。
- * サブドメインの末尾一致はしない（culturelens.jp.evil.example を弾く）。
+ * Origin が無いリクエスト（curl、サーバ間）も許可リストに無い Origin も拒否する。
+ * ブラウザは必ず Origin を付ける。サブドメインの末尾一致はしない
+ * （culturelens.jp.evil.example を弾く）。
  */
 export function checkOrigin(request, env) {
   const origin = request.headers.get('Origin');
-  if (!origin) return { ok: true, origin: null };
+  if (!origin) return { ok: false, error: ERROR.ORIGIN_NOT_ALLOWED, origin: null };
   const list = allowedOrigins(env);
   if (list.indexOf(origin) === -1) return { ok: false, error: ERROR.ORIGIN_NOT_ALLOWED, origin };
   return { ok: true, origin };
