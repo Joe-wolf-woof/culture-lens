@@ -1910,7 +1910,10 @@ function renderTexts() {
     div.className = 'tag-card';
     div.dataset.tagIndex = String(i);
     const fullTitle = tagTitle(tag);
-    if (fullTitle) div.title = fullTitle; // ピン側で省略した全文
+    if (fullTitle) {
+      div.title = fullTitle; // ピン側で省略した全文
+      div.dataset.objectName = fullTitle;
+    }
     const why = tagWhy(tag);
     div.innerHTML = `<h3>${escapeHtml(fullTitle)}</h3><p>${escapeHtml(tagDesc(tag))}</p>` +
       (why ? `<p class="why-label" lang="${DOC_LANG[resultLang] || 'en'}">${escapeHtml(tr('demo_compare_why'))}</p><p class="why">${escapeHtml(why)}</p>` : '');

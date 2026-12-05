@@ -17,6 +17,7 @@
   var recognition = null;
   var previewMode = false;
   var previewLang = 'ja';
+  var previewName = 'entry';
   var returnFocus = null;
 
   function emptyState() {
@@ -190,7 +191,11 @@
   }
 
   function targetLabel() {
-    if (state.objectName) return state.objectName;
+    var name = state.objectName || '';
+    var users = userTurns();
+    var asked = users.length ? users[users.length - 1].text : (state.hookQuestion || '');
+    if (name && asked && name.replace(/\s+/g, ' ').trim() === String(asked).replace(/\s+/g, ' ').trim()) name = '';
+    if (name) return name;
     if (!state.target) return t('target_none');
     return t(state.target.labelKey || 'target_live');
   }
@@ -231,10 +236,19 @@
 
   function scrollThreadToNewest() {
     var thread = nodes.thread;
-    var heading = thread.querySelector('[data-newest] .ask-answer-label') || thread.querySelector('[data-newest]');
-    if (!heading) { thread.scrollTop = thread.scrollHeight; return; }
-    var top = heading.getBoundingClientRect().top - thread.getBoundingClientRect().top + thread.scrollTop;
-    thread.scrollTop = Math.max(0, top - 12);
+    var labels = thread.querySelectorAll('.ask-answer-label');
+    var heading = labels.length ? labels[labels.length - 1] : thread.querySelector('[data-newest]');
+    if (!heading) { thread.scrollTop = 0; return; }
+    var align = function () {
+      var threadBox = thread.getBoundingClientRect();
+      var headingBox = heading.getBoundingClientRect();
+      var delta = headingBox.top - threadBox.top;
+      thread.scrollTop += delta - 12;
+      var again = heading.getBoundingClientRect().top - thread.getBoundingClientRect().top;
+      if (again < 8) thread.scrollTop -= (8 - again);
+    };
+    align();
+    if (global.requestAnimationFrame) global.requestAnimationFrame(align);
   }
 
   function emptyBlock() {
@@ -480,7 +494,7 @@
 
   function onThreadClick(e) {
     var chip = e.target.closest('.ask-chip');
-    if (chip) { submit(chip.dataset.question || chip.textContent, { retry: false }); return; }
+    if (chip) { submit(chip.dataset.question || chip.textContent, { retry: false, origin: 'chip' }); return; }
     var action = e.target.closest('[data-action]');
     if (!action) return;
     if (action.dataset.action === 'retry') {
@@ -783,14 +797,17 @@
         btn.type = 'button';
         btn.addEventListener('click', function () {
           var title = card.querySelector('h3');
+          var objectName = (card.dataset && card.dataset.objectName) || (title ? title.textContent.trim() : '');
           var bits = [];
           card.querySelectorAll('p').forEach(function (para) {
             if (!para.classList.contains('why-label')) bits.push(para.textContent);
           });
-          openFrom('tag', btn, { tagTitle: title ? title.textContent : '', tagBody: bits.join(' '), index: index });
+          openFrom('tag', btn, { tagTitle: objectName, tagBody: bits.join(' '), index: index });
         });
         card.appendChild(btn);
       }
+      var titleEl = card.querySelector('h3');
+      if (titleEl && titleEl.textContent.trim()) card.dataset.objectName = titleEl.textContent.trim();
       var label = t('ask_tag');
       var span = btn.querySelector('span');
       if (span && span.textContent === label) return;
@@ -811,7 +828,15 @@
     if (!btn) {
       btn = el('button', 'ask-entry ask-entry-hook');
       btn.type = 'button';
-      btn.addEventListener('click', function () { openFrom('hook', btn, { question: hook.textContent.trim() }); });
+      btn.addEventListener('click', function () {
+        var picked = document.querySelector('#tag-cards .tag-card.is-picked');
+        var pickedTitle = '';
+        if (picked) {
+          pickedTitle = (picked.dataset && picked.dataset.objectName) || '';
+          if (!pickedTitle && picked.querySelector('h3')) pickedTitle = picked.querySelector('h3').textContent.trim();
+        }
+        openFrom('hook', btn, { question: hook.textContent.trim(), pickedTitle: pickedTitle, tagTitle: pickedTitle });
+      });
       hook.insertAdjacentElement('afterend', btn);
     }
     var label = t('ask_hook');
@@ -848,12 +873,55 @@
     return text;
   }
 
+  function resolveAskTarget(input) {
+    input = input || {};
+    var question = String(input.question || '').replace(/\s+/g, ' ').trim();
+    var tagTitle = String(input.tagTitle || '').replace(/\s+/g, ' ').trim();
+    var picked = String(input.pickedTitle || '').replace(/\s+/g, ' ').trim();
+    var scene = String(input.sceneLabel || '').replace(/\s+/g, ' ').trim();
+    var kept = String(input.objectName || '').replace(/\s+/g, ' ').trim();
+    var origin = input.origin || 'scene';
+    var name = '';
+    if (origin === 'chip' || origin === 'text' || origin === 'retake') name = kept || picked || tagTitle || scene;
+    else if (origin === 'tag') name = tagTitle || picked || scene;
+    else if (origin === 'hook') name = picked || tagTitle || scene;
+    else name = picked || tagTitle || kept || scene;
+    if (question && name === question) {
+      var fallback = [picked, tagTitle, scene, kept].filter(function (item) { return item && item !== question; })[0] || '';
+      name = fallback;
+    }
+    return { objectName: name, question: question };
+  }
+
+  function pickedObjectName() {
+    var card = document.querySelector('#tag-cards .tag-card.is-picked');
+    if (!card) return '';
+    if (card.dataset && card.dataset.objectName) return card.dataset.objectName.trim();
+    var heading = card.querySelector('h3');
+    return heading ? heading.textContent.trim() : '';
+  }
+
+  function lockObjectName(origin, text) {
+    state.objectName = resolveAskTarget({
+      origin: origin,
+      question: text || '',
+      objectName: state.objectName,
+      tagTitle: state.tagTitle,
+      pickedTitle: pickedObjectName(),
+      sceneLabel: t('target_live'),
+    }).objectName;
+  }
+
   function objectNameFor(origin, extra) {
-    if (origin === 'tag' && extra.tagTitle) return extra.tagTitle;
-    var picked = document.querySelector('#tag-cards .tag-card.is-picked h3');
-    if (picked && picked.textContent.trim()) return picked.textContent.trim();
-    if (origin === 'hook') return t('target_live');
-    return '';
+    extra = extra || {};
+    return resolveAskTarget({
+      origin: origin,
+      question: extra.question || '',
+      tagTitle: extra.tagTitle || '',
+      pickedTitle: extra.pickedTitle || pickedObjectName(),
+      sceneLabel: t('target_live'),
+      objectName: state.objectName || '',
+    }).objectName;
   }
 
   function stageImage() {
@@ -937,6 +1005,7 @@
   async function submit(text, opts) {
     text = String(text || '').trim();
     if (!text || state.status === 'loading') return;
+    lockObjectName((opts && opts.origin) || 'text', text);
     if (!previewMode && (!opts || !opts.retry) && userTurns().length === 0 && state.target && state.target.frame && state.target.frame.data) {
       state.status = 'loading';
       paintChrome();
@@ -969,7 +1038,12 @@
     state.error = null;
     state.demo = demo || state.demo;
     paintChrome();
-    if (previewMode) return;
+    if (previewMode) {
+      state.status = 'idle';
+      if (nodes) nodes.input.value = '';
+      paintChrome();
+      return;
+    }
     try {
       var shown = p && p.getResult ? p.getResult() : null;
       if (demo && !state.demoSubject) state.demoSubject = engine().subjectFor(text, shown && shown.sample_id);
@@ -1034,6 +1108,7 @@
   }
 
   function retakeTarget() {
+    lockObjectName('retake', state.hookQuestion || '');
     var p = page();
     if (p && p.hasStream && p.hasStream()) {
       freezeTarget();
@@ -1098,6 +1173,7 @@
 
   function preview(name) {
     previewMode = true;
+    previewName = name || 'entry';
     previewLang = (typeof location !== 'undefined' && new URLSearchParams(location.search).get('lang')) || 'ja';
     state = emptyState();
     state.demo = true;
@@ -1145,6 +1221,9 @@
       state.status = 'error';
       state.error = { timeout: true, name: 'AbortError' };
       state.turns = [{ role: 'user', text: tendonQ, depth: 1 }];
+    } else if (name === 'entries') {
+      state.origin = 'scene';
+      state.open = false;
     } else if (name === 'shop') {
       state.origin = 'hook';
       state.open = true;
@@ -1192,7 +1271,27 @@
   function fillPreviewPage() {
     var cards = document.getElementById('tag-cards');
     var hook = document.getElementById('hook-text');
-    if (cards && !cards.children.length) {
+    if (cards && !cards.children.length && previewName === 'entries') {
+      [
+        ['紅葉の枝', 'カウンターに挿した赤い葉。'],
+        ['クロッシェのかぼちゃ', '手編みのオレンジ色のかぼちゃ。'],
+      ].forEach(function (row, i) {
+        var card = el('div', 'tag-card');
+        card.dataset.tagIndex = String(i);
+        card.dataset.objectName = row[0];
+        if (i === 1) card.classList.add('is-picked');
+        var h = el('h3');
+        h.textContent = row[0];
+        var desc = el('p');
+        desc.textContent = row[1];
+        var whyL = el('p', 'why-label');
+        whyL.textContent = 'なぜ大切か';
+        var why = el('p', 'why');
+        why.textContent = '季節の飾りとして、カウンターに置かれる。';
+        card.append(h, desc, whyL, why);
+        cards.appendChild(card);
+      });
+    } else if (cards && !cards.children.length) {
       var card = el('div', 'tag-card');
       var h = el('h3');
       h.textContent = '天丼';
@@ -1205,7 +1304,11 @@
       card.append(h, desc, whyL, why);
       cards.appendChild(card);
     }
-    if (hook && !hook.textContent) hook.textContent = 'なぜ天丼は、丼ひとつで食べるようになったのでしょうか？';
+    if (hook && !hook.textContent) {
+      hook.textContent = previewName === 'entries'
+        ? 'あなたの地域のカフェでは、どのような季節の移り変わりがインテリアのインスピレーションになっていますか？'
+        : 'なぜ天丼は、丼ひとつで食べるようになったのでしょうか？';
+    }
     var gap = document.getElementById('gap-box');
     if (gap) gap.classList.remove('hidden');
     var photo = document.getElementById('photo');
@@ -1338,7 +1441,7 @@
     sync();
   }
 
-  var api = { sync: sync, preview: preview, openFrom: openFrom, placeButton: placeSceneButton };
+  var api = { sync: sync, preview: preview, openFrom: openFrom, placeButton: placeSceneButton, resolveAskTarget: resolveAskTarget };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   global.CultureLensAsk = api;
   if (typeof document !== 'undefined') {
