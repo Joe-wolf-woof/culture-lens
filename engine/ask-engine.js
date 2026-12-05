@@ -139,26 +139,53 @@
 
   /* ---------- 来訪者への問い返し・地域まとめの質問を落とすガード ----------
      プロンプトで禁じても出てしまったものを、表示の前に落とす（または安全な問いに置き換える）。
-     (a) 来訪者への呼びかけ語と、地域・国の語の両方を含む
-     (b) 地域・国・文化をひとまとめにした比較の語を含む
-     のどちらかなら来訪者向け・地域まとめとみなす。 */
+     次の2種類だけを true にする（迷うものは落とさない。良い質問を落とすほうが害が大きい）。
+     (1) 呼びかけ語が地域・国・文化・出身地の語に「直接つながっている」もの
+         （あなたの地域／お住まいの地域／your country／where you live／你们那里／당신의 지역 など）。
+         語が文の別々の場所にあるだけ（You can see this area… / 你在这个地方…）は落とさない。
+     (2) 地域・国・文化をひとまとめにした「比較の言い回し」
+         （西洋では／欧米と比べて／in the West／Western cafes／在西方／서양에서는 など）。
+         複合語・固有名詞・対象の説明（西洋梨、海外産、Western blot、西方快餐店、서양배、해외 직구）は落とさない。 */
   var ADDRESS_PATTERNS = [
-    /あなた|貴方|お客様|お客さん|君/,
-    /\b(?:you|your|yours)\b/i,
-    /你|您/,
-    /당신|여러분|(?:^|[^가-힣])너(?:희(?:들)?)?(?:의|는|가|도|를|네|에게)?(?![가-힣])/,
-  ];
-  var PLACE_PATTERNS = [
-    /地域|地元|土地|国|故郷|ふるさと|街|町|地方|お住まい/,
-    /\b(?:regions?|country|countries|hometown|home town|areas?|neighbou?rhoods?|where you live|back home|your home)\b/i,
-    /地区|家乡|国家|地方|当地|你们那里/,
-    /지역|고장|나라|국가|고향|동네/,
+    // ja: 呼びかけ語＋の／が／たち＋（住む…）＋地域語、お住まいの＋地域語
+    /(?:あなた|貴方|お客様|お客さん|(?<![一-龥々])君|きみ)(?:たち|方|がた)?(?:の|が)(?:お住まいの|住む|住んでいる|住んでいた|暮らす|暮らしている|育った|生まれた)?(?:地域|地元|国(?!宝|立)|お国|故郷|ふるさと|街|町|地方|文化|出身|母国|祖国)/,
+    /お住まいの(?:地域|国|街|町|地方|ところ|場所)/,
+    // en: your＋地域語の直結、where you live / come from / are from、back home
+    /\byour\s+(?:own\s+)?(?:regions?|country|countries|home\s*town|home country|homeland|native country|culture|cultures|city|town|area|neighbou?rhood|part of the world)\b/i,
+    /\bwhere\s+you(?:'re|\s+are)?\s+(?:live|living|come from|are from|from|grew up)\b/i,
+    /\bback home\b/i,
+    // zh: 你们那里／您那边／你(的)家乡・国家／你所在的地区／你住的城市
+    /(?:你|您)们?那(?:里|边|儿)/,
+    /(?:你|您)们?的?(?:家乡|故乡|老家|国家|祖国|地区|城市|文化)/,
+    /(?:你|您)们?(?:所在|住|居住|生活)的(?:地区|城市|国家|地方)/,
+    // ko: 呼びかけ語＋(의)＋地域語、呼びかけ語＋이/가 사는 곳
+    /(?:당신|여러분|그대|(?<![가-힣])너(?:희(?:들)?)?)(?:의)?\s*(?:지역|고장|나라|국가|고향|동네|문화|도시|출신)/,
+    /(?:당신|여러분|그대|(?<![가-힣])너(?:희(?:들)?)?)(?:이|가)?\s*(?:사는|살고 있는|살던|자란|태어난)\s*(?:곳|지역|나라|도시|동네|고장)/,
   ];
   var LUMP_PATTERNS = [
-    /西洋|東洋|欧米|西欧|海外では|外国では|アジアでは/,
-    /\bthe West\b|\bWestern\b|\bEastern\b|\bEast and West\b|\babroad\b|\bother countries\b|\bAsian\b/i,
-    /西方|东方|欧美|国外|外国/,
-    /서양|동양|서구|해외|외국/,
+    // ja: まとめ語＋比較・対比の助詞（西洋では／欧米と比べて／海外には）、対の比較（西洋と日本では／日本と海外の違い／東洋と西洋では）
+    /(?:西洋|東洋|欧米|西欧|海外|諸外国|外国|他の国|他国|アジア|ヨーロッパ|欧州)(?:では|には|に比べ|と比べ|と比較|との違い|との比較|の(?:国々|人々|人たち|方々))/,
+    /(?:日本|東洋|西洋|欧米|アジア)(?:と|や)(?:西洋|東洋|欧米|西欧|海外|外国|アジア|日本)(?:では|とで|の(?:違い|差|比較)|を比べ|で(?:は|どう|違))/,
+    // en（"the West Coast" "the West of …" のような固有名・方角は除く）
+    /\b[Ii]n the (?:West|East|Western world|Eastern world|Orient|Occident)\b(?![\s-]+(?:[A-Z]|of\b))/,
+    /\b(?:compared (?:to|with)|versus|vs\.?|unlike|than(?: in)?)\s+(?:the\s+)?(?:West|East|Western|Eastern|Asian|European|other countries|other cultures|abroad|overseas)\b/i,
+    /\bother (?:countries|cultures|nations)\b/i,
+    /\b(?:East and West|West and East|Eastern and Western|Western and Eastern)\b/i,
+    /\b(?:Western|Eastern|Asian|European)\s+(?:countries|cultures|nations|people|peoples|cafes|cafés|visitors|tourists|homes|households|societies|families|restaurants|cities|customs|traditions)\b/i,
+    /\b(?:Westerners|Easterners)\b/i,
+    /\b(?:than|and|or|vs\.?|versus)\s+abroad\b|\babroad\s+(?:and|or|vs\.?|versus)\b|^\s*abroad\b/i,
+    // zh（西方快餐店・国外产 のような複合語・説明は除く）
+    /在(?:西方|东方|欧美|国外|海外|外国)(?:[，,、。？?]|也|是|会|有|人|呢|怎么|如何|一般|通常|的话|国家|社会)/,
+    /(?:与|和|跟|同|比)(?:西方|东方|欧美)(?!快餐|餐|店|式|风|医|乐|画)/,
+    /(?:与|和|跟|同|比)(?:国外|海外|外国)(?:相比|比较|比起来|对比|的(?:区别|差别|不同)|有什么|不同)/,
+    /(?:西方|东方|欧美)(?:国家|人|各国|社会|家庭)/,
+    /东西方(?!向)|(?:东方|西方)(?:和|与|跟)(?:西方|东方)/,
+    /(?:欧美|西方|东方|国外|海外|外国)(?:和|与|跟)(?:日本|中国|亚洲|东方|西方)/,
+    /(?:日本|中国|亚洲)(?:和|与|跟)(?:西方|欧美|国外|海外|外国)(?:的(?:区别|不同|差别)|有什么|相比|比较)/,
+    // ko（서양배・서양과자・해외 직구・동양화 のような複合語は除く）
+    /(?:서양|동양|서구|해외|외국|유럽|아시아)(?:에서는|에선|에는|보다|에 비해|과 비교|와 비교|의 (?:나라|국가|사람)들?|\s*(?:국가|나라)들)/,
+    /(?:서양|동양|서구)(?:과(?!자)|와|이랑|하고|\s*사람|인(?!형))/,
+    /(?:해외|외국|아시아|유럽)(?:과|와)\s*(?:한국|일본|중국|동양|서양|비교|다른|차이)/,
   ];
 
   function anyMatch(list, text) {
@@ -169,8 +196,7 @@
   function isVisitorDirected(text) {
     var s = String(text || '');
     if (!s.trim()) return false;
-    if (anyMatch(ADDRESS_PATTERNS, s) && anyMatch(PLACE_PATTERNS, s)) return true;
-    return anyMatch(LUMP_PATTERNS, s);
+    return anyMatch(ADDRESS_PATTERNS, s) || anyMatch(LUMP_PATTERNS, s);
   }
 
   function koTopic(name) {
@@ -701,7 +727,7 @@
       ['席に着くと先に出てくるこの小皿は、何ですか？', 'What is this small dish that comes out first, right after sitting down?', '一坐下就先端上来的这个小碟，是什么？', '자리에 앉으면 먼저 나오는 이 작은 접시는 무엇인가요?',
         'この小皿は、居酒屋で席に着くと注文の前に出る一皿で、お通しと呼ばれる、とされます。席に着いた合図になる、とされる店があります。',
         'This small dish is said to be the otōshi, the plate an izakaya brings after sitting down and before ordering. Some places are said to serve it as the sign that the seat is taken.',
-        '这一小碟据说叫“otōshi”，是居酒屋在客人坐下后、点单前先上的一碟。有的店据说把它当作坐下的信号。',
+        '这一小碟据说是居酒屋在客人坐下后、点单前先上的“座位小菜”。有的店据说把它当作坐下的信号。',
         '이 작은 접시는 이자카야에서 자리에 앉으면 주문 전에 나오는 한 접시로, 오토시라고 부른다고 합니다. 자리에 앉았다는 신호가 된다고 하는 가게가 있습니다.', [1, 2]],
       ['居酒屋の最初の一皿は、無料ですか？', 'Is the first izakaya plate free?', '居酒屋的第一碟是免费的吗？', '이자카야의 첫 접시는 무료인가요?',
         '無料の店も、代金に入る店もある、とされます。この例示では、確認してから手をつける話です。',
@@ -786,10 +812,10 @@
         '这是天丼的示例。一般认为是把天妇罗放在米饭上，浇上甜咸酱的一碗。',
         '이것은 덴돈의 예시입니다. 덴푸라를 밥 위에 올리고, 달콤짭짤한 장을 끼얹은 그릇 하나라고 합니다.', [1, 2]],
       ['天丼のタレは、なぜ甘辛いのですか？', 'Why is the tendon sauce sweet and savory?', '为什么天丼的酱又甜又咸？', '덴돈의 소스는 왜 달콤짭짤한가요?',
-        'タレは砂糖と醤油で甘辛くする、と説明されることが多いです。店によって濃さは違います。',
-        'The sauce is often explained as sweet and savory from sugar and soy. The strength differs by shop.',
-        '酱汁多被解释为用糖和酱油做成甜咸味。浓淡每个店不一样。',
-        '소스는 설탕과 간장으로 달콤짭짤하게 한다고 설명되는 경우가 많습니다. 진하기는 가게마다 다릅니다.', [3, 4]],
+        'タレは、醤油・みりん・出汁を合わせて甘辛くする、と説明されます。配合は店ごとに違い、継ぎ足して使い続ける店もあるとされます。',
+        'The sauce is explained as soy sauce, mirin and dashi combined into a sweet-savory blend. The blend differs by shop, and some shops are said to keep topping up the same sauce.',
+        '酱汁被解释为把酱油、味醂和高汤调在一起，做成甜咸味。配方每家店不同，据说也有店会不断添加、一直沿用。',
+        '소스는 간장, 미림, 다시를 섞어 달콤짭짤하게 만든다고 설명됩니다. 배합은 가게마다 다르고, 계속 덧부어 쓰는 가게도 있다고 합니다.', [3, 4]],
       ['天ぷらと天丼は、どう違うのですか？', 'How is tempura different from tendon?', '天妇罗和天丼有什么不同？', '덴푸라와 덴돈은 어떻게 다른가요?',
         '天ぷらは揚げたもの、天丼はそれをご飯にのせた丼、と区別されます。',
         'Tempura is said to be the fried food, and tendon the bowl of rice with that food on it.',
@@ -801,10 +827,10 @@
         '多说会炸当季的蔬菜。它不是固定某一种蔬菜的例子。',
         '제철 채소를 튀긴다고 하는 경우가 많습니다. 정해진 한 가지인 예는 아닙니다.', []],
       ['タレは、食べる前にかけるのですか？', 'Is the sauce poured on before you eat?', '酱是在吃之前浇上的吗？', '소스는 먹기 전에 끼얹나요?',
-        '店でかけて出す形と、自分でかける形の両方がある、とされます。',
-        'It is said that some shops pour it before serving, and some let you pour it yourself.',
-        '有的店上桌前浇好，也有的让你自己浇。两种都被说到。',
-        '가게에서 끼얹어 내는 형태와, 스스로 끼얹는 형태가 둘 다 있다고 합니다.', []],
+        'この天丼では、タレは店で回しかけてから出されます。温かいタレで、衣が少ししんなりするのも味のうちとされます。',
+        'Here, the sauce is poured over by the shop before the bowl is served. It is a warm sauce, and the coating softening a little in it is said to be part of the taste.',
+        '这里的天丼由店里浇好酱汁再端上来。酱汁是温热的，一般认为面衣稍微变软也是美味的一部分。',
+        '이 덴돈은 가게에서 소스를 둘러 끼얹은 뒤 내옵니다. 따뜻한 소스라서, 튀김옷이 조금 눅눅해지는 것도 맛의 일부라고 합니다.', []],
       ['天丼は、いつ頃の食べ物だとされますか？', 'When is tendon said to date from?', '天丼一般被认为是什么时候的食物？', '덴돈은 언제쯤의 음식이라고 하나요?',
         '江戸の町で手早く食べる形として広まった、と説明されます。正確な一年をこの例示では決めません。',
         'It is explained as having spread as a quick meal in the city of Edo. This example does not fix one year.',
@@ -815,8 +841,66 @@
         'Some shops are said to put two shrimp on it. The number is the shop’s own choice.',
         '有的店说上面常常两只虾。数量是店里自己定的。',
         '새우가 두 마리 올라가는 경우가 많다고 하는 가게가 있습니다. 수는 가게가 정한 것입니다.', []],
+      /* [7] TENDN5（demo-tempura-01/tendon）の hook。答えはパックの extended_translation だけで書く。 */
+      ['この天丼の上には、何がのっていますか？', 'What is on top of this tendon?', '这碗天丼上面放着什么？', '이 덴돈 위에는 무엇이 올라가 있나요?',
+        '海老2本と季節野菜3種の天ぷらが、ご飯の上にのっています。その上から、温かい甘辛いタレが回しかけてあります。江戸時代に、働く人々の手早い食事として生まれた丼とされます。',
+        'Two shrimp and three kinds of seasonal vegetables, fried as tempura, sit on the rice. A warm sweet-savory sauce is poured over the top. The bowl is said to have begun in the Edo period as a quick meal for working people.',
+        '米饭上放着两只虾和三种时令蔬菜的天妇罗。上面浇了一圈温热的甜咸酱汁。一般认为，这种盖饭起源于江户时代，是劳动者快速吃完的一餐。',
+        '밥 위에 새우 두 마리와 제철 채소 세 가지의 덴푸라가 올라가 있습니다. 그 위에 따뜻한 달콤짭짤한 소스를 둘러 끼얹었습니다. 에도 시대에 일하는 사람들의 빠른 식사로 생겨난 덮밥이라고 합니다.', [1, 2]],
+      /* [8] TENPRA（sample-tempura-01/tendon）の hook。sample パックに無い数は書かない。 */
+      ['この天丼は、どういう料理ですか？', 'What kind of dish is this tendon?', '这碗天丼是什么样的料理？', '이 덴돈은 어떤 요리인가요?',
+        '海老と季節野菜の天ぷらをご飯にのせ、天つゆをもとにした甘辛いタレをかけた丼です。手早く食べられて満足できる、昼食の定番とされます。江戸時代に、働く人々の立ち食いとして生まれたとされます。',
+        'It is a bowl of rice topped with shrimp and seasonal vegetable tempura, with a sweet-savory sauce based on tentsuyu. It is said to be a quick, filling lunch staple. It is said to have started in the Edo period as stand-up food for working people.',
+        '这是把虾和时令蔬菜天妇罗放在米饭上，再淋上以天汁为基底的甜咸酱汁的盖饭。一般认为它快捷又让人吃得满足，是午餐的经典选择。据说它起源于江户时代，是劳动者站着吃的食物。',
+        '새우와 제철 채소 덴푸라를 밥 위에 올리고, 덴쓰유를 바탕으로 한 달콤짭짤한 소스를 끼얹은 덮밥입니다. 빨리 먹을 수 있고 든든한 점심의 단골 메뉴라고 합니다. 에도 시대에 일하는 사람들이 서서 먹던 음식으로 생겨났다고 합니다.', [1, 2]],
+    ]),
+    /* EBTST7（demo-tempura-01/ebi-teishoku）の hook 用。パックの見本で、DEMO_SAMPLES の入口は持たない。 */
+    teishoku: packSubject(LQ(
+      'この定食には、何がついていますか？',
+      'What comes with this teishoku?',
+      '这份定食配有什么？',
+      '이 정식에는 무엇이 함께 나오나요?'
+    ), [
+      ['この定食には、何がついていますか？', 'What comes with this teishoku?', '这份定食配有什么？', '이 정식에는 무엇이 함께 나오나요?',
+        '海老3本と季節野菜の天ぷらに、ご飯・味噌汁・漬物がつきます。それぞれ小さな器に分けて、一枚の盆に揃えてあります。主菜を中心に、食事全体が完結する形です。',
+        'Three shrimp and seasonal vegetables as tempura come with rice, miso soup and pickles. Each is in its own small dish, set together on one tray. The meal is built around one main dish and is complete on its own.',
+        '三只虾和时令蔬菜的天妇罗，配上米饭、味噌汤和腌菜。每样都分装在小碟里，一起摆在一个托盘上。这是以主菜为中心、整顿饭自成一体的形式。',
+        '새우 세 마리와 제철 채소 덴푸라에 밥, 된장국, 절임 반찬이 함께 나옵니다. 각각 작은 그릇에 나누어 한 쟁반에 갖추어 놓습니다. 주요리를 중심으로 식사 전체가 완결되는 형태입니다.', [1, 2]],
+      ['定食は、どういう食事の形ですか？', 'What kind of meal format is a teishoku?', '定食是什么样的用餐形式？', '정식은 어떤 식사 형태인가요?',
+        '主菜を中心に、ご飯・味噌汁・漬物を一揃いにした形式です。少しずつ多品目を揃えて、食事として完結させる考え方とされます。',
+        'It is a format that sets a main dish together with rice, miso soup and pickles. The idea is said to be a little of many things, arranged so the meal is complete.',
+        '这是以主菜为中心，把米饭、味噌汤和腌菜配成一套的形式。一般认为，它的想法是每样少一点、品种多一些，让一顿饭完整。',
+        '주요리를 중심으로 밥, 된장국, 절임 반찬을 한 벌로 갖춘 형식입니다. 여러 가지를 조금씩 갖추어 식사를 완결시키는 생각이라고 합니다.', [3, 4]],
+      ['この定食は、どんな順番で食べるのですか？', 'In what order is this teishoku eaten?', '这份定食按什么顺序吃？', '이 정식은 어떤 순서로 먹나요?',
+        '天ぷら一口、ご飯少し、味噌汁一口と、盆の上を回るように食べるのが一般的とされます。厳密な決まりはありません。一皿ずつ食べ終えていく形ではない、と説明されます。',
+        'A common rhythm is said to be a bite of tempura, a little rice, then a sip of miso soup, moving around the tray. There is no strict rule. It is explained as not finishing one dish at a time.',
+        '一般认为，常见的吃法是一口天妇罗、一点米饭、一口味噌汤，在托盘上轮流着吃。并没有严格的规定。它被解释为不是一碟吃完再吃下一碟。',
+        '덴푸라 한 입, 밥 조금, 된장국 한 모금처럼 쟁반 위를 돌듯이 먹는 것이 일반적이라고 합니다. 엄격한 규칙은 없습니다. 한 접시씩 다 먹고 넘어가는 방식은 아니라고 설명됩니다.', [5, 6]],
+      ['なぜ味噌汁と漬物までついているのですか？', 'Why does it include miso soup and pickles?', '为什么还配有味噌汤和腌菜？', '왜 된장국과 절임 반찬까지 함께 나오나요?',
+        '汁物と漬物も、定食という一つの構成の一部だからとされます。おまけではなく、盆の上で食事を完結させるための品と説明されます。',
+        'The soup and pickles are said to be part of the teishoku as one composition. They are explained as pieces that complete the meal on the tray, not extras.',
+        '一般认为，汤和腌菜也是定食这一整体构成的一部分。它们被解释为在托盘上让一顿饭完整的菜品，而不是附赠。',
+        '국과 절임 반찬도 정식이라는 하나의 구성의 일부이기 때문이라고 합니다. 덤이 아니라, 쟁반 위에서 식사를 완결시키는 요소로 설명됩니다.', []],
+      ['定食の形を知っていると、何が分かりますか？', 'What does the teishoku format tell a diner in advance?', '了解定食的形式，能知道什么？', '정식의 형태를 알면 무엇을 알 수 있나요?',
+        '注文の前に、何が出てくるかが分かります。主菜・ご飯・味噌汁・漬物が揃って出る、という見通しが立つためです。定食は日本の外食の標準的な形とされます。',
+        'It shows what will arrive before ordering. A main dish, rice, miso soup and pickles can be expected to come together. Teishoku is said to be the standard format of everyday eating out in Japan.',
+        '点单之前就能知道会端上来什么。可以预料主菜、米饭、味噌汤和腌菜会一起上桌。一般认为，定食是日本日常外食的标准形式。',
+        '주문하기 전에 무엇이 나올지 알 수 있습니다. 주요리, 밥, 된장국, 절임 반찬이 함께 나온다고 예상할 수 있기 때문입니다. 정식은 일본 외식의 표준적인 형태라고 합니다.', []],
+      ['なぜご飯は味付けされていないのですか？', 'Why is the rice served plain?', '为什么米饭不调味？', '왜 밥에는 간을 하지 않나요?',
+        '揚げ物の合間に、口を整える役目があるからとされます。天ぷらの一口ごとに、白いご飯で口の中を一度整える、と説明されます。',
+        'It is said to be plain because it resets the palate between bites of fried food. The white rice is explained as a pause between bites of tempura.',
+        '一般认为，米饭的作用是在吃炸物的间隙让口中清爽。白米饭被解释为每口天妇罗之间的调整。',
+        '튀김 사이사이에 입안을 정리하는 역할이 있기 때문이라고 합니다. 덴푸라 한 입마다 흰밥으로 입안을 한 번 정리한다고 설명됩니다.', []],
+      ['味噌汁は、いつ飲むのですか？', 'When is the miso soup sipped?', '味噌汤在什么时候喝？', '된장국은 언제 마시나요?',
+        '天ぷらの合間に、一口ずつ飲むのが一般的とされます。最後にまとめて飲むものではなく、食事の流れの中で少しずつ飲む汁物です。決まった時機はありません。',
+        'It is commonly said to be sipped a little at a time between bites of tempura. It is a soup taken along the way, not saved to drink all at the end. There is no fixed moment for it.',
+        '一般认为，常见的是在吃天妇罗的间隙一口一口地喝。它是在用餐过程中慢慢喝的汤，而不是留到最后一口气喝完。没有固定的时机。',
+        '덴푸라 사이사이에 한 모금씩 마시는 것이 일반적이라고 합니다. 마지막에 한꺼번에 마시는 것이 아니라, 식사 흐름 속에서 조금씩 마시는 국입니다. 정해진 때는 없습니다.', []],
     ]),
   };
+  /* パックの hook 用の見本（DEMO_SAMPLES の入口を持たない）。SAMPLE_IDS はそれ以外。 */
+  var PACK_SUBJECT_IDS = ['tendon', 'teishoku'];
+  var SAMPLE_IDS = Object.keys(SAMPLE_SUBJECTS).filter(function (id) { return PACK_SUBJECT_IDS.indexOf(id) === -1; });
 
   function normQ(s) {
     return String(s || '').replace(/\s+/g, ' ').trim();
@@ -889,7 +973,7 @@
   var ENTRY_TAG = [[9, 10, 11], [12, 13, 14]];
 
   function hasDemoEntries(sampleId) {
-    return sampleId !== 'tendon' && Object.prototype.hasOwnProperty.call(SAMPLE_SUBJECTS, String(sampleId || ''));
+    return SAMPLE_IDS.indexOf(String(sampleId || '')) !== -1;
   }
 
   function demoTagCount(sampleId) {
@@ -1051,7 +1135,8 @@
     demoTagCount: demoTagCount,
     sampleHooks: sampleHooks,
     shiftLabelOffButton: shiftLabelOffButton,
-    SAMPLE_IDS: Object.keys(SAMPLE_SUBJECTS).filter(function (id) { return id !== 'tendon'; }),
+    SAMPLE_IDS: SAMPLE_IDS.slice(),
+    PACK_SUBJECT_IDS: PACK_SUBJECT_IDS.slice(),
     askAboutScene: askAboutScene,
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;

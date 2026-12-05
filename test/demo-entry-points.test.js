@@ -238,7 +238,11 @@ test('ask sheet seeds: demo entries use the prepared questions, normal tags ask 
     'How is “Maple branch” made or used?',
     'Why does “Maple branch” look the way it does?',
   ]);
-  assert.deepEqual(sheet.seedChipsFor({ demo: false, origin: 'tag', tagTitle: 'Maple branch', tagBody: body }, 'zh').map((s) => s.question), en);
+  assert.deepEqual(sheet.seedChipsFor({ demo: false, origin: 'tag', tagTitle: 'Maple branch', tagBody: body }, 'zh').map((s) => s.question), [
+    '“Maple branch”是什么？',
+    '“Maple branch”是怎么做的，又是怎么用的？',
+    '“Maple branch”为什么是这个样子？',
+  ]);
   ja.concat(en).forEach((q) => {
     assert.ok(!q.includes('もう少し') && !q.includes('Tell me more') && !q.includes('赤い葉'), q);
     assert.equal(engine.isVisitorDirected(q), false);

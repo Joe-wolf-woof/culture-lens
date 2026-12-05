@@ -209,7 +209,7 @@
     var ui = ensure();
     var thread = ui.thread;
     thread.replaceChildren();
-    if (lang() !== 'ja' && lang() !== 'en') {
+    if (lang() !== 'ja' && lang() !== 'en' && !state.demo) {
       thread.appendChild(el('p', 'ask-fallback')).textContent = t('lang_fallback');
     }
     if (!state.turns.length && state.status !== 'loading' && state.status !== 'error') {
@@ -311,16 +311,16 @@
       return out;
     }
     if (s.origin === 'tag' && s.tagTitle) {
-      var title = s.tagTitle;
-      var qs = l === 'ja' ? [
-        '「' + title + '」は、どういうものですか？',
-        '「' + title + '」は、どうやって作られ、使われるのですか？',
-        '「' + title + '」は、なぜこの形をしているのですか？',
-      ] : [
-        'What is “' + title + '”?',
-        'How is “' + title + '” made or used?',
-        'Why does “' + title + '” look the way it does?',
-      ];
+      var title = String(s.tagTitle);
+      /* ko の助詞は ask-engine の koTopic と同じ規則（最後のハングルに終声→은、なし→는、ハングル以外→「‘X’, 이것은」） */
+      var last = title.charCodeAt(title.length - 1);
+      var subject = last >= 0xac00 && last <= 0xd7a3
+        ? '‘' + title + '’' + ((last - 0xac00) % 28 ? '은' : '는')
+        : '‘' + title + '’, 이것은';
+      var qs = ['tag_q_what', 'tag_q_how', 'tag_q_why'].map(function (key) {
+        // 置換は関数で渡す（タグ名に $ があっても崩れないように）
+        return copy().t(l, key).replace('{x}', function () { return l === 'ko' ? subject : title; });
+      });
       return qs.map(function (q) { return { label: q, question: q }; });
     }
     return [
@@ -512,7 +512,7 @@
     var h = el('h3');
     var p = el('p');
     if (code === 'NOT_CONFIGURED') {
-      h.textContent = uiLang() === 'ja' ? 'まだ準備できていません' : 'Not available yet';
+      h.textContent = t('not_configured_title');
       p.textContent = t('not_ready') + ' ' + t('remains');
     } else {
       h.textContent = t('key_required_title');
@@ -527,10 +527,10 @@
   function describeFailure(err) {
     var F = global.CultureLensAiFailure;
     var base = F ? F.describeAiFailure(err, uiLang()) : null;
-    var title = base ? base.title : (uiLang() === 'ja' ? 'AIの応答に時間がかかりすぎました' : 'The AI took too long to respond');
-    var text = base ? base.text : (uiLang() === 'ja' ? 'もう一度お試しください。' : 'Please try again.');
+    var title = base ? base.title : t('timeout_title');
+    var text = base ? base.text : t('timeout_text');
     if (err && err.code === 'DEPTH_CAP') {
-      title = uiLang() === 'ja' ? 'ここまで深掘りできます' : 'End of this thread';
+      title = t('depth_end_title');
       text = t('depth_end');
     }
     return { title: title, text: text + (text.indexOf(t('remains')) === -1 ? ' ' + t('remains') : '') };
@@ -646,7 +646,7 @@
     var pending = pendingAskReport;
     var st = document.getElementById('report-status');
     var Metrics = global.CultureLensMetrics;
-    var failed = uiLang() === 'ja' ? '報告を送れませんでした。質問はそのまま残っています。' : 'The report could not be sent. Your question is still here.';
+    var failed = t('report_failed');
     if (!pending || !Metrics || !Metrics.buildAskReport || !Metrics.createSender) {
       showReportStatus(st, failed, false);
       return;
@@ -657,11 +657,9 @@
       showReportStatus(st, failed, false);
       return;
     }
-    showReportStatus(st, uiLang() === 'ja' ? '送っています…' : 'Sending…', true);
+    showReportStatus(st, t('report_sending'), true);
     var res = await Metrics.createSender().sendReport(payload);
-    showReportStatus(st, res && res.ok
-      ? (uiLang() === 'ja' ? '報告を送りました。' : 'The report was sent.')
-      : failed, !!(res && res.ok));
+    showReportStatus(st, res && res.ok ? t('report_sent') : failed, !!(res && res.ok));
   }
 
   function bindAskReport() {
@@ -1200,7 +1198,7 @@
     }
     if (recognition) { stopMic(); return; }
     recognition = new Rec();
-    recognition.lang = lang() === 'ja' ? 'ja-JP' : 'en-US';
+    recognition.lang = { ja: 'ja-JP', zh: 'zh-CN', ko: 'ko-KR' }[lang()] || 'en-US';
     recognition.interimResults = false;
     recognition.onresult = function (ev) {
       var said = ev.results && ev.results[0] && ev.results[0][0] && ev.results[0][0].transcript;
@@ -1371,7 +1369,7 @@
     }
     if (hook && !hook.textContent) {
       hook.textContent = previewName === 'entries'
-        ? 'あなたの地域のカフェでは、どのような季節の移り変わりがインテリアのインスピレーションになっていますか？'
+        ? 'この手編みのかぼちゃは、何でできていますか？'
         : 'なぜ天丼は、丼ひとつで食べるようになったのでしょうか？';
     }
     var gap = document.getElementById('gap-box');
@@ -1441,7 +1439,7 @@
     else if (p && p.hasStream && p.hasStream() && p.captureLive) frame = p.captureLive();
     var prompt = transcript;
     try {
-      var mod = await import('./engine/translate-engine.js?v=20261205-9');
+      var mod = await import('./engine/translate-engine.js?v=20261205-10');
       if (mod && mod.buildPrompt) prompt = mod.buildPrompt(transcript, lang());
     } catch (e) { /* プロンプトが取れなければ質問文だけを送る */ }
     var parts = [{ text: prompt }];
