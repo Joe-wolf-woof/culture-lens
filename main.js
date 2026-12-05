@@ -23,7 +23,7 @@ async function startCamera() {
       audio: false,
     });
     video.srcObject = stream;
-    $('status-chip').textContent = tr('status_camera_on');
+    setStatus('status_camera_on');
     $('btn-record').disabled = false;
     $('btn-shutter').disabled = false;
     hideCameraUnavailable();
@@ -35,7 +35,7 @@ async function startCamera() {
     console.warn('camera start failed:', e && e.name, e && e.message);
     // 原因で案内を分ける（許可が無い／それ以外）。写真カードのキャプションに出す
     cameraState = (e && (e.name === 'NotAllowedError' || e.name === 'SecurityError')) ? 'denied' : 'failed';
-    // カメラが使えなくても、写真を選ぶかテキストで試せる。案内を出して入力欄へ移す
+    // カメラが使えなくても、写真を選ぶかテキストで試せる。案内カードは画面内に残す
     showCameraUnavailable();
   }
   updateCameraButton();
@@ -67,10 +67,9 @@ function onTranscriptInput() {
   if ($('transcript').value.trim()) hideCameraUnavailable();
   updateTranslateEnabled();
 }
-function showCameraUnavailable(opts) {
+function showCameraUnavailable() {
   // 写真を表示中は、カードで写真を隠さない（状態チップだけで知らせる）
-  if (photoMode) { $('status-chip').textContent = tr('status_camera_failed'); return; }
-  const focus = !opts || opts.focus !== false;
+  if (photoMode) { setStatus('status_camera_failed'); return; }
   const msg = tr('camera_unavailable');
   const card = $('camera-error');
   const stage = $('stage');
@@ -82,16 +81,12 @@ function showCameraUnavailable(opts) {
     }
     card.classList.remove('hidden');
     if (stage) stage.classList.add('camera-unavailable');
-    // 長い文は中央のカードへ。上端のチップは短い状態だけにしてヘッダーに重ねない
-    $('status-chip').textContent = tr('status_camera_failed');
+    // 長い文は中央のカードへ。上端のチップは短い状態だけにしてヘッダーに重ねない。
+    // 入力欄へフォーカスすると携帯幅でページが下へスクロールし、カードが画面外に出る。
+    // キーボードも開くので、失敗時はフォーカスしない。
+    setStatus('status_camera_failed');
   } else {
-    $('status-chip').textContent = msg;
-  }
-  if (focus) {
-    const field = $('transcript');
-    if (field) {
-      try { field.focus(); } catch (err) { /* フォーカスできない環境では案内文だけ出す */ }
-    }
+    setStatus('camera_unavailable');
   }
 }
 function hideCameraUnavailable() {
@@ -136,7 +131,7 @@ function stopCamera() {
   $('btn-record').disabled = false;
   $('btn-shutter').disabled = true;
   hideCameraUnavailable();
-  $('status-chip').textContent = tr('status_camera_off');
+  setStatus('status_camera_off');
   cameraState = 'off';
   updateCameraButton();
   updateTranslateEnabled();
@@ -157,6 +152,18 @@ function updateCameraButton() {
 }
 // 操作パネルの見出しと、カメラ OFF で使えない操作の理由（R17）。パネルは日本語固定の部品を含むため
 // lang="ja" が付いている。ここで出す文は表示言語なので、要素ごとに lang を表示言語に合わせる
+function setStatus(key) {
+  const chip = $('status-chip');
+  if (!chip) return;
+  chip.dataset.statusKey = key;
+  chip.textContent = tr(key);
+}
+function setStatusText(text) {
+  const chip = $('status-chip');
+  if (!chip) return;
+  delete chip.dataset.statusKey;
+  chip.textContent = text;
+}
 function renderControlsTexts() {
   const lang = DOC_LANG[resultLang] || 'en';
   $('controls-title').textContent = tr('controls_title');
@@ -164,6 +171,63 @@ function renderControlsTexts() {
   $('controls-hint').textContent = tr('controls_hint_camera');
   $('controls-hint').lang = lang;
   $('controls-hint').classList.toggle('hidden', !!stream);
+  renderChromeTexts();
+}
+// HTML に直書きされていた操作名・状態チップ・設定文を、表示言語で出す。
+function renderChromeTexts() {
+  const lang = DOC_LANG[resultLang] || 'en';
+  for (const el of [document.querySelector('.controls'), $('settings'), $('photo-bar')]) {
+    if (el) el.lang = lang;
+  }
+  setPictLabel($('btn-settings'), 'p-gear', tr('settings_open'));
+  $('btn-settings').lang = lang;
+  const toggle = $('btn-toggle-result');
+  if (toggle) {
+    toggle.lang = lang;
+    toggle.title = tr('photo_toggle_title');
+    toggle.setAttribute('aria-label', tr('photo_toggle_visible'));
+    const label = toggle.querySelector('.btn-label');
+    if (label) label.textContent = tr('photo_toggle_visible');
+  }
+  const langBtn = $('btn-lang');
+  if (langBtn) langBtn.title = tr('lang_switch_title');
+  setPictLabel($('btn-translate'), 'p-translate', tr('btn_translate'));
+  const rec = $('btn-record');
+  if (rec) setPictLabel(rec, 'p-mic', rec.classList.contains('recording') ? tr('btn_record_stop') : tr('btn_record'));
+  setPictLabel($('btn-shutter'), 'p-shutter', tr('btn_shutter'));
+  setPictLabel($('btn-pick'), 'p-picture', tr('btn_pick'));
+  setPictLabel($('btn-photo-translate'), 'p-translate', tr('btn_photo_translate'));
+  $('btn-photo-save').textContent = tr('btn_save');
+  $('btn-photo-retake').textContent = tr('btn_retake');
+  const show = $('input-method-camera');
+  if (show) show.textContent = tr('input_show');
+  const speak = $('input-method-speak');
+  if (speak) speak.textContent = tr('input_speak');
+  const type = $('input-method-type');
+  if (type) type.textContent = tr('input_type');
+  $('transcript').placeholder = tr('transcript_placeholder');
+  const lblSpeak = $('lbl-speak');
+  if (lblSpeak) lblSpeak.textContent = tr('chk_speak');
+  const lblDemo = $('lbl-demo');
+  if (lblDemo) lblDemo.textContent = tr('chk_demo');
+  const hist = $('photo-history-label');
+  if (hist) hist.textContent = tr('photo_history_label');
+  $('photo').alt = tr('photo_alt');
+  $('settings-title').textContent = tr('settings_title');
+  $('settings-key-label').textContent = tr('settings_key_label');
+  $('btn-save-key').textContent = tr('settings_save');
+  $('btn-close-settings').textContent = tr('settings_close');
+  $('settings-hint').textContent = tr('settings_hint');
+  const retry = $('btn-ai-retry');
+  if (retry) retry.textContent = tr('btn_ai_retry');
+  const practicalTitle = $('practical-title');
+  if (practicalTitle) practicalTitle.textContent = tr('practical_title');
+  const demoClose = $('btn-close-demo-compare');
+  if (demoClose) demoClose.textContent = tr('demo_compare_close');
+  const chip = $('status-chip');
+  if (chip && chip.dataset.statusKey) chip.textContent = tr(chip.dataset.statusKey);
+  else if (chip && !stream && !photoMode && cameraState === 'off') setStatus('status_idle');
+  if (photoHistory.length) renderPhotoThumbs();
 }
 
 function captureFrame() {
@@ -195,7 +259,7 @@ function showPhoto(entry) {
   img.classList.remove('hidden');
   video.classList.add('hidden'); // 映像は隠すがストリームは生かし、撮り直しを速くする
   $('photo-bar').classList.remove('hidden');
-  $('status-chip').textContent = '写真を表示中';
+  setStatus('status_photo');
   renderPhotoThumbs();
   updateTranslateEnabled();
 }
@@ -207,7 +271,7 @@ function exitPhoto() {
   $('photo').removeAttribute('src');
   video.classList.remove('hidden');
   $('photo-bar').classList.add('hidden');
-  $('status-chip').textContent = stream ? tr('status_camera_on') : tr('status_camera_off');
+  setStatus(stream ? 'status_camera_on' : 'status_camera_off');
   // 写真をやめたとき、カメラが失敗したままなら案内を戻す（文字入力を使っている間は出さない）
   if ((cameraState === 'denied' || cameraState === 'failed') && !$('transcript').value.trim()) showCameraUnavailable({ focus: false });
   renderPhotoThumbs();
@@ -227,7 +291,7 @@ function renderPhotoThumbs() {
   for (const entry of photoHistory) {
     const t = document.createElement('img');
     t.src = entry.dataUrl;
-    t.alt = '撮った写真';
+    t.alt = tr('thumb_alt');
     if (entry === currentPhoto) t.className = 'active';
     t.addEventListener('click', () => showPhoto(entry));
     box.appendChild(t);
@@ -258,7 +322,7 @@ function loadPhotoFile(file) {
     addPhotoHistory(entry);
     showPhoto(entry);
   };
-  img.onerror = () => { URL.revokeObjectURL(url); $('status-chip').textContent = '写真を読み込めませんでした'; };
+  img.onerror = () => { URL.revokeObjectURL(url); setStatus('status_photo_unreadable'); };
   img.src = url;
 }
 
@@ -269,7 +333,7 @@ function loadPhotoFile(file) {
 let recognition = null;
 function toggleRecord() {
   const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
-  if (!SR) { alert('このブラウザは音声認識に未対応です。下のテキスト欄に手入力してください。'); return; }
+  if (!SR) { alert(tr('speech_unsupported')); return; }
   if (recognition) { recognition.stop(); return; }
   recognition = new SR();
   recognition.lang = 'ja-JP';
@@ -282,11 +346,11 @@ function toggleRecord() {
     $('transcript').value = base + text;
     onTranscriptInput();
   };
-  recognition.onend = () => { recognition = null; setPictLabel($('btn-record'), 'p-mic', '語る（音声入力）'); $('btn-record').classList.remove('recording'); updateTranslateEnabled(); };
-  recognition.onerror = () => { recognition = null; setPictLabel($('btn-record'), 'p-mic', '語る（音声入力）'); $('btn-record').classList.remove('recording'); updateTranslateEnabled(); };
+  recognition.onend = () => { recognition = null; setPictLabel($('btn-record'), 'p-mic', tr('btn_record')); $('btn-record').classList.remove('recording'); updateTranslateEnabled(); };
+  recognition.onerror = () => { recognition = null; setPictLabel($('btn-record'), 'p-mic', tr('btn_record')); $('btn-record').classList.remove('recording'); updateTranslateEnabled(); };
   recognition.start();
   // 録音中はマイクの右上の点を金に（DESIGN.md 4.2。⏹ の形は無いため文字は「停止」だけ）
-  setPictLabel($('btn-record'), 'p-mic', '停止');
+  setPictLabel($('btn-record'), 'p-mic', tr('btn_record_stop'));
   $('btn-record').classList.add('recording');
   updateTranslateEnabled();
 }
@@ -817,23 +881,23 @@ function trackTick() {
         applyAnchorPos(tr);
         if (hit.score >= 0.75) updateTemplate(frame, tr, hit.x, hit.y);
         if (!trackers.some((t) => t.state === 'lost')) allLostShown = false;
-        if ($('status-chip').textContent.includes('再検出中')) $('status-chip').textContent = '拡張翻訳を表示中';
+        if ($('status-chip').dataset.statusKey === 'status_lost') setStatus('status_translated');
       }
     }
   }
   const cost = performance.now() - t0;
   trackCostEma = trackCostEma ? trackCostEma * 0.8 + cost * 0.2 : cost;
-  if (trackCostEma > TRACK_SLOW_LIMIT) { hideAllTags('負荷軽減のため、ラベルを非表示にしました'); return; }
+  if (trackCostEma > TRACK_SLOW_LIMIT) { hideAllTags('status_load_relief'); return; }
   if (trackers.length && trackers.every((t) => t.state === 'lost') && !allLostShown) {
     allLostShown = true;
-    $('status-chip').textContent = '対象を見失ったためラベルを非表示にしました（再検出中）';
+    setStatus('status_lost');
   }
 }
 
-function hideAllTags(msg) {
+function hideAllTags(key) {
   stopTracking(false);
   tagGroup.children.forEach((a) => { a.visible = false; });
-  $('status-chip').textContent = msg;
+  setStatus(key);
 }
 
 function stopTracking(resetCost) {
@@ -879,7 +943,7 @@ async function runTranslate() {
   translateBusy = true;
   $('btn-translate').disabled = true;
   $('btn-photo-translate').disabled = true;
-  $('status-chip').textContent = '拡張翻訳中…';
+  setStatus('status_translating');
   let frame = { mimeType: 'image/jpeg', data: '', bytes: 0 };
   captureGray = null;
   if (!useDemo) {
@@ -901,7 +965,7 @@ async function runTranslate() {
     renderResult(result);
     // 計測（3-3）: AI生成の成功を ai_generate として送る（出所は ai_source で区別）
     trackAiGenerate(result);
-    $('status-chip').textContent = '拡張翻訳を表示中';
+    setStatus('status_translated');
   } catch (e) {
     // F-30: 生のエラー文は来訪者へ見せない。登録表示には触らず、
     // AI部分だけを丁寧な案内に切り替える（handleAiError に集約）。
@@ -945,6 +1009,9 @@ const sessionLang = facilityContext && window.CultureLensI18n
    宣言を後段の表示言語セクションより前に置くのは、キーレス案内などの
    初期表示（このファイルの前段で実行される）から参照するため。
    優先順位: ?lang= のセッション上書き → localStorage の保存済み設定 → en。
+   ブラウザの言語（navigator.language）は見ない。?lang=ja で開いたあいだは
+   その選択が残り、端末の言語では上書きされない。?lang= は localStorage に
+   書き戻さないので、次にパラメータなしで開いたときは保存済みの言語に戻る。
    保存済み値も正規化し、対応外なら en に倒れる。 */
 let resultLang = (window.CultureLensI18n
   ? window.CultureLensI18n.normalizeLang(sessionLang || localStorage.getItem('etw_result_lang'))
@@ -966,13 +1033,20 @@ const tr = (key) => (I18n ? I18n.t(resultLang, key) : key);
    renderRegisteredResult() を呼ぶだけでよく、キーの有無を一切
    気にしなくてよい。 */
 let hasRegisteredContent = false;
+// 施設・スポット・ツアーのリンクだけを「施設を開いた」とみなす。
+// ?lang= や theme、demo など施設以外のパラメータだけでは source が link になり、開いていない。
+function facilityIsOpen(ctx) {
+  return !!(ctx && (ctx.source === 'facility' || ctx.source === 'spot' || ctx.source === 'tour'));
+}
 function currentAccess() {
   const demo = $('chk-demo') ? $('chk-demo').checked : false;
   const input = {
     hasApiKey: hasApiKey(),
     demo: demo,
     hasRegisteredContent: hasRegisteredContent,
-    hasFacilityContext: !!facilityContext,
+    // source が link のとき（?lang= だけ、または lang と施設以外のパラメータ）は
+    // 施設を開いていない。登録スポット向けの案内にはしない。
+    hasFacilityContext: facilityIsOpen(facilityContext),
   };
   return window.CultureLensKeyless ? window.CultureLensKeyless.resolveAccess(input)
     : { mode: 'keyless-empty', canShowRegistered: hasRegisteredContent, canUseAi: input.hasApiKey, aiIsAddon: true, needsKeyForAi: !input.hasApiKey, showKeylessNotice: !input.hasApiKey };
@@ -985,7 +1059,7 @@ function updateKeylessNotice() {
   const btn = $('btn-try-demo');
   if (!a.showKeylessNotice) { box.classList.add('hidden'); return; }
   if (text) {
-    text.textContent = tr(facilityContext ? 'keyless_notice_facility' : 'keyless_notice_plain');
+    text.textContent = tr(facilityIsOpen(facilityContext) ? 'keyless_notice_facility' : 'keyless_notice_plain');
     text.lang = DOC_LANG[resultLang] || 'en';
   }
   if (btn) {
@@ -1005,7 +1079,7 @@ function tryDemoFromNotice() {
 $('btn-try-demo').addEventListener('click', tryDemoFromNotice);
 function showAiKeyRequiredGuidance() {
   updateKeylessNotice();
-  $('status-chip').textContent = tr(hasRegisteredContent ? 'key_required_status_registered' : 'key_required_status');
+  setStatus(hasRegisteredContent ? 'key_required_status_registered' : 'key_required_status');
 }
 /* ---------- 障害時の振る舞い（B2B: F-30） ----------
    AI生成が失敗しても、登録コンテンツ（字幕・タグ・カード・実務情報・
@@ -1029,7 +1103,7 @@ function showAiFailureGuidance(kind) {
   $('ai-failure-text').textContent = g.text;
   $('btn-ai-retry').classList.toggle('hidden', !g.showRetry);
   $('ai-failure').classList.remove('hidden');
-  $('status-chip').textContent = g.title;
+  setStatusText(g.title);
 }
 function handleAiError(err) {
   const F = window.CultureLensAiFailure;
@@ -1270,24 +1344,24 @@ function displaySpot(spot, pack, route) {
     renderRegisteredResult(P.contentToResult(d.content, spot));
     renderPractical(spot);
     renderDishCard(spot, defLang);
-    $('status-chip').textContent = tr('status_preview');
+    setStatus('status_preview');
   } else if (d.kind === 'registered' || d.kind === 'registered-fallback-lang') {
     renderRegisteredResult(P.contentToResult(d.content, spot));
     renderPractical(spot);
     renderDishCard(spot, defLang);
-    $('status-chip').textContent = tr(d.kind === 'registered-fallback-lang' ? 'status_fallback_lang' : 'status_registered');
+    setStatus(d.kind === 'registered-fallback-lang' ? 'status_fallback_lang' : 'status_registered');
   } else if (d.kind === 'guidance') {
     setSpotView(false);
     if (d.status === 'retired') showSpotGuidance(tr('guidance_retired_title'), tr('guidance_retired_text'));
     else showSpotGuidance(tr('guidance_suspended_title'), tr('guidance_suspended_text'));
-    $('status-chip').textContent = tr('status_guidance');
+    setStatus('status_guidance');
   } else if (d.kind === 'not-found') {
     setSpotView(false);
     showSpotGuidance(tr('guidance_not_found_title'), tr('guidance_not_published_text'));
-    $('status-chip').textContent = tr('status_not_published');
+    setStatus('status_not_published');
   } else {
     setSpotView(false);
-    $('status-chip').textContent = tr('status_not_registered_ai_hint');
+    setStatus('status_not_registered_ai_hint');
   }
   // 計測（3-3）: 表示が確定したので spot_view を送る。プレビュー表示は
   // buildSpotView が対象外（null）にし、比較モード中は sender が抑制する。
@@ -1520,7 +1594,7 @@ async function openFacilityEntry(P, entry) {
   const loaded = await P.loadFacilityPack({ entry: entry });
   currentPack = loaded.pack;
   showFacilityPanel(currentPack, { countView: true });
-  $('status-chip').textContent = tr('status_facility_mode');
+  setStatus('status_facility_mode');
 }
 // 施設パネルの読込・エラー状態（D6）。成功時（ready）は showFacilityPanel が中身を描く
 let facilityLoadState = 'ready';
@@ -1555,7 +1629,7 @@ async function initPackContext() {
       await openFacilityEntry(P, entry);
     }
   } catch (e) {
-    $('status-chip').textContent = tr('status_pack_load_failed');
+    setStatus('status_pack_load_failed');
     setFacilityLoadState('error');
   }
 }
@@ -1603,13 +1677,13 @@ function qrFrame() {
 async function showSpotByQrCode(code) {
   const P = window.CultureLensPacks;
   if (!P) return;
-  $('status-chip').textContent = tr('status_qr_reading');
+  setStatus('status_qr_reading');
   try {
     const m = await P.loadManifest({});
     const entry = P.findFacilityForSpot(m.manifest, code);
     if (!entry) {
       showSpotGuidance(tr('guidance_not_found_title'), tr('guidance_spot_unregistered_text'));
-      $('status-chip').textContent = tr('status_not_registered_spot');
+      setStatus('status_not_registered_spot');
       return;
     }
     applyPreviewAuth(entry);
@@ -1618,26 +1692,26 @@ async function showSpotByQrCode(code) {
     showFacilityPanel(currentPack, { countView: true });
     displaySpot(P.resolveSpot(currentPack, code), currentPack, 'qr-scan');
   } catch (e) {
-    $('status-chip').textContent = tr('status_qr_load_failed');
+    setStatus('status_qr_load_failed');
   }
 }
 
 async function showFacilityByQrId(facilityId) {
   const P = window.CultureLensPacks;
   if (!P) return;
-  $('status-chip').textContent = tr('status_qr_reading');
+  setStatus('status_qr_reading');
   try {
     const m = await P.loadManifest({});
     const entry = P.findFacilityEntry(m.manifest, facilityId);
     if (!entry) {
       showSpotGuidance(tr('guidance_facility_not_found_title'), tr('guidance_facility_unregistered_text'));
-      $('status-chip').textContent = tr('status_qr_load_failed');
+      setStatus('status_qr_load_failed');
       return;
     }
     // URL入口（initPackContext の施設分岐）と同じ解決経路で開く
     await openFacilityEntry(P, entry);
   } catch (e) {
-    $('status-chip').textContent = tr('status_qr_load_failed');
+    setStatus('status_qr_load_failed');
   }
 }
 
@@ -2194,7 +2268,7 @@ $('btn-photo-save').addEventListener('click', () => {
   document.body.appendChild(a);
   a.click();
   a.remove();
-  $('status-chip').textContent = '写真を端末に保存しました';
+  setStatus('status_photo_saved');
 });
 applyDemoUrlMode();
 updateTranslateEnabled();
