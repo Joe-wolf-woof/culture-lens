@@ -19,9 +19,13 @@ SHOP_DAILY_IMAGE_ASKS = "60"
 SHOP_DAILY_TEXT_ASKS = "120"
 SESSION_MAX_TRANSLATIONS = "10"
 SESSION_MAX_QUESTIONS = "20"
-IP_RATE_PER_MIN = "5"
-# 同じ IP の1日。5回/分だけだとセッションを替えると約20分で全体100回に届く。
-IP_DAILY_CALLS = "60"
+# 同じ接続の毎分。バーストは同時に来た客、refill は続く呼び出し。
+IP_RATE_PER_MIN = "10"
+IP_RATE_BURST = "20"
+# 施設をまたいだ、同じ接続の1日。全体上限と同じ数なので、費用の天井は超えない。
+IP_DAILY_CALLS = "100"
+# 施設ごとの、同じ接続の1日。店の Wi-Fi はここを使う。他の店の利用とは混ざらない。
+IP_FACILITY_DAILY_CALLS = "100"
 DEPTH_CAP = "3"
 MAX_OUT_TRANSLATE = "3200"
 MAX_OUT_ASK = "1024"

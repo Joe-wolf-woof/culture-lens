@@ -11,8 +11,11 @@ import {
   facilityCaps,
   limitsFromEnv,
   nextAlarm,
+  ipPrefix,
+  refundBucket,
   release,
   shopBucket,
+  takeBucket,
   take,
   tokyoDate,
   withinInputBudget,
@@ -116,7 +119,7 @@ test('inline image is detected without parsing JSON', () => {
 test('env overrides defaults and ignores junk', () => {
   const limits = limitsFromEnv({ SHOP_DAILY_TRANSLATIONS: '12', IP_RATE_PER_MIN: 'nope', ASK_TIMEOUT_MS: '8000' });
   assert.equal(limits.shopDailyTranslations, 12);
-  assert.equal(limits.ipRatePerMin, 5);
+  assert.equal(limits.ipRatePerMin, 10);
   assert.equal(limits.askTimeoutMs, 8000);
   assert.equal(limits.shopDailyImageAsks, 60);
 });
@@ -188,8 +191,12 @@ function memoryNamespace() {
             windowMs: msg.windowMs || 0,
             now: Date.now(),
           };
-          const result = msg.op === 'release' ? release(state, args) : take(state, args);
-          if (msg.op === 'release' || result.ok) objs.set(id, result.state);
+          const result = msg.bucket
+            ? (msg.op === 'release'
+              ? refundBucket(state, { capacity: msg.capacity, now: Date.now() })
+              : takeBucket(state, { capacity: msg.capacity, refill: msg.refill, windowMs: msg.windowMs, now: Date.now() }))
+            : (msg.op === 'release' ? release(state, args) : take(state, args));
+          if (result.state !== state) objs.set(id, result.state);
           return Response.json({ ok: msg.op === 'release' ? true : result.ok, count: result.count });
         },
       };
@@ -227,18 +234,16 @@ function contentsBody(withImage) {
   return JSON.stringify({ contents: [{ role: 'user', parts }] });
 }
 
-function askRequest({ session = 'sess1', facility = 'shop1', depth = 1, body, origin = 'https://culturelens.jp' } = {}) {
-  return new Request('https://worker.test/ask', {
-    method: 'POST',
-    headers: {
-      Origin: origin,
-      'Content-Type': 'application/json',
-      'X-CL-Session': session,
-      'X-CL-Facility': facility,
-      'X-CL-Depth': String(depth),
-    },
-    body,
-  });
+function askRequest({ session = 'sess1', facility = 'shop1', depth = 1, body, origin = 'https://culturelens.jp', ip } = {}) {
+  const headers = {
+    Origin: origin,
+    'Content-Type': 'application/json',
+    'X-CL-Session': session,
+    'X-CL-Facility': facility,
+    'X-CL-Depth': String(depth),
+  };
+  if (ip) headers['CF-Connecting-IP'] = ip;
+  return new Request('https://worker.test/ask', { method: 'POST', headers, body });
 }
 
 async function readError(res) {
@@ -542,19 +547,38 @@ test('input over the token budget is rejected after a small body is parsed', () 
     model: 'gemini-3.5-flash-lite',
     maxOutputTokens: 3200,
   });
-  assert.equal(body, null);
+  assert.ok(body);
+  assert.equal(withinInputBudget(body, 6000, 'gemini-3.5-flash-lite').ok, false);
   const under = buildUpstreamBody(JSON.stringify({ contents: [{ parts: [{ text: 'あ'.repeat(100) }] }] }), {
     model: 'gemini-3.5-flash-lite',
     maxOutputTokens: 1024,
   });
-  const est = estimateInputTokens(under);
+  const est = estimateInputTokens(under, 'gemini-3.5-flash-lite');
   assert.equal(est.tokens, 100);
-  assert.equal(withinInputBudget(under, 6000).ok, true);
+  assert.equal(withinInputBudget(under, 6000, 'gemini-3.5-flash-lite').ok, true);
+  const prior = buildUpstreamBody(JSON.stringify({ contents: [{ parts: [{ text: 'あ'.repeat(4500) }] }] }), {
+    model: 'gemini-3.5-flash-lite',
+    maxOutputTokens: 1024,
+  });
+  assert.equal(withinInputBudget(prior, 6000, 'gemini-3.5-flash-lite').ok, true);
   const withImage = buildUpstreamBody(JSON.stringify({
-    contents: [{ parts: [{ text: 'あ'.repeat(4000) }, { inline_data: { mime_type: 'image/jpeg', data: 'abcd' } }] }],
+    contents: [{ parts: [{ text: 'あ'.repeat(5000) }, { inline_data: { mime_type: 'image/jpeg', data: 'abcd' } }] }],
   }), { model: 'gemini-3.5-flash-lite', maxOutputTokens: 3200 });
-  assert.equal(withinInputBudget(withImage, 6000).ok, false);
-  assert.ok(estimateInputTokens(withImage).tokens > 6000);
+  assert.equal(withinInputBudget(withImage, 6000, 'gemini-3.5-flash-lite').ok, false);
+  const english = 'a'.repeat(4000);
+  const bilingual = buildUpstreamBody(JSON.stringify({
+    contents: [{ parts: [{ text: english }, { inline_data: { mime_type: 'image/jpeg', data: 'abcd' } }] }],
+  }), { model: 'gemini-3.5-flash-lite', maxOutputTokens: 3200 });
+  assert.equal(estimateInputTokens(bilingual, 'gemini-3.5-flash-lite').tokens, 1000 + 1120);
+  assert.equal(withinInputBudget(bilingual, 6000, 'gemini-3.5-flash-lite').ok, true);
+});
+
+test('IPv6 is counted per /64 and IPv4-mapped addresses match IPv4', () => {
+  assert.equal(ipPrefix('2001:db8:1:2::1'), ipPrefix('2001:db8:1:2:ffff::9'));
+  assert.notEqual(ipPrefix('2001:db8:1:2::1'), ipPrefix('2001:db8:1:3::1'));
+  assert.equal(ipPrefix('::ffff:203.0.113.9'), ipPrefix('203.0.113.9'));
+  assert.equal(ipPrefix('::FFFF:203.0.113.9'), 'v4:203.0.113.9');
+  assert.equal(ipPrefix('::ffff:cb00:7109'), 'v4:203.0.113.9');
 });
 
 test('shipped allowlist accepts every facility id the client sends', () => {
@@ -596,4 +620,36 @@ test('prototype facility names and an exhausted global cap leave demos running',
   const demo = await handleRequest(askRequest({ facility: 'demo-tempura-01', session: 'd1', body: contentsBody(false), depth: 2 }), env, { fetch: fetchImpl });
   assert.equal(demo.status, 200);
   assert.equal(called, 2);
+});
+
+test('one IPv6 /64 shares every IP limit, and a mapped address matches IPv4', async () => {
+  const fetchImpl = async () => Response.json({ candidates: [{ content: { parts: [{ text: '{"answer":"ok"}' }] } }] });
+  const env = envWith({ IP_RATE_PER_MIN: '1', IP_RATE_BURST: '1', IP_DAILY_CALLS: '100', IP_FACILITY_DAILY_CALLS: '100' });
+  const first = await handleRequest(askRequest({ session: 'a', ip: '2001:db8:1:2::1', body: contentsBody(false), depth: 2 }), env, { fetch: fetchImpl });
+  assert.equal(first.status, 200);
+  const same = await handleRequest(askRequest({ session: 'b', ip: '2001:db8:1:2:abcd::9', body: contentsBody(false), depth: 2 }), env, { fetch: fetchImpl });
+  assert.equal((await readError(same)).error, ERROR.IP_RATE_LIMIT);
+  const other = await handleRequest(askRequest({ session: 'c', ip: '2001:db8:1:3::1', body: contentsBody(false), depth: 2 }), env, { fetch: fetchImpl });
+  assert.equal(other.status, 200);
+  const v4 = await handleRequest(askRequest({ session: 'd', ip: '198.51.100.8', body: contentsBody(false), depth: 2 }), env, { fetch: fetchImpl });
+  assert.equal(v4.status, 200);
+  const mapped = await handleRequest(askRequest({ session: 'e', ip: '::ffff:198.51.100.8', body: contentsBody(false), depth: 2 }), env, { fetch: fetchImpl });
+  assert.equal((await readError(mapped)).error, ERROR.IP_RATE_LIMIT);
+});
+
+test('a shop network is limited per facility, and another facility on the same IP still has its own daily cap', async () => {
+  const fetchImpl = async () => Response.json({ candidates: [{ content: { parts: [{ text: '{"answer":"ok"}' }] } }] });
+  const env = envWith({
+    IP_RATE_PER_MIN: '20',
+    IP_RATE_BURST: '20',
+    IP_FACILITY_DAILY_CALLS: '1',
+    IP_DAILY_CALLS: '5',
+    GLOBAL_DAILY_CALLS: '100',
+  });
+  const a1 = await handleRequest(askRequest({ facility: 'shop1', session: 'a', ip: '203.0.113.7', body: contentsBody(false), depth: 2 }), env, { fetch: fetchImpl });
+  assert.equal(a1.status, 200);
+  const a2 = await handleRequest(askRequest({ facility: 'shop1', session: 'b', ip: '203.0.113.7', body: contentsBody(false), depth: 2 }), env, { fetch: fetchImpl });
+  assert.equal((await readError(a2)).error, ERROR.IP_DAILY_CAP);
+  const b1 = await handleRequest(askRequest({ facility: 'shop2', session: 'c', ip: '203.0.113.7', body: contentsBody(false), depth: 2 }), env, { fetch: fetchImpl });
+  assert.equal(b1.status, 200);
 });

@@ -14,6 +14,7 @@ import {
   cleanSlug,
   facilityCaps,
   inputBudgetFor,
+  ipPrefix,
   limitsFromEnv,
   sessionBucket,
   shopBucket,
@@ -157,7 +158,7 @@ export async function handleRequest(request, env, deps) {
   if (!env.CAP_COUNTER) return json(origin, ERROR.NOT_CONFIGURED);
 
   const ipRaw = request.headers.get('CF-Connecting-IP') || 'unknown';
-  const ipHash = await hashId(ipRaw, limits.ipHashSalt);
+  const ipHash = await hashId(ipPrefix(ipRaw), limits.ipHashSalt);
   const day = tokyoDate(Date.now());
   const holds = [];
 
@@ -178,9 +179,11 @@ export async function handleRequest(request, env, deps) {
     return !result || result.error;
   }
 
+  const burst = limits.ipRateBurst > 0 ? limits.ipRateBurst : limits.ipRatePerMin;
   const ipTake = await hold(`ip:${ipHash}`, {
-    field: 'n',
-    limit: limits.ipRatePerMin,
+    bucket: true,
+    capacity: burst,
+    refill: limits.ipRatePerMin,
     windowMs: 60_000,
     ttlMs: 120_000,
   });
@@ -210,6 +213,22 @@ export async function handleRequest(request, env, deps) {
     return json(origin, ERROR.IP_DAILY_CAP);
   }
 
+  const ipFacilityTake = await hold(`ipfac:${ipHash}:${facilityId}:${day}`, {
+    field: 'n',
+    limit: limits.ipFacilityDailyCalls,
+    windowMs: 0,
+    ttlMs: 36 * 60 * 60 * 1000,
+  });
+  if (counterFailed(ipFacilityTake)) {
+    await refundAll();
+    safeLog({ method: 'POST', path: url.pathname, status: 503, error: ERROR.COUNTER_UNAVAILABLE, ms: Date.now() - started, route });
+    return json(origin, ERROR.COUNTER_UNAVAILABLE);
+  }
+  if (!ipFacilityTake.ok) {
+    safeLog({ method: 'POST', path: url.pathname, status: 429, error: ERROR.IP_DAILY_CAP, ms: Date.now() - started, route });
+    return json(origin, ERROR.IP_DAILY_CAP);
+  }
+
   const textOnly = route === 'ask' && depth >= 2;
   const maxBytes = textOnly ? limits.textOnlyMaxBytes : limits.maxBodyBytes;
   const read = await readBytes(request, maxBytes);
@@ -226,7 +245,7 @@ export async function handleRequest(request, env, deps) {
   const maxOut = route === 'ask' ? limits.maxOutAsk : limits.maxOutTranslate;
   const upstreamBody = buildUpstreamBody(bodyText, { model, maxOutputTokens: maxOut });
   if (!upstreamBody) return json(origin, ERROR.BAD_REQUEST);
-  const budget = withinInputBudget(upstreamBody, inputBudgetFor(route, limits));
+  const budget = withinInputBudget(upstreamBody, inputBudgetFor(route, limits), model);
   if (!budget.ok) return json(origin, ERROR.INPUT_TOO_LARGE);
   const hasImage = upstreamHasImage(upstreamBody);
   if (textOnly && hasImage) return json(origin, ERROR.IMAGE_NOT_ALLOWED);
