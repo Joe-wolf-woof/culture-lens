@@ -47,3 +47,16 @@ test('caption prompts keep the JSON fields and state the visible-object rules', 
   assert.equal(buildPrompt('', 'zh').includes('literal_translation_ja'), false);
   assert.equal(buildPrompt('', 'en'), buildPrompt('', 'ja'));
 });
+
+test('the caption rule about intent and menu contents reads clearly in every prompt', () => {
+  const broken = '雰囲気を事実として、メニューの中身を、書いてはならない。';
+  const fixed = '店や店主の意図、客層（常連、隠れ家など）、雰囲気を事実として言い切らない。'
+    + 'この店のメニューに何があるかも、写真から確認できない限り断定しない。';
+  for (const lang of ['en', 'ja', 'zh', 'ko']) {
+    const prompt = buildPrompt('', lang);
+    assert.equal(prompt.includes(broken), false, lang);
+    assert.equal(prompt.includes('メニューの中身'), false, lang);
+    assert.equal(prompt.includes(fixed), true, lang);
+    assert.equal(prompt.includes('- 見えているものを書く。'), true, lang);
+  }
+});

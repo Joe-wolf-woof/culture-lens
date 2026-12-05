@@ -5,7 +5,7 @@
  * 出力: 字幕 + Three.js 空間タグピン
  */
 import * as THREE from 'three';
-import { extendedTranslate, getApiKey, setApiKey, hasApiKey, pickDemoSample } from './engine/translate-engine.js?v=20261205-6';
+import { extendedTranslate, getApiKey, setApiKey, hasApiKey, pickDemoSample } from './engine/translate-engine.js?v=20261205-7';
 
 const $ = (id) => document.getElementById(id);
 const video = $('camera');
@@ -1826,15 +1826,23 @@ function updateLangChip() {
   });
 }
 function hideLangMenu() { $('lang-menu').classList.add('hidden'); $('btn-lang').setAttribute('aria-expanded', 'false'); }
+// メニューでの明示的な選択は、?lang= のセッション上書き中でも必ず保存する。セッションに
+// ?lang= 由来の lang が残っていれば同じ値に書き換え、?lang= なしの再訪で選択が負けないようにする
+// （施設の文脈は残す）。自動判定の言語はここを通らないので保存されない。
+function rememberLangChoice(lang) {
+  try { localStorage.setItem('etw_result_lang', lang); } catch (e) { /* 保存できなくても表示は切り替える */ }
+  try {
+    if (window.CultureLensFacility) window.CultureLensFacility.rememberLang(sessionStorage, lang);
+  } catch (e) { /* 同上 */ }
+}
 function setResultLang(lang) {
   hideLangMenu();
   const next = I18n ? I18n.normalizeLang(lang) : null;
+  if (next) rememberLangChoice(next);
   if (!next || next === resultLang) { updateLangChip(); return; }
   const failureKind = lastAiFailureKind; // displaySpot が案内を消す前に保持する
   resultLang = next;
   applyDocLang();
-  // ?lang= のセッション上書きが効いている間は、恒久設定（localStorage）を書き換えない
-  if (!sessionLang) localStorage.setItem('etw_result_lang', resultLang);
   updateLangChip();
   // U-1: 施設パネルの名前（施設名・スポット名）も本文と同じフォールバック
   // （要求言語→既定言語→en）で出し直す。スポット未選択でも再描画しないと、

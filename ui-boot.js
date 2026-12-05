@@ -1,7 +1,10 @@
 /**
  * 最初の描画で表示言語を決める。main.js（type=module）は three.js の
  * ダウンロードを待つので、ここはネットワークを待たない。
- * 優先順位は main.js と同じ: ?lang= → セッションに残した lang → localStorage → ja。
+ * 優先順位は main.js と同じ（main.js は currentUiLang をそのまま使う）:
+ * ?lang= → セッションに残した lang → localStorage → 端末の言語（対応する最初のもの）→ en。
+ * キーレス案内（#keyless-notice）も、出る見込みなら最初の描画から文言付きで出す（レイアウトのずれを防ぐ）。
+ * index.html の head に同じ内容がインラインで入っている（テストで一致を確認する）。
  */
 (function (global) {
   'use strict';
@@ -36,7 +39,23 @@
     },
     chk_speak: { en: 'Read the translation aloud', zh: '朗读翻译结果', ko: '번역 결과를 읽어 주기', ja: '翻訳した結果を読み上げる' },
     chk_demo: { en: 'Try with sample data (no API key)', zh: '用示例数据试试（无需 API 密钥）', ko: '샘플 데이터로 시험 (API 키 불필요)', ja: 'デモデータで試す（APIキー不要）' },
+    // キーレス案内（#keyless-notice）。正本は i18n.js の同名キー（テストで一致を確認する）
+    keyless_notice_facility: {
+      en: 'Registered spots at this facility are shown without an API key. AI-generated translation is an add-on feature (a Gemini API key is required to use it).',
+      zh: '本设施的登记景点无需 API 密钥即可显示。AI 扩展翻译是附加功能（使用时需要 Gemini API 密钥）。',
+      ko: '이 시설의 등록 스팟은 API 키 없이 표시할 수 있습니다. AI 확장 번역은 추가 기능입니다(이용하려면 Gemini API 키가 필요합니다).',
+      ja: 'この施設の登録スポットは、APIキーなしで表示できます。AIによる拡張翻訳は追加機能です（利用にはGemini APIキーが必要です）。',
+    },
+    keyless_notice_plain: {
+      en: 'AI-generated translation is an add-on feature and needs a Gemini API key (add one from Settings, top right). Registered spots are shown without a key.',
+      zh: 'AI 扩展翻译是附加功能，使用时需要 Gemini API 密钥（可在右上角“设置”中添加）。登记景点无需密钥即可显示。',
+      ko: 'AI 확장 번역은 추가 기능이며 Gemini API 키가 필요합니다(오른쪽 위 “설정”에서 등록할 수 있습니다). 등록 스팟은 키 없이 표시됩니다.',
+      ja: 'AIによる拡張翻訳は追加機能です。利用にはGemini APIキーが必要です（右上の「設定」から登録できます）。登録スポットの表示にはキーは不要です。',
+    },
+    try_demo: { en: 'Try the demo', zh: '试用演示', ko: '데모로 해 보기', ja: 'デモで試す' },
   };
+  // engine/translate-engine.js の KEY_STORAGE と同じ（テストで一致を確認する）
+  var API_KEY_STORAGE = 'etw_gemini_api_key';
 
   function normalizeUiLang(value) {
     if (typeof value !== 'string') return null;
@@ -111,6 +130,84 @@
     });
   }
 
+  // 施設を開いたか（main.js の facilityIsOpen(facilityContext) と同じ結果）。
+  // URL の解釈は facility-context.js の parseFacilityContext／init と同じ規則:
+  // URL に文脈（f/s/t、?lang=、?ctx=、?preview=1）があればそれを使い、無ければセッションの保存分を使う。
+  function facilityOpenFrom(href, sessionRaw) {
+    var u = null;
+    try { u = new URL(href || '', 'https://culturelens.jp'); } catch (e) { u = null; }
+    var source = null;
+    var hasUrlContext = false;
+    if (u) {
+      var slug = /^[A-Za-z0-9][A-Za-z0-9_-]*$/;
+      var code = /^[A-Za-z0-9]+$/;
+      var segs = u.pathname.split('/').filter(function (s) { return s !== ''; }).map(function (s) {
+        try { return decodeURIComponent(s); } catch (e) { return s; }
+      });
+      for (var i = 0; i + 1 < segs.length && !source; i++) {
+        var val = segs[i + 1].trim();
+        if (segs[i] === 'f' && slug.test(val)) source = 'facility';
+        else if (segs[i] === 's' && code.test(val)) source = 'spot';
+        else if (segs[i] === 't' && slug.test(val)) source = 'tour';
+      }
+      var p = u.searchParams;
+      if (!source) {
+        if (slug.test((p.get('f') || '').trim())) source = 'facility';
+        else if (code.test((p.get('s') || '').trim())) source = 'spot';
+        else if (slug.test((p.get('t') || '').trim())) source = 'tour';
+      }
+      var ctx = (p.get('ctx') || '').trim();
+      hasUrlContext = !!(source || normalizeUiLang(p.get('lang'))
+        || (ctx && ctx.length <= 64) || p.get('preview') === '1');
+    }
+    if (hasUrlContext) return !!source;
+    if (!sessionRaw) return false;
+    try {
+      var saved = JSON.parse(sessionRaw);
+      return !!(saved && saved.v === 1
+        && (saved.source === 'facility' || saved.source === 'spot' || saved.source === 'tour'));
+    } catch (e) { return false; }
+  }
+
+  // 最初の描画でキーレス案内を出すか。main.js の updateKeylessNotice（keyless-mode.js の
+  // resolveAccess）の起動直後の結果と同じにする: キーなし・デモオフ（?demo=1|true でない）なら出す。
+  // 登録コンテンツは施設パックからしか来ないので、起動時点では「無い」とみなす。
+  // 戻り値: null（出さない）／'keyless_notice_facility'／'keyless_notice_plain'
+  function keylessNoticeKey(opts) {
+    opts = opts || {};
+    if (opts.hasApiKey || opts.demoChecked) return null;
+    var url = null;
+    try { url = new URL(opts.href || '', 'https://culturelens.jp'); } catch (e) { url = null; }
+    var demo = url ? url.searchParams.get('demo') : null;
+    if (demo === '1' || demo === 'true') return null;
+    return facilityOpenFrom(opts.href, opts.sessionRaw) ? 'keyless_notice_facility' : 'keyless_notice_plain';
+  }
+
+  function applyKeylessNotice(doc, lang) {
+    var box = doc.getElementById('keyless-notice');
+    if (!box) return;
+    var hasKey = false;
+    var sessionRaw = null;
+    var href = '';
+    try { hasKey = !!localStorage.getItem(API_KEY_STORAGE); } catch (e) {}
+    try { sessionRaw = sessionStorage.getItem('cl_facility_context'); } catch (e) {}
+    try { href = location.href; } catch (e) {}
+    var demoBox = doc.getElementById('chk-demo');
+    var key = keylessNoticeKey({
+      hasApiKey: hasKey,
+      demoChecked: !!(demoBox && demoBox.checked),
+      href: href,
+      sessionRaw: sessionRaw,
+    });
+    if (!key) { box.classList.add('hidden'); return; }
+    var docLang = DOC[lang] || 'en';
+    var text = doc.getElementById('keyless-notice-text');
+    if (text) { text.textContent = line(lang, key); text.lang = docLang; }
+    var btn = doc.getElementById('btn-try-demo');
+    if (btn) { btn.textContent = line(lang, 'try_demo'); btn.lang = docLang; }
+    box.classList.remove('hidden');
+  }
+
   function inputSeparator(lang) {
     if (lang === 'ja') return '／';
     if (lang === 'zh' || lang === 'ko') return ' · ';
@@ -156,6 +253,7 @@
     if (field) field.placeholder = line(lang, 'transcript_placeholder');
     setText('lbl-speak', line(lang, 'chk_speak'));
     setText('lbl-demo', line(lang, 'chk_demo'));
+    applyKeylessNotice(doc, lang);
     if (doc.documentElement) {
       doc.documentElement.lang = DOC[lang] || 'en';
       doc.documentElement.setAttribute('data-ui-lang', lang);
@@ -214,6 +312,10 @@
     resolveUiLang: resolveUiLang,
     currentUiLang: currentUiLang,
     inputSeparator: inputSeparator,
+    API_KEY_STORAGE: API_KEY_STORAGE,
+    facilityOpenFrom: facilityOpenFrom,
+    keylessNoticeKey: keylessNoticeKey,
+    applyKeylessNotice: applyKeylessNotice,
     applyEarlyChrome: applyEarlyChrome,
     separateLabelCenters: separateLabelCenters,
   };
