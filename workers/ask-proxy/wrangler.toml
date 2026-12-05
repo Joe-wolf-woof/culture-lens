@@ -1,0 +1,64 @@
+# culturelens-ask-proxy
+# 既存の culturelens-endpoint（/event /report /health）とは別の Worker。
+# 計測のソースはこのリポジトリに無いので、AI 中継だけをここへ分けてある。
+# このファイルを置いてもデプロイはしない。手順は README.md。
+#
+# 秘密 GEMINI_API_KEY はここに書かない。
+#   npx wrangler secret put GEMINI_API_KEY
+#
+# 上限は [vars]。ダッシュボードの変数を変えてもコード変更は不要（再デプロイまたは
+# ダッシュボード上の設定変更で反映される）。秘密の値は [vars] に置かない。
+
+name = "culturelens-ask-proxy"
+main = "src/index.js"
+compatibility_date = "2026-12-04"
+
+[vars]
+SHOP_DAILY_TRANSLATIONS = "60"
+SHOP_DAILY_IMAGE_ASKS = "60"
+SHOP_DAILY_TEXT_ASKS = "120"
+SESSION_MAX_TRANSLATIONS = "10"
+SESSION_MAX_QUESTIONS = "20"
+# 同じ接続の毎分。バーストは同時に来た客、refill は続く呼び出し。
+IP_RATE_PER_MIN = "10"
+IP_RATE_BURST = "20"
+# 施設をまたいだ、同じ接続の1日。全体上限と同じ数なので、費用の天井は超えない。
+IP_DAILY_CALLS = "100"
+# 施設ごとの、同じ接続の1日。店の Wi-Fi はここを使う。他の店の利用とは混ざらない。
+IP_FACILITY_DAILY_CALLS = "100"
+DEPTH_CAP = "3"
+MAX_OUT_TRANSLATE = "3200"
+MAX_OUT_ASK = "1024"
+TRANSLATE_INPUT_TOKENS = "6000"
+ASK_INPUT_TOKENS = "6000"
+# 店舗を横断する1日の呼び出し回数。デモ施設はこの数に入れない。費用の計算は README。
+GLOBAL_DAILY_CALLS = "100"
+DEMO_DAILY_TRANSLATIONS = "4"
+DEMO_DAILY_IMAGE_ASKS = "4"
+DEMO_DAILY_TEXT_ASKS = "8"
+# デモ施設だけの1日。店舗の GLOBAL_DAILY_CALLS とは別。
+DEMO_DAILY_CALLS = "32"
+# カンマ区切り。id だけなら店舗の上限。id:翻訳:画像質問:テキスト深掘り[:demo]。
+# 末尾が demo の施設は全体上限を使わず、デモ枠を使う。
+# 未知の施設 ID と、ヘッダが無いリクエストは拒否する。unscoped は使わない。
+FACILITY_ALLOWLIST = "demo-tempura-01:4:4:8:demo,sample-tempura-01:4:4:8:demo"
+ASK_TIMEOUT_MS = "12000"
+TRANSLATE_TIMEOUT_MS = "25000"
+SESSION_TTL_SEC = "43200"
+MAX_BODY_BYTES = "800000"
+TEXT_ONLY_MAX_BYTES = "32000"
+GEMINI_MODEL = "gemini-3.5-flash-lite"
+# IP を Durable Object の名前にそのまま入れないための混ぜ合わせ。秘密ではない。
+IP_HASH_SALT = "culturelens-ask-proxy-v1"
+# 空ならコード内の3オリジン（culturelens.jp / www / joe-wolf-woof.github.io）。
+# 上書きするときはカンマ区切りの完全一致。
+ALLOWED_ORIGINS = ""
+
+[[durable_objects.bindings]]
+name = "CAP_COUNTER"
+class_name = "CapCounter"
+
+# Free でも使えるのは SQLite バックエンドだけ。キーバリュー版の新規作成はしない。
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["CapCounter"]
