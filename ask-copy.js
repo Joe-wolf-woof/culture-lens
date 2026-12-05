@@ -130,7 +130,7 @@
       ko: '잠시 후 다시 시도해 주세요.',
     },
     ip_daily: {
-      ja: '本日の利用回数に達しました。明日またお試しください。',
+      ja: 'この接続の本日の利用回数に達しました。明日またお試しください。',
       en: "Today's limit for this connection has been reached. Please try again tomorrow.",
       zh: '今天这条连接的使用次数已用完。请明天再试。',
       ko: '오늘 이 연결의 이용 횟수에 도달했습니다. 내일 다시 시도해 주세요.',

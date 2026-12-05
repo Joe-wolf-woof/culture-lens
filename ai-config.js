@@ -13,6 +13,8 @@
   var DEFAULTS = {
     mode: 'direct',
     proxyBase: '',
+    // 誤り報告の受け口が kind:ask_answer を受理すると確認できるまで出さない。
+    reportAnswers: false,
   };
 
   function queryMode() {
@@ -26,7 +28,11 @@
 
   function current() {
     var mode = queryMode() || DEFAULTS.mode;
-    return { mode: mode === 'proxy' ? 'proxy' : 'direct', proxyBase: DEFAULTS.proxyBase || '' };
+    return {
+      mode: mode === 'proxy' ? 'proxy' : 'direct',
+      proxyBase: DEFAULTS.proxyBase || '',
+      reportAnswers: DEFAULTS.reportAnswers === true,
+    };
   }
 
   var api = { DEFAULTS: DEFAULTS, current: current };

@@ -40,6 +40,11 @@
   }
 
   function copy() { return global.CultureLensAskCopy; }
+
+  function reportsEnabled() {
+    var cfg = global.CultureLensAiConfig && global.CultureLensAiConfig.current && global.CultureLensAiConfig.current();
+    return !!(cfg && cfg.reportAnswers === true);
+  }
   function engine() { return global.CultureLensAskEngine; }
   function page() { return global.CultureLensPage || null; }
 
@@ -345,12 +350,14 @@
       end.textContent = t('depth_end');
       box.appendChild(end);
     }
-    var report = el('button', 'ask-report');
-    report.type = 'button';
-    report.dataset.action = 'report';
-    report.dataset.depth = String(turn.depth);
-    report.textContent = t('report_answer');
-    box.appendChild(report);
+    if (reportsEnabled()) {
+      var report = el('button', 'ask-report');
+      report.type = 'button';
+      report.dataset.action = 'report';
+      report.dataset.depth = String(turn.depth);
+      report.textContent = t('report_answer');
+      box.appendChild(report);
+    }
     return box;
   }
 
@@ -861,7 +868,9 @@
       if (turn.role === 'user') lines.push('Q: ' + turn.text);
       else lines.push('A: ' + (turn.answer_ja || turn.answer || ''));
     });
-    return lines.join('\n').slice(0, 4000);
+    var text = lines.join('\n');
+    if (text.length > 1800) text = text.slice(text.length - 1800);
+    return text;
   }
 
   function resolveAskTarget(input) {
@@ -1333,6 +1342,7 @@
     if (!status) return;
     if (phase) status.dataset.aiPhase = phase;
     else delete status.dataset.aiPhase;
+    delete status.dataset.statusKey;
     status.textContent = text;
   }
 
@@ -1357,6 +1367,7 @@
     var prevDisabled = buttons.map(function (b) { return b.disabled; });
     buttons.forEach(function (b) { b.disabled = true; });
     var p = page();
+    if (p && p.hideAiFailure) p.hideAiFailure();
     var field = document.getElementById('transcript');
     var transcript = field ? field.value.trim() : '';
     var frame = null;
@@ -1365,7 +1376,7 @@
     else if (p && p.hasStream && p.hasStream() && p.captureLive) frame = p.captureLive();
     var prompt = transcript;
     try {
-      var mod = await import('./engine/translate-engine.js');
+      var mod = await import('./engine/translate-engine.js?v=20261205-6');
       if (mod && mod.buildPrompt) prompt = mod.buildPrompt(transcript, lang());
     } catch (e) { /* プロンプトが取れなければ質問文だけを送る */ }
     var parts = [{ text: prompt }];

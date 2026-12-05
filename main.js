@@ -312,14 +312,24 @@ function loadPhotoFile(file) {
   const url = URL.createObjectURL(file);
   const img = new Image();
   img.onload = () => {
-    const scale = Math.min(1, 1280 / (img.naturalWidth || 1280));
+    const edge = 1024;
+    const w = img.naturalWidth || edge;
+    const h = img.naturalHeight || edge;
+    const scale = Math.min(1, edge / Math.max(w, h));
     const c = document.createElement('canvas');
-    c.width = Math.max(1, Math.round(img.naturalWidth * scale));
-    c.height = Math.max(1, Math.round(img.naturalHeight * scale));
+    c.width = Math.max(1, Math.round(w * scale));
+    c.height = Math.max(1, Math.round(h * scale));
     c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
     URL.revokeObjectURL(url);
-    const dataUrl = c.toDataURL('image/jpeg', 0.85);
-    const frame = { mimeType: 'image/jpeg', data: dataUrl.split(',')[1], bytes: Math.floor(dataUrl.length * 0.75) };
+    const encode = (quality) => {
+      const dataUrl = c.toDataURL('image/jpeg', quality);
+      const data = dataUrl.split(',')[1] || '';
+      return { dataUrl, frame: { mimeType: 'image/jpeg', data, bytes: Math.floor(data.length * 3 / 4) } };
+    };
+    let packed = encode(0.72);
+    if (packed.frame.bytes > 450000) packed = encode(0.55);
+    const dataUrl = packed.dataUrl;
+    const frame = packed.frame;
     const entry = { dataUrl, frame };
     addPhotoHistory(entry);
     showPhoto(entry);
@@ -2296,8 +2306,9 @@ window.CultureLensPage = {
   hasKey: () => hasApiKey(),
   showResult: (result) => renderResult(result),
   captureTranslateFrame: () => captureTranslateFrame(false),
-  noteTranslateSuccess: (result) => { trackAiGenerate(result); },
+  noteTranslateSuccess: (result) => { hideAiFailureGuidance(); trackAiGenerate(result); },
   noteTranslateFailure: (err) => { handleAiError(err); },
+  hideAiFailure: () => { hideAiFailureGuidance(); },
 };
 
 /* ピンのラベルと「見たものを聞く」を同じ配置で揃える。
