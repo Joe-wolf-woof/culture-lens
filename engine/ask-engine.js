@@ -40,7 +40,7 @@
     'やること:',
     '1. answer: 英語の答え（2〜4文）。',
     '2. answer_ja: 自然な日本語の答え（2〜4文）。',
-    '3. next_questions: 来訪者が、見ている物やその文脈について次に聞きたくなる短い質問を2〜3個。各要素は {"q":"英語","q_ja":"日本語"}。いまの答えと繋がっていること。来訪者の国や地域は聞かない。',
+    '3. next_questions: 来訪者が、見ている物やその文脈について次に聞きたくなる短い質問を2〜3個。各要素は {"q":"英語","q_ja":"日本語"}。いまの答えと繋がっていること。来訪者の国や地域は聞かない。各質問は、見ている対象そのものについて、それが何か／どう作られ・使われるか／なぜその形・見た目か、のいずれかを具体的に尋ねる。',
     '4. grounding: "registered"（登録情報だけで足りた）/ "ai"（登録情報を使っていない、または登録情報が無い）/ "both"（登録情報を優先し、一般知識や画像で補った）。',
     '5. scene_note: 画像に写っているものの短い説明（1〜2文）。深掘りで画像を再送しないときの文脈にする。画像が無いときは空文字。',
     '',
@@ -56,6 +56,7 @@
     '- 画面の字幕・拡張翻訳や、直前の回答を、文ごとそのまま書き写さない。',
     '- 文化同士や東西の広い比較をしない。「西洋の秋の装飾がイベントに偏りがちなのに対し、日本のディスプレイは」のような対比は書かない。日本での習慣はそれだけで述べ、「一般的に」「〜とされる」と留める。',
     '- 次の質問は、来訪者が見ている物について来訪者の側から聞く形にする。来訪者自身の国や地域は聞かない。「あなたの地域では」「in your region」「在你的国家」「당신의 지역에서는」のように相手の地元へ問い返さない。',
+    '- 次の質問は、見ている対象そのものについて、それが何か／どう作られ・使われるか／なぜその形・見た目か、のいずれかを具体的に尋ねる。来訪者への問い返し、来訪者の国・地域・文化の話、地域・国・文化をひとまとめにした比較の問い（「西洋では」「海外では」「in the West」「在西方」「서양에서는」など）は出さない。日本語・英語・中国語・韓国語のどれでも同じ。',
     '- ここまでの規則は、答えと次の質問が日本語・英語・中国語・韓国語のどれでも同じように適用する。',
     '',
     '必ず次のJSONだけを返す:',
@@ -126,8 +127,8 @@
     return { parts: parts, depth: depth, answerLang: lang, hadRegistered: !!registeredText };
   }
 
-  function pushChip(chips, q, qJa, qZh, qKo) {
-    if (chips.length >= 3) return;
+  function pushChip(chips, q, qJa, qZh, qKo, cap) {
+    if (chips.length >= (cap || 3)) return;
     var en = (q || '').trim();
     var ja = (qJa || '').trim();
     var zh = (qZh || '').trim();
@@ -136,17 +137,114 @@
     chips.push({ q: en || ja || zh || ko, q_ja: ja || en, q_zh: zh || en, q_ko: ko || en });
   }
 
+  /* ---------- 来訪者への問い返し・地域まとめの質問を落とすガード ----------
+     プロンプトで禁じても出てしまったものを、表示の前に落とす（または安全な問いに置き換える）。
+     (a) 来訪者への呼びかけ語と、地域・国の語の両方を含む
+     (b) 地域・国・文化をひとまとめにした比較の語を含む
+     のどちらかなら来訪者向け・地域まとめとみなす。 */
+  var ADDRESS_PATTERNS = [
+    /あなた|貴方|お客様|お客さん|君/,
+    /\b(?:you|your|yours)\b/i,
+    /你|您/,
+    /당신|여러분|(?:^|[^가-힣])너(?:희(?:들)?)?(?:의|는|가|도|를|네|에게)?(?![가-힣])/,
+  ];
+  var PLACE_PATTERNS = [
+    /地域|地元|土地|国|故郷|ふるさと|街|町|地方|お住まい/,
+    /\b(?:regions?|country|countries|hometown|home town|areas?|neighbou?rhoods?|where you live|back home|your home)\b/i,
+    /地区|家乡|国家|地方|当地|你们那里/,
+    /지역|고장|나라|국가|고향|동네/,
+  ];
+  var LUMP_PATTERNS = [
+    /西洋|東洋|欧米|西欧|海外では|外国では|アジアでは/,
+    /\bthe West\b|\bWestern\b|\bEastern\b|\bEast and West\b|\babroad\b|\bother countries\b|\bAsian\b/i,
+    /西方|东方|欧美|国外|外国/,
+    /서양|동양|서구|해외|외국/,
+  ];
+
+  function anyMatch(list, text) {
+    for (var i = 0; i < list.length; i++) if (list[i].test(text)) return true;
+    return false;
+  }
+
+  function isVisitorDirected(text) {
+    var s = String(text || '');
+    if (!s.trim()) return false;
+    if (anyMatch(ADDRESS_PATTERNS, s) && anyMatch(PLACE_PATTERNS, s)) return true;
+    return anyMatch(LUMP_PATTERNS, s);
+  }
+
+  function koTopic(name) {
+    var code = name.charCodeAt(name.length - 1);
+    if (code < 0xac00 || code > 0xd7a3) return '';
+    return (code - 0xac00) % 28 ? '은' : '는';
+  }
+
+  /* 対象名から作る安全な代替の質問3件（何か／どう作られ・使われるか／なぜこの形か）。来訪者には問い返さない。 */
+  function safeObjectChips(objectName) {
+    var name = String(objectName || '').replace(/\s+/g, ' ').trim();
+    if (!name) {
+      return [
+        { q: 'What is this?', q_ja: 'これは何ですか？', q_zh: '这个是什么？', q_ko: '이것은 무엇인가요?' },
+        { q: 'How is this made and used?', q_ja: 'これは、どのように作られ、使われますか？', q_zh: '这个是怎么做的，又是怎么用的？', q_ko: '이것은 어떻게 만들고, 어떻게 쓰나요?' },
+        { q: 'Why does this look the way it does?', q_ja: 'これは、なぜこの形（見た目）なのですか？', q_zh: '这个为什么是这个样子？', q_ko: '이것은 왜 이런 모양인가요?' },
+      ];
+    }
+    var topic = koTopic(name);
+    var ko = topic ? '‘' + name + '’' + topic + ' ' : '‘' + name + '’, 이것은 ';
+    return [
+      { q: 'What is “' + name + '”?', q_ja: '「' + name + '」は何ですか？', q_zh: '“' + name + '”是什么？', q_ko: ko + '무엇인가요?' },
+      { q: 'How is “' + name + '” made and used?', q_ja: '「' + name + '」は、どのように作られ、使われますか？', q_zh: '“' + name + '”是怎么做的，又是怎么用的？', q_ko: ko + '어떻게 만들고, 어떻게 쓰나요?' },
+      { q: 'Why does “' + name + '” look the way it does?', q_ja: '「' + name + '」は、なぜこの形（見た目）なのですか？', q_zh: '“' + name + '”为什么是这个样子？', q_ko: ko + '왜 이런 모양인가요?' },
+    ];
+  }
+
+  function chipKey(lang) {
+    if (lang === 'ja') return 'q_ja';
+    if (lang === 'zh') return 'q_zh';
+    if (lang === 'ko') return 'q_ko';
+    return 'q';
+  }
+
+  /* 来訪者向け・地域まとめの問いなら、対象についての安全な問い（何ですか）に置き換える。 */
+  function guardQuestion(text, objectName, lang) {
+    if (!isVisitorDirected(text)) return text;
+    return safeObjectChips(objectName)[0][chipKey(lang)];
+  }
+
+  function chipIsVisitorDirected(chip) {
+    return isVisitorDirected(chip.q) || isVisitorDirected(chip.q_ja) || isVisitorDirected(chip.q_zh) || isVisitorDirected(chip.q_ko);
+  }
+
+  function sameChip(a, b) {
+    return sameQ(a.q, b.q) || sameQ(a.q_ja, b.q_ja) || sameQ(a.q_zh, b.q_zh) || sameQ(a.q_ko, b.q_ko);
+  }
+
   function normalizeAskResult(raw, meta) {
     raw = raw || {};
     meta = meta || {};
-    var chips = [];
+    var all = [];
     var list = Array.isArray(raw.next_questions) ? raw.next_questions : [];
     list.forEach(function (item) {
-      if (typeof item === 'string') pushChip(chips, item, item);
-      else if (item) pushChip(chips, item.q || item.en || '', item.q_ja || item.ja || '', item.q_zh || '', item.q_ko || '');
+      if (typeof item === 'string') pushChip(all, item, item, '', '', Infinity);
+      else if (item) pushChip(all, item.q || item.en || '', item.q_ja || item.ja || '', item.q_zh || '', item.q_ko || '', Infinity);
     });
-    if (!chips.length && (raw.next_question || raw.next_question_ja)) {
-      pushChip(chips, raw.next_question || '', raw.next_question_ja || '');
+    if (!all.length && (raw.next_question || raw.next_question_ja)) {
+      pushChip(all, raw.next_question || '', raw.next_question_ja || '', '', '', Infinity);
+    }
+    var chips = [];
+    var dropped = 0;
+    all.forEach(function (chip) {
+      if (chipIsVisitorDirected(chip)) { dropped++; return; }
+      if (chips.length < 3) chips.push(chip);
+    });
+    if (dropped) {
+      var room = Math.min(dropped, 3 - chips.length);
+      safeObjectChips(meta.objectName).forEach(function (safe) {
+        if (room <= 0) return;
+        for (var i = 0; i < chips.length; i++) if (sameChip(chips[i], safe)) return;
+        chips.push(safe);
+        room--;
+      });
     }
     var grounding = raw.grounding === 'registered' || raw.grounding === 'both' || raw.grounding === 'ai' ? raw.grounding : '';
     if (!meta.hadRegistered) grounding = 'ai';
@@ -184,16 +282,16 @@
   );
   var SAMPLE_SUBJECTS = {
     bear: packSubject(LQ(
-      'あなたの土地の土産で、実際より古いものだと勘違いされがちなものは何ですか？',
-      'Which souvenir from your home is mistaken for something older than it is?',
-      '你家乡的伴手礼里，哪一种常被看成比实际更古老的东西？',
-      '당신 고장의 기념품 가운데, 실제보다 오래된 것으로 오해받기 쉬운 것은 무엇인가요?'
+      'この木彫りの熊は、いつ頃、どこで作られ始めたのですか？',
+      'When and where did carved bears like this one begin to be made?',
+      '这只木雕熊，大约是什么时候、在哪里开始做的？',
+      '이 나무 곰은 언제쯤, 어디에서 만들기 시작했나요?'
     ), [
-      ['あなたの土地の土産で、実際より古いものだと勘違いされがちなものは何ですか？', 'Which souvenir from your home is mistaken for something older than it is?', '你家乡的伴手礼里，哪一种常被看成比实际更古老的东西？', '당신 고장의 기념품 가운데, 실제보다 오래된 것으로 오해받기 쉬운 것은 무엇인가요?',
-        'これは八雲の木彫り熊の例示です。始まりの一つとされる八雲では、農家の冬の仕事として彫られた、と伝えられています。',
-        'This example is the Yakumo carved bear. In Yakumo, said to be one of the places it began, it is told that farmers carved bears as winter work.',
-        '这是八云木雕熊的示例。在被认为是起源地之一的八云，据说农家把它当作冬天的活计来雕。',
-        '이것은 야쿠모 나무 곰의 예시입니다. 시작된 곳 가운데 하나로 알려진 야쿠모에서는, 농가가 겨울 일로 깎았다고 전해집니다.', [1, 2]],
+      ['この木彫りの熊は、いつ頃、どこで作られ始めたのですか？', 'When and where did carved bears like this one begin to be made?', '这只木雕熊，大约是什么时候、在哪里开始做的？', '이 나무 곰은 언제쯤, 어디에서 만들기 시작했나요?',
+        '木彫り熊の土産は、1920年代の北海道・八雲町が始まりの一つとされます。「始まりの一つ」なので、八雲だけが始まりだとは言い切れません。',
+        'Carved-bear souvenirs are said to have one of their starting points in the town of Yakumo, Hokkaido, in the 1920s. Since Yakumo is called one of the starting points, it cannot be said to be the only one.',
+        '木雕熊伴手礼，一般认为1920年代的北海道八云町是起源地之一。既然说是“之一”，就不能断定只有八云是起源。',
+        '나무 곰 기념품은 1920년대 홋카이도의 야쿠모 마을이 시작된 곳 가운데 하나로 알려져 있습니다. ‘가운데 하나’이므로, 야쿠모만이 시작이었다고는 단정하기 어렵습니다.', [1, 2]],
       ['八雲の木彫り熊は、だれが彫ったのですか？', 'Who is said to have carved the Yakumo bear?', '据说是谁雕了八云的木雕熊？', '야쿠모의 나무 곰은 누가 깎았다고 하나요?',
         '彫った人は、八雲の農家の人たちだった、とされます。名前の残る特定の一人、という例ではありません。',
         'The carvers are said to have been farming households in Yakumo. This example is not one named person.',
@@ -226,16 +324,16 @@
         '정면을 이쪽에 두고 연어가 보이게 놓는 방식이 알려져 있습니다. 정해진 예법의 예는 아닙니다.', []],
     ]),
     tea: packSubject(LQ(
-      'お客様のために用意するもので、手間が見えないようにしているものは何ですか？',
-      'What do you prepare for a guest so that the effort stays almost invisible?',
-      '你为客人准备的东西里，哪一种是把功夫藏起来的？',
-      '손님을 위해 준비하면서, 수고가 보이지 않게 하는 것은 무엇인가요?'
+      'この抹茶は、どうやって点てるのですか？',
+      'How is this matcha whisked?',
+      '这碗抹茶是怎么点的？',
+      '이 말차는 어떻게 치나요?'
     ), [
-      ['お客様のために用意するもので、手間が見えないようにしているものは何ですか？', 'What do you prepare for a guest so that the effort stays almost invisible?', '你为客人准备的东西里，哪一种是把功夫藏起来的？', '손님을 위해 준비하면서, 수고가 보이지 않게 하는 것은 무엇인가요?',
-        'これは抹茶の例示です。茶筅で点てる手前は、客の前では静かに進むものとされます。',
-        'This example is matcha. Whisking the tea is said to proceed quietly in front of the guest.',
-        '这是抹茶的示例。用茶筅点茶的步骤，一般认为是在客人面前安静进行的。',
-        '이것은 말차의 예시입니다. 차선으로 치는 절차는 손님 앞에서는 조용히 진행된다고 합니다.', [1, 2]],
+      ['この抹茶は、どうやって点てるのですか？', 'How is this matcha whisked?', '这碗抹茶是怎么点的？', '이 말차는 어떻게 치나요?',
+        '抹茶は、湯に浸して出すのではなく、茶碗の中で茶筅を使って点てる、とされます。点てる手前は、客の前で静かに進むものとされます。',
+        'Matcha is said to be whisked with a bamboo whisk in the bowl, not steeped in water. The preparation is said to proceed quietly in front of the guest.',
+        '一般认为抹茶不是泡出来的，而是在茶碗里用茶筅点出来的。点茶的步骤，一般认为是在客人面前安静进行的。',
+        '말차는 물에 우려내는 것이 아니라, 찻잔 안에서 차선으로 친다고 합니다. 치는 절차는 손님 앞에서 조용히 진행된다고 합니다.', [1, 2]],
       ['茶碗は、なぜ飲む前に回すのですか？', 'Why turn the tea bowl before you drink?', '为什么喝茶前要转动茶碗？', '찻잔은 왜 마시기 전에 돌리나요?',
         '茶碗を回すのは、正面を避けて口をつけるため、と説明されることが多いです。',
         'Turning the bowl is often explained as a way to drink away from the front.',
@@ -268,16 +366,16 @@
         '팔팔 끓인 물을 그대로 쓰지 않는다고 하는 경우가 많습니다. 한 번 식힌 물로 친다고 설명됩니다.', []],
     ]),
     sushi: packSubject(LQ(
-      '家で手づかみにする食べものは、何ですか？',
-      'When you eat with your hands at home, which food is it?',
-      '在家里用手拿着吃的食物是什么？',
-      '집에서 손으로 집어 먹는 음식은 무엇인가요?'
+      'この寿司は、どういう食べものですか？',
+      'What kind of food is this sushi?',
+      '这份寿司是什么样的食物？',
+      '이 초밥은 어떤 음식인가요?'
     ), [
-      ['家で手づかみにする食べものは、何ですか？', 'When you eat with your hands at home, which food is it?', '在家里用手拿着吃的食物是什么？', '집에서 손으로 집어 먹는 음식은 무엇인가요?',
-        'これは寿司の例示です。主は酢飯で、魚は冷たく、ご飯は人肌が目安だとされます。',
-        'This example is sushi. The main part is said to be the vinegared rice, with cool fish and rice near body temperature.',
-        '这是寿司的示例。一般认为主角是醋饭，鱼是凉的，米饭接近体温。',
-        '이것은 초밥의 예시입니다. 주된 것은 초밥밥이고, 생선은 차갑고 밥은 체온 정도가 기준이라고 합니다.', [1, 2]],
+      ['この寿司は、どういう食べものですか？', 'What kind of food is this sushi?', '这份寿司是什么样的食物？', '이 초밥은 어떤 음식인가요?',
+        '寿司は、酢で味をつけたご飯に、魚の一切れをのせた食べものだとされます。魚は冷たく、ご飯は人肌が目安だとされます。',
+        'Sushi is said to be vinegared rice with a slice of fish on top. The fish is said to be cool, with the rice near body temperature.',
+        '寿司一般被看作在用醋调味的米饭上放一片鱼的食物。一般认为鱼是凉的，米饭接近体温。',
+        '초밥은 식초로 간을 한 밥 위에 생선 한 점을 올린 음식이라고 합니다. 생선은 차갑고, 밥은 체온 정도가 기준이라고 합니다.', [1, 2]],
       ['寿司では、なぜご飯が主なのですか？', 'Why is the rice said to be the main part of sushi?', '为什么说寿司里米饭才是主体？', '초밥에서는 왜 밥이 주된 것이라고 하나요?',
         '寿司の名は酢を合わせた飯に由来する、と説明されます。魚は上にのせるもの、とされます。',
         'The name is explained as coming from the vinegared rice. The fish is said to be what sits on top.',
@@ -310,16 +408,16 @@
         '한 입에 먹을 수 있는 크기로 쥔다고 하는 경우가 많습니다. 이 예시는 그 기준에 대한 이야기입니다.', []],
     ]),
     shrine: packSubject(LQ(
-      '入る前に、一拍おく場所はどこですか？',
-      'Where do you pause for a moment before you go in?',
-      '进门之前，你会在哪里停一下？',
-      '들어가기 전에 한박자 멈추는 곳은 어디인가요?'
+      'この鳥居は、何のためにあるのですか？',
+      'What is this torii for?',
+      '这座鸟居是做什么用的？',
+      '이 도리이는 무엇을 위해 있나요?'
     ), [
-      ['入る前に、一拍おく場所はどこですか？', 'Where do you pause for a moment before you go in?', '进门之前，你会在哪里停一下？', '들어가기 전에 한박자 멈추는 곳은 어디인가요?',
-        'これは神社の例示です。鳥居の下では端を歩き、参道の真ん中は空ける、とされます。',
-        'This example is a shrine. Under the torii, people are said to walk along the side and leave the middle of the path open.',
-        '这是神社的示例。一般认为在鸟居下靠边走，把参道中间空出来。',
-        '이것은 신사의 예시입니다. 도리이 아래에서는 가장자리로 걷고, 참배길의 한가운데는 비운다고 합니다.', [1, 2]],
+      ['この鳥居は、何のためにあるのですか？', 'What is this torii for?', '这座鸟居是做什么用的？', '이 도리이는 무엇을 위해 있나요?',
+        '鳥居は、神社の境内の入り口を示す門だとされます。鳥居の下では端を歩き、参道の真ん中は空ける、とされます。',
+        'The torii is said to be the gate that marks the entrance to the shrine grounds. Under it, people are said to walk along the side and leave the middle of the path open.',
+        '鸟居被看作标示神社境内入口的门。一般认为在鸟居下靠边走，把参道中间空出来。',
+        '도리이는 신사 경내의 입구를 나타내는 문이라고 합니다. 도리이 아래에서는 가장자리로 걷고, 참배길의 한가운데는 비운다고 합니다.', [1, 2]],
       ['神社の参道は、なぜ真ん中を空けるのですか？', 'Why leave the middle of the shrine path open?', '为什么神社的参道要空出中间？', '신사의 참배길은 왜 한가운데를 비우나요?',
         '真ん中は神の通り道だとされるため、人は端を歩く、と説明されます。',
         'The middle is said to be the deity’s path, so people are explained as walking at the side.',
@@ -340,7 +438,7 @@
         'The coin is said to go in the box in front of the hall. This example does not set a correct amount.',
         '一般认为赛钱放进拜殿前的箱子。这个示例没有规定一个正确的金额。',
         '새전은 배전 앞의 상자에 넣는다고 합니다. 금액에 정해진 옳음이 있는 예는 아닙니다.', []],
-      ['手を清める場所は、何と呼ばれますか？', 'What is the place for washing your hands called?', '洗手的地方叫什么？', '손을 씻는 곳은 무엇이라고 부르나요?',
+      ['手を清める場所は、何と呼ばれますか？', 'What is the place for washing hands called?', '洗手的地方叫什么？', '손을 씻는 곳은 무엇이라고 부르나요?',
         '手水舎で手と口を清める、とされる流れです。やり方は場所によって案内が違います。',
         'The flow is said to be washing hands and mouth at the water basin. The instructions differ by place.',
         '一般的流程是在手水舍洗手和漱口。具体做法每个地方的说明不一样。',
@@ -352,16 +450,16 @@
         '경내라도 건물 안이나 제례 옆은 거절될 수 있다고 합니다. 안내문을 보는 예입니다.', []],
     ]),
     wagashi: packSubject(LQ(
-      '家にある菓子で、特定の月と結びついているものは何ですか？',
-      'Which sweet at home is tied to a particular month?',
-      '家里的点心里，哪一种和一个特定的月份连在一起？',
-      '집에 있는 과자 가운데, 특정한 달과 연결된 것은 무엇인가요?'
+      'この和菓子は、どういうお菓子ですか？',
+      'What kind of sweet is this wagashi?',
+      '这块和菓子是什么样的点心？',
+      '이 화과자는 어떤 과자인가요?'
     ), [
-      ['家にある菓子で、特定の月と結びついているものは何ですか？', 'Which sweet at home is tied to a particular month?', '家里的点心里，哪一种和一个特定的月份连在一起？', '집에 있는 과자 가운데, 특정한 달과 연결된 것은 무엇인가요?',
-        'これは和菓子の例示です。形は季節を写し、味の前に月が目に入るよう作る、とされます。',
-        'This example is wagashi. The shape is said to picture the season, so you see the month before you taste it.',
-        '这是和菓子的示例。一般认为形状摹写季节，让人在尝味之前先看见这个月。',
-        '이것은 화과자의 예시입니다. 모양은 계절을 담고, 맛보다 먼저 달이 눈에 들어오게 만든다고 합니다.', [1, 2]],
+      ['この和菓子は、どういうお菓子ですか？', 'What kind of sweet is this wagashi?', '这块和菓子是什么样的点心？', '이 화과자는 어떤 과자인가요?',
+        '和菓子は、季節を形に写した小さな菓子だとされます。味の前に、今の月が目に入るように作る、とされます。',
+        'Wagashi is said to be a small sweet shaped to picture the season. It is said to be made so that the month is seen before it is tasted.',
+        '和菓子一般被看作把季节做成形状的小点心。据说做法是让人在尝味之前先看见这个月。',
+        '화과자는 계절을 모양으로 담은 작은 과자라고 합니다. 맛보다 먼저 지금의 달이 눈에 들어오게 만든다고 합니다.', [1, 2]],
       ['和菓子の形は、なぜ月ごとに変わるのですか？', 'Why does the sweet’s shape change each month?', '为什么和菓子的形状每个月都变？', '화과자의 모양은 왜 달마다 바뀌나요?',
         'その月の花や景色を形にする、とされるためです。一年中同じ形、という例ではありません。',
         'It is said to take the shape of that month’s flower or view. This example is not one shape for the whole year.',
@@ -394,16 +492,16 @@
         '다음 계절을 조금 이르게 보여주는 뜻이라고 합니다. 지금의 달만 담는 예는 아닙니다.', []],
     ]),
     izakaya: packSubject(LQ(
-      '何を頼むか決める前に、テーブルへ先に来るものは何ですか？',
-      'What is the first thing that arrives at your table before you have chosen?',
-      '在你决定点什么之前，最先到桌上的是什么？',
-      '무엇을 시킬지 정하기 전에, 테이블에 먼저 오는 것은 무엇인가요?'
+      '席に着くと先に出てくるこの小皿は、何ですか？',
+      'What is this small dish that comes out first, right after sitting down?',
+      '一坐下就先端上来的这个小碟，是什么？',
+      '자리에 앉으면 먼저 나오는 이 작은 접시는 무엇인가요?'
     ), [
-      ['何を頼むか決める前に、テーブルへ先に来るものは何ですか？', 'What is the first thing that arrives at your table before you have chosen?', '在你决定点什么之前，最先到桌上的是什么？', '무엇을 시킬지 정하기 전에, 테이블에 먼저 오는 것은 무엇인가요?',
-        'これは居酒屋の例示です。頼む前に小さなお皿が出て、席に着いた合図になる、とされる店があります。',
-        'This example is an izakaya. Some places are said to bring a small plate before you order, as the sign that the seat is yours.',
-        '这是居酒屋的示例。有的店据说会在点单前先上一小碟，当作坐下的信号。',
-        '이것은 이자카야의 예시입니다. 시키기 전에 작은 접시가 나와, 자리에 앉았다는 신호가 된다고 하는 가게가 있습니다.', [1, 2]],
+      ['席に着くと先に出てくるこの小皿は、何ですか？', 'What is this small dish that comes out first, right after sitting down?', '一坐下就先端上来的这个小碟，是什么？', '자리에 앉으면 먼저 나오는 이 작은 접시는 무엇인가요?',
+        'この小皿は、居酒屋で席に着くと注文の前に出る一皿で、お通しと呼ばれる、とされます。席に着いた合図になる、とされる店があります。',
+        'This small dish is said to be the otōshi, the plate an izakaya brings after sitting down and before ordering. Some places are said to serve it as the sign that the seat is taken.',
+        '这一小碟据说叫“お通し”（otōshi），是居酒屋在客人坐下后、点单前先上的一碟。有的店据说把它当作坐下的信号。',
+        '이 작은 접시는 이자카야에서 자리에 앉으면 주문 전에 나오는 한 접시로, 오토시라고 부른다고 합니다. 자리에 앉았다는 신호가 된다고 하는 가게가 있습니다.', [1, 2]],
       ['居酒屋の最初の一皿は、無料ですか？', 'Is the first izakaya plate free?', '居酒屋的第一碟是免费的吗？', '이자카야의 첫 접시는 무료인가요?',
         '無料の店も、代金に入る店もある、とされます。この例示では、確認してから手をつける話です。',
         'Some places are said to include it free, and some to charge. This example is about asking before you start.',
@@ -648,13 +746,13 @@
     if (opts.demo) {
       var sample = demoAnswer(opts.question || '', depth, opts.sampleId);
       if (built.hadRegistered && sample.grounding === 'ai' && /天丼|tendon|丼/.test(opts.question || '')) sample.grounding = 'both';
-      return normalizeAskResult(sample, { hadRegistered: built.hadRegistered, source: 'demo' });
+      return normalizeAskResult(sample, { hadRegistered: built.hadRegistered, source: 'demo', objectName: opts.objectName });
     }
     var transport = global.CultureLensTransport;
     if (transport && transport.mode() === 'proxy') {
       var data = await transport.postProxy('ask', { facilityId: opts.facilityId, depth: depth }, [{ role: 'user', parts: built.parts }]);
       var parsedProxy = transport.parseGemini(data);
-      return normalizeAskResult(parsedProxy, { hadRegistered: built.hadRegistered, source: parsedProxy.source || 'gemini (proxy)' });
+      return normalizeAskResult(parsedProxy, { hadRegistered: built.hadRegistered, source: parsedProxy.source || 'gemini (proxy)', objectName: opts.objectName });
     }
     var key = getApiKey();
     if (!key) {
@@ -663,7 +761,7 @@
       throw missing;
     }
     var parsed = await callDirect(key, built.parts);
-    return normalizeAskResult(parsed, { hadRegistered: built.hadRegistered, source: parsed.source });
+    return normalizeAskResult(parsed, { hadRegistered: built.hadRegistered, source: parsed.source, objectName: opts.objectName });
   }
 
   var api = {
@@ -675,6 +773,9 @@
     buildRegisteredText: buildRegisteredText,
     buildAskParts: buildAskParts,
     normalizeAskResult: normalizeAskResult,
+    isVisitorDirected: isVisitorDirected,
+    safeObjectChips: safeObjectChips,
+    guardQuestion: guardQuestion,
     demoAnswer: demoAnswer,
     chipsForDepth: chipsForDepth,
     subjectFor: subjectFor,

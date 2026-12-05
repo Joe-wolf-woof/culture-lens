@@ -5,7 +5,7 @@
  * 出力: 字幕 + Three.js 空間タグピン
  */
 import * as THREE from 'three';
-import { extendedTranslate, getApiKey, setApiKey, hasApiKey, pickDemoSample } from './engine/translate-engine.js?v=20261205-7';
+import { extendedTranslate, getApiKey, setApiKey, hasApiKey, pickDemoSample } from './engine/translate-engine.js?v=20261205-9';
 
 const $ = (id) => document.getElementById(id);
 const video = $('camera');
@@ -1978,8 +1978,20 @@ function renderTexts() {
   if (r.cultural_gap || r.curiosity_hook) {
     $('gap-box').classList.remove('hidden');
     $('gap-text').textContent = fieldText(r, 'cultural_gap');
-    $('hook-text').textContent = fieldText(r, 'curiosity_hook');
+    $('hook-text').textContent = guardedHook(r);
   }
+}
+
+// AIが来訪者への問い返しや地域まとめの問いを返したときは、最初のタグの対象についての問いに置き換える。
+// 質問ボタン（ask-sheet.js）は hook-text の表示を読むので、送る質問もこの文に揃う
+function guardedHook(r) {
+  const hook = fieldText(r, 'curiosity_hook');
+  const guard = window.CultureLensAskEngine;
+  if (!guard || !guard.isVisitorDirected || !guard.isVisitorDirected(hook)) return hook;
+  const first = (r.tags || [])[0];
+  const name = first ? tagTitle(first) : '';
+  const key = { ja: 'q_ja', zh: 'q_zh', ko: 'q_ko' }[resultLang] || 'q';
+  return guard.safeObjectChips(name)[0][key];
 }
 
 // 文化タグパネルの見出し・空状態・ギャップ／フックの見出し（R24、V3）: 以前は日本語固定。既存の4言語キーで出す

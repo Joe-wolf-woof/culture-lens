@@ -1061,6 +1061,7 @@
         registeredText: registeredText(),
         priorText: depth >= 2 ? priorText() : '',
         facilityId: p && p.facilityId ? p.facilityId() : '',
+        objectName: state.objectName || '',
       });
       state.turns.push({
         role: 'assistant',
@@ -1379,7 +1380,7 @@
     else if (p && p.hasStream && p.hasStream() && p.captureLive) frame = p.captureLive();
     var prompt = transcript;
     try {
-      var mod = await import('./engine/translate-engine.js?v=20261205-7');
+      var mod = await import('./engine/translate-engine.js?v=20261205-9');
       if (mod && mod.buildPrompt) prompt = mod.buildPrompt(transcript, lang());
     } catch (e) { /* プロンプトが取れなければ質問文だけを送る */ }
     var parts = [{ text: prompt }];

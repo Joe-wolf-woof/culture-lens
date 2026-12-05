@@ -70,6 +70,10 @@ const CAPTION_WRITING_RULES = `
 - 一般的な習慣は「一般的に」や「〜とされる」のようにぼかして書く。
 - 文化全体や東西の比較はしない。
 - curiosity_hook は、見えているものについて来訪者が尋ねる問いにする。来訪者自身の国や地域について尋ねない。
+- curiosity_hook は、見えている対象そのものについての具体的な問いにする。許すのは、それが何か／どう作られ・使われるか／なぜその形・見た目なのか、の3種類だけ。
+- curiosity_hook を来訪者に問い返す形（「あなたの〜では」「あなたは〜しますか」「your」「you」「你」「당신」など）にしない。
+- curiosity_hook を、地域・国・文化をひとまとめにした比較の問い（「あなたの地域のカフェでは」「西洋では／日本では」「海外では」）にしない。
+- 悪い例: 「あなたの地域のカフェでは、季節の移り変わりをどう取り入れていますか？」 良い例: 「この手編みのかぼちゃは、何でできていますか？」
 - 語り口はあたたかく保つ。事実を断定する大げさな比喩は使わない。
 `.trim();
 
@@ -81,8 +85,8 @@ export const EXTENDED_TRANSLATION_PROMPT = `
 1. literal_translation: 語り手の言葉の忠実な英訳。言葉がない場合は空文字にする。
 2. extended_translation: 感情と文脈が伝わる英語の字幕（2文以内）。語り手の声の温度を残すこと。ただし下記の【事実の扱い】と【画面に書くこと】を厳守すること。
 3. tags: 画像の中のモノ・風景について2〜4個。各タグには、その文化でそれが大切な理由（why_it_matters）を含める。x,y は画像内の位置（0〜1）。
-4. cultural_gap: 見えているものについて、受け手が最も驚く点を「1つだけ」選んで書く。広い東西比較にはしない。
-5. curiosity_hook: 見えているものについて、来訪者が次に尋ねたくなる「問い」を1文で。来訪者自身の国や地域の話は聞かない。
+4. cultural_gap: 見えているものについて、受け手が最も驚く点を「1つだけ」選んで書く。広い東西比較にはしない。問いの形にはしない。
+5. curiosity_hook: 見えているものについて、来訪者が次に尋ねたくなる「問い」を1文で。来訪者自身の国や地域の話は聞かない。見えている対象そのものについての具体的な問い（それが何か／どう作られ・使われるか／なぜその形・見た目か）にし、来訪者への問い返しや、地域・国・文化をひとまとめにした比較の問いにしない。
 6. speaker_emotion: 語り手の感情を英語1語＋短い根拠。言葉がない場合は推定せず、空文字にする。
 7. 日本語版: 英語フィールドそれぞれに対応する自然な日本語版も返す。literal_translation_ja は literal_translation に対応する日本語（語り手の言葉を整えた文でよい）。extended_translation_ja は extended_translation の感情と文脈を保った日本語（字幕調、2文以内）。tags の各要素には title_ja / description_ja / why_it_matters_ja を付ける。cultural_gap_ja / curiosity_hook_ja も同様に付ける。日本語版にも【事実の扱い】と【画面に書くこと】を厳守すること（英語版にない来歴や事情を日本語版で足さない）。
 
@@ -119,8 +123,8 @@ function buildTargetLangPrompt(lang) {
 1. literal_translation: 語り手の言葉の忠実な${name}訳。言葉がない場合は空文字にする。
 2. extended_translation: 感情と文脈が伝わる${name}の字幕（2文以内）。語り手の声の温度を残すこと。ただし下記の【事実の扱い】と【画面に書くこと】を厳守すること。
 3. tags: 画像の中のモノ・風景について2〜4個。各タグには、その文化でそれが大切な理由（why_it_matters）を含める。x,y は画像内の位置（0〜1）。
-4. cultural_gap: 見えているものについて、受け手が最も驚く点を「1つだけ」選んで書く。広い東西比較にはしない。
-5. curiosity_hook: 見えているものについて、来訪者が次に尋ねたくなる「問い」を1文で。来訪者自身の国や地域の話は聞かない。
+4. cultural_gap: 見えているものについて、受け手が最も驚く点を「1つだけ」選んで書く。広い東西比較にはしない。問いの形にはしない。
+5. curiosity_hook: 見えているものについて、来訪者が次に尋ねたくなる「問い」を1文で。来訪者自身の国や地域の話は聞かない。見えている対象そのものについての具体的な問い（それが何か／どう作られ・使われるか／なぜその形・見た目か）にし、来訪者への問い返しや、地域・国・文化をひとまとめにした比較の問いにしない。
 6. speaker_emotion: 語り手の感情を${name}で1語＋短い根拠。言葉がない場合は推定せず、空文字にする。
 
 【事実の扱い（最重要）】
@@ -190,10 +194,10 @@ export const MOCK_RESULT = {
   cultural_gap_ja: '鮭をくわえた熊は、大昔からの形だと思い込みやすい。土産の定番になったのは、戦後のこととされる。',
   cultural_gap_zh: '衔着鲑鱼的熊，容易被当成自古就有的样子。一般认为，它成为伴手礼的经典是在二战以后。',
   cultural_gap_ko: '연어를 문 곰은 아주 오래된 형태로 여기기 쉽다. 기념품의 대표적인 모습이 된 것은 제2차 세계대전 이후로 알려져 있다.',
-  curiosity_hook: 'Which souvenir from your home is mistaken for something older than it is?',
-  curiosity_hook_ja: 'あなたの土地の土産で、実際より古いものだと勘違いされがちなものは何ですか？',
-  curiosity_hook_zh: '你家乡的伴手礼里，哪一种常被看成比实际更古老的东西？',
-  curiosity_hook_ko: '당신 고장의 기념품 가운데, 실제보다 오래된 것으로 오해받기 쉬운 것은 무엇인가요?',
+  curiosity_hook: 'When and where did carved bears like this one begin to be made?',
+  curiosity_hook_ja: 'この木彫りの熊は、いつ頃、どこで作られ始めたのですか？',
+  curiosity_hook_zh: '这只木雕熊，大约是什么时候、在哪里开始做的？',
+  curiosity_hook_ko: '이 나무 곰은 언제쯤, 어디에서 만들기 시작했나요?',
   source: 'mock',
 };
 
@@ -228,8 +232,8 @@ const DEMO_SAMPLES = [
       ],
       cultural_gap: 'In a tea gathering the host’s work is meant to look effortless, so guests notice the care only if they slow down.',
       cultural_gap_ja: '茶の席では、もてなす側の手間が見えないのがよいとされる。客は、ゆっくりしたときだけそれに気づく。',
-      curiosity_hook: 'What do you prepare for a guest so that the effort stays almost invisible?',
-      curiosity_hook_ja: 'お客様のために用意するもので、手間が見えないようにしているものは何ですか？',
+      curiosity_hook: 'How is this matcha whisked?',
+      curiosity_hook_ja: 'この抹茶は、どうやって点てるのですか？',
       source: 'mock',
     },
   },
@@ -250,8 +254,8 @@ const DEMO_SAMPLES = [
       ],
       cultural_gap: 'Soy sauce is for the fish, not for soaking the rice. Dipping the rice side makes the piece fall apart.',
       cultural_gap_ja: '醤油は魚につける。ご飯の側を浸すと、握りがほどける。',
-      curiosity_hook: 'When you eat with your hands at home, which food is it?',
-      curiosity_hook_ja: '家で手づかみにする食べものは、何ですか？',
+      curiosity_hook: 'What kind of food is this sushi?',
+      curiosity_hook_ja: 'この寿司は、どういう食べものですか？',
       source: 'mock',
     },
   },
@@ -272,8 +276,8 @@ const DEMO_SAMPLES = [
       ],
       cultural_gap: 'A shrine visit is a short greeting — bow, offer a coin, bow again — not a guided tour of the buildings.',
       cultural_gap_ja: '参拝は短い挨拶だ。礼をして銭を入れ、また礼をする。建物の見学が目的ではない。',
-      curiosity_hook: 'Where do you pause for a moment before you go in?',
-      curiosity_hook_ja: '入る前に、一拍おく場所はどこですか？',
+      curiosity_hook: 'What is this torii for?',
+      curiosity_hook_ja: 'この鳥居は、何のためにあるのですか？',
       source: 'mock',
     },
   },
@@ -294,8 +298,8 @@ const DEMO_SAMPLES = [
       ],
       cultural_gap: 'These sweets are often barely sweet by comparison with a dessert course. They are eaten with unsweetened tea.',
       cultural_gap_ja: '菓子そのものの甘さは、食後の甘い皿に比べると控えめなことが多い。甘くしないお茶と一緒に食べる。',
-      curiosity_hook: 'Which sweet at home is tied to a particular month?',
-      curiosity_hook_ja: '家にある菓子で、特定の月と結びついているものは何ですか？',
+      curiosity_hook: 'What kind of sweet is this wagashi?',
+      curiosity_hook_ja: 'この和菓子は、どういうお菓子ですか？',
       source: 'mock',
     },
   },
@@ -316,8 +320,8 @@ const DEMO_SAMPLES = [
       ],
       cultural_gap: 'The first plate is not a free appetizer. Its price is often added as a small seat charge.',
       cultural_gap_ja: '最初の一皿は無料のお通しではない。代金が席料として少額ついていることが多い。',
-      curiosity_hook: 'What is the first thing that arrives at your table before you have chosen?',
-      curiosity_hook_ja: '何を頼むか決める前に、テーブルへ先に来るものは何ですか？',
+      curiosity_hook: 'What is this small dish that comes out first, right after sitting down?',
+      curiosity_hook_ja: '席に着くと先に出てくるこの小皿は、何ですか？',
       source: 'mock',
     },
   },
