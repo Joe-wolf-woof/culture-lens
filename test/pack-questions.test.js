@@ -184,3 +184,39 @@ test('pack_version and updated_at in each pack match the manifest', () => {
     assert.equal(pack.updated_at, entry.updated_at, entry.facility_id);
   });
 });
+
+/* TENDN5（天ぷら まるや の天丼）の「タレはなぜ甘辛い」の回答が言う材料と継ぎ足しは、パックのタレのタグに書いてある。
+   回答とパックがずれないように、4言語の回答の語と、その言語で表示するパック本文（zh/ko は既定言語へのフォールバック）を照らす。 */
+test('TENDN5: the tare answer only names what the pack tare tag says (soy sauce, mirin, dashi, topped up)', () => {
+  const pack = readJson('demo-tempura-01.json');
+  const spot = pack.spots.find((s) => s.qr_code === 'TENDN5');
+  const CONCEPTS = [
+    { ja: /醤油/, en: /soy sauce/i, zh: /酱油/, ko: /간장/ },
+    { ja: /みりん/, en: /\bmirin\b/i, zh: /味醂/, ko: /미림/ },
+    { ja: /出汁/, en: /\bdashi\b/i, zh: /高汤/, ko: /다시/ },
+    { ja: /継ぎ足/, en: /\btopp(ed|ing)[ -]up\b/i, zh: /添加/, ko: /덧부어/ },
+  ];
+  const row = engine.demoAnswer('天丼のタレは、なぜ甘辛いのですか？', 2, 'tendon');
+  assert.notEqual(row.demo_miss, true);
+  LANGS.forEach((lang) => {
+    const answer = row[ANSWER_KEY[lang]];
+    const contentLang = spot.content[lang] ? lang : pack.facility.default_lang;
+    const tare = spot.content[contentLang].tags[1];
+    assert.ok(/タレ|sauce/i.test(tare.title), contentLang + ' ' + tare.title);
+    const packText = tare.description + ' ' + tare.why_it_matters;
+    CONCEPTS.forEach((c) => {
+      assert.ok(c[lang].test(answer), lang + ' answer lacks ' + c[lang] + ': ' + answer);
+      assert.ok(c[contentLang].test(packText), contentLang + ' pack lacks ' + c[contentLang] + ': ' + packText);
+    });
+  });
+});
+
+test('demo-tempura-01 is at pack_version 14 and no spot is shown as confirmed (the shop has not checked the new text)', () => {
+  const pack = readJson('demo-tempura-01.json');
+  assert.equal(pack.pack_version, 14);
+  pack.spots.forEach((spot) => {
+    const sv = spot.supervision || {};
+    assert.notEqual(sv.supervised, true, spot.qr_code);
+    assert.notEqual(sv.confirmed_pack_version, pack.pack_version, spot.qr_code);
+  });
+});

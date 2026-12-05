@@ -13,7 +13,7 @@
   },
   "facility_id": "demo-tempura-01",
   "pack_format_version": 1,
-  "pack_version": 13,
+  "pack_version": 14,
   "published_at": "2026-11-26T00:00:00+09:00",
   "spots": [
     {
@@ -43,7 +43,7 @@
             },
             {
               "title": "Tare sauce",
-              "description": "A warm sauce of soy sauce, mirin and dashi. Each shop guards its own blend, some kept going for decades.",
+              "description": "A warm sauce of soy sauce, mirin and dashi, combined into a sweet-savory blend. It is a topped-up sauce, kept in use by adding new sauce to what remains. Each shop guards its own blend, some kept going for decades.",
               "why_it_matters": "The sauce is what makes one shop's tendon taste different from another's — regulars often choose a shop by its tare."
             }
           ],
@@ -63,7 +63,7 @@
             },
             {
               "title": "タレ",
-              "description": "醤油・みりん・出汁を合わせた温かいタレ。配合は店ごとの秘伝で、継ぎ足して使い続ける店もある。",
+              "description": "醤油・みりん・出汁を合わせて甘辛くした、温かいタレ。残ったタレに新しいタレを継ぎ足して使い続ける、継ぎ足しのタレ。配合は店ごとの秘伝で、継ぎ足して使い続ける店もある。",
               "why_it_matters": "天丼の味の決め手はタレであり、常連はタレで店を選ぶことも多い。"
             }
           ],

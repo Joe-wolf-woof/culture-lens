@@ -1150,7 +1150,8 @@
     var built = buildAskParts(opts);
     if (opts.demo) {
       var sample = demoAnswer(opts.question || '', depth, opts.sampleId);
-      if (built.hadRegistered && sample.grounding === 'ai' && /天丼|tendon|丼/.test(opts.question || '')) sample.grounding = 'both';
+      // 定型文（demo_miss）は登録情報を使っていないので、出典を「登録情報」にしない
+      if (built.hadRegistered && !sample.demo_miss && sample.grounding === 'ai' &&/天丼|tendon|丼/.test(opts.question || '')) sample.grounding = 'both';
       return normalizeAskResult(sample, { hadRegistered: built.hadRegistered, source: 'demo', objectName: opts.objectName, lang: opts.lang });
     }
     var transport = global.CultureLensTransport;

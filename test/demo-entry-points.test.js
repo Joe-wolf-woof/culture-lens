@@ -217,13 +217,31 @@ test('ask sheet seeds: demo entries use the prepared questions, normal tags ask 
         const seeds = sheet.seedChipsFor({ demo: true, origin: 'tag', demoSubject: id, tagIndex: index, tagTitle: 'x', tagBody: 'body' }, lang);
         assert.deepEqual(seeds.map((s) => s.question), engine.demoEntryChips(id, 'tag', index).map(pick));
         seeds.forEach((s) => assert.equal(s.label, s.question));
+        // 見本 id があるデモは、registered が立っていても用意した質問のまま
+        assert.deepEqual(sheet.seedChipsFor({ demo: true, registered: true, origin: 'tag', demoSubject: id, tagIndex: index, tagTitle: 'x' }, lang), seeds);
       });
       const scene = sheet.seedChipsFor({ demo: true, origin: 'scene', demoSubject: id }, lang);
       assert.deepEqual(scene.map((s) => s.question), engine.demoEntryChips(id, 'scene').map(pick));
     });
+    /* 登録スポット（TENDN5 など。tagTitle あり・見本 id なし）は、デモでもデモなしと同じ tag_q_* の3つ */
+    const regTag = sheet.seedChipsFor({ demo: true, registered: true, origin: 'tag', demoSubject: '', tagIndex: 0, tagTitle: '天丼', tagBody: '本文' }, lang);
+    assert.equal(regTag.length, 3, lang);
+    regTag.forEach((s) => {
+      assert.ok(s.question.length > 0, lang);
+      assert.ok(!s.question.includes('{x}'), lang + ' ' + s.question);
+      assert.equal(s.label, s.question);
+    });
+    assert.deepEqual(regTag, sheet.seedChipsFor({ demo: false, origin: 'tag', tagTitle: '天丼', tagBody: '本文' }, lang));
+    const regScene = sheet.seedChipsFor({ demo: true, registered: true, origin: 'scene', demoSubject: '' }, lang);
+    assert.deepEqual(regScene, sheet.seedChipsFor({ demo: false, origin: 'scene' }, lang));
+    /* 見本 id も登録スポットも無い（結果なし・スポット未選択）デモでは、定型文しか返らない質問を出さない */
     assert.deepEqual(sheet.seedChipsFor({ demo: true, origin: 'tag', demoSubject: '', tagIndex: 0, tagTitle: '天丼', tagBody: '本文' }, lang), []);
     assert.deepEqual(sheet.seedChipsFor({ demo: true, origin: 'scene', demoSubject: '' }, lang), []);
+    /* 'tendon' は hook 用の見本で SAMPLE_IDS に無い（入口の質問を持たない）ので、見本 id が特定できないのと同じ扱い。
+       登録スポットでなければ空、登録スポットならデモなしと同じ問い。 */
     assert.deepEqual(sheet.seedChipsFor({ demo: true, origin: 'scene', demoSubject: 'tendon' }, lang), []);
+    assert.deepEqual(sheet.seedChipsFor({ demo: true, registered: true, origin: 'scene', demoSubject: 'tendon' }, lang), regScene);
+    assert.deepEqual(sheet.seedChipsFor({ demo: true, registered: true, origin: 'tag', demoSubject: 'tendon', tagIndex: 0, tagTitle: '天丼' }, lang), regTag);
   });
   const body = 'カウンターに挿した赤い葉。季節の飾りとして置かれる。';
   const ja = sheet.seedChipsFor({ demo: false, origin: 'tag', tagTitle: '紅葉の枝', tagBody: body }, 'ja').map((s) => s.question);

@@ -36,6 +36,7 @@
       staffOpen: false,
       demo: false,
       demoSubject: '',
+      registered: false,
       tagIndex: -1,
       sceneNote: '',
     };
@@ -297,14 +298,17 @@
   }
 
   /* 最初の候補（純関数）。対象そのものについて、何か／どう作られ使われるか／なぜその形か を聞く。
-     デモでは用意した質問だけを出す（見本が特定できなければ出さない。定型文が返る質問を提案しない）。 */
+     デモでは用意した質問だけを出す（見本が特定できなければ出さない。定型文が返る質問を提案しない）。
+     ただし見本 id が無い登録スポット（s.registered）は、デモなしと同じ問いを出す。 */
   function seedChipsFor(s, l) {
     s = s || {};
     l = l || 'en';
-    if (s.demo) {
-      var eng = engine();
+    var eng = engine();
+    var sampleIds = (eng && eng.SAMPLE_IDS) || [];
+    var hasSample = !!s.demoSubject && sampleIds.indexOf(s.demoSubject) !== -1;
+    if (s.demo && (hasSample || !s.registered)) {
       var origin = s.origin === 'tag' ? 'tag' : 'scene';
-      var list = eng && eng.demoEntryChips && s.demoSubject ? eng.demoEntryChips(s.demoSubject, origin, s.tagIndex) : [];
+      var list = eng && eng.demoEntryChips && hasSample ? eng.demoEntryChips(s.demoSubject, origin, s.tagIndex) : [];
       var out = [];
       list.forEach(function (chip) {
         var text = chipTextFor(chip, l);
@@ -1065,6 +1069,9 @@
     state.demo = !!(previewMode ? true : (page() && page().isDemo && page().isDemo()));
     if (origin === 'tag' && typeof extra.index === 'number') state.tagIndex = extra.index;
     if (state.demo && !previewMode) state.demoSubject = shownDemoSample();
+    // 登録スポットの判定は registeredText() と同じ条件（表示中の結果が source: 'registered'）
+    var shownResult = !previewMode && page() && page().getResult ? page().getResult() : null;
+    state.registered = !!(shownResult && shownResult.source === 'registered');
     state.targetCollapsed = !!(global.innerHeight && global.innerHeight <= 720);
     freezeTarget();
     if (nodes) nodes.input.value = '';
