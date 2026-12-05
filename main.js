@@ -205,6 +205,9 @@ function renderChromeTexts() {
   if (speak) speak.textContent = tr('input_speak');
   const type = $('input-method-type');
   if (type) type.textContent = tr('input_type');
+  const sep = (window.CultureLensUiBoot && window.CultureLensUiBoot.inputSeparator(resultLang))
+    || (resultLang === 'ja' ? '／' : ' / ');
+  document.querySelectorAll('.input-sep').forEach((el) => { el.textContent = sep; });
   $('transcript').placeholder = tr('transcript_placeholder');
   const lblSpeak = $('lbl-speak');
   if (lblSpeak) lblSpeak.textContent = tr('chk_speak');
@@ -594,9 +597,50 @@ function syncAnchorLayout(item) {
     new THREE.Vector3(labelX, lineY, 0),
   ]);
 }
+function refreshLabelLine(item) {
+  const labelDy = item.label.position.y;
+  const labelX = item.label.position.x;
+  const h = item.labelH || 0;
+  const lineY = labelDy - Math.sign(labelDy || 1) * (h / 2);
+  item.lineTopY = lineY;
+  item.labelX = labelX;
+  item.line.geometry.setFromPoints([
+    new THREE.Vector3(0, 0.07, 0),
+    new THREE.Vector3(labelX, lineY, 0),
+  ]);
+}
+function separatePlacedLabels(list) {
+  const boot = window.CultureLensUiBoot;
+  const items = list.filter((it) => it.label && it.labelW && it.anchor);
+  if (!boot || items.length < 2) return;
+  const stage = $('stage');
+  const stageH = (stage && stage.clientHeight) || 1;
+  const fr = stageFrustum();
+  const gap = (12 / stageH) * 2 * fr.halfH;
+  const sample = imageToWorld(0.5, 0.5);
+  const edge = (8 / stageH) * 2 * fr.halfH;
+  const bounds = {
+    minX: sample.photoLeft + edge,
+    maxX: sample.photoRight - edge,
+    minY: subtitleClearY(fr.halfH) + edge,
+    maxY: sample.photoTop - edge,
+  };
+  const next = boot.separateLabelCenters(items.map((it) => ({
+    cx: it.anchor.position.x + it.label.position.x,
+    cy: it.anchor.position.y + it.label.position.y,
+    hw: it.labelW / 2,
+    hh: it.labelH / 2,
+  })), gap, bounds);
+  items.forEach((it, i) => {
+    it.label.position.x = next[i].cx - it.anchor.position.x;
+    it.label.position.y = next[i].cy - it.anchor.position.y;
+    refreshLabelLine(it);
+  });
+}
 function relayoutPlacedTags() {
   const list = trackers.length ? trackers : placedTags;
   for (const item of list) syncAnchorLayout(item);
+  separatePlacedLabels(list);
 }
 function placeTags(tags) {
   stopTracking(false);
@@ -643,6 +687,7 @@ function placeTags(tags) {
   gyroGroup.add(tagGroup);
   placedTags = placed;
   for (const item of placed) syncAnchorLayout(item);
+  separatePlacedLabels(placed);
   // 写真モードではラベルを1回配置するだけ（NCC追跡はライブ専用）
   if (photoMode) stopTracking(true);
   else initTrackers(placed);
@@ -835,6 +880,7 @@ function searchFullFrame(frame, tr) {
 function applyAnchorPos(tr) {
   // 追跡で更新された u,v（画像内）を、いまの表示矩形へ置き直す
   syncAnchorLayout(tr);
+  separatePlacedLabels(trackers.length ? trackers : placedTags);
 }
 
 function trackTick() {
@@ -1008,14 +1054,13 @@ const sessionLang = facilityContext && window.CultureLensI18n
 /* ---------- 表示言語の状態（2-11） ----------
    宣言を後段の表示言語セクションより前に置くのは、キーレス案内などの
    初期表示（このファイルの前段で実行される）から参照するため。
-   優先順位: ?lang= のセッション上書き → localStorage の保存済み設定 → en。
-   ブラウザの言語（navigator.language）は見ない。?lang=ja で開いたあいだは
-   その選択が残り、端末の言語では上書きされない。?lang= は localStorage に
-   書き戻さないので、次にパラメータなしで開いたときは保存済みの言語に戻る。
-   保存済み値も正規化し、対応外なら en に倒れる。 */
+   優先順位: ?lang= のセッション上書き → localStorage の保存済み設定 → ja。
+   ブラウザの言語（navigator.language）は見ない。?lang= は localStorage に
+   書き戻さない。保存済み値も正規化し、対応外なら ja に倒れる。
+   最初の描画は index.html のインライン（ui-boot.js と同じ解決）が先に行う。 */
 let resultLang = (window.CultureLensI18n
   ? window.CultureLensI18n.normalizeLang(sessionLang || localStorage.getItem('etw_result_lang'))
-  : null) || 'en';
+  : null) || 'ja';
 const I18n = window.CultureLensI18n || null;
 // html の lang を表示言語に合わせる（漢字の字形を言語ごとに正しく出すため。DESIGN.md 3）。
 // 初期表示もここで合わせる。zh は簡体字（zh-Hans）
@@ -1772,7 +1817,7 @@ const tagWhy = (tag) => fieldText(tag, 'why_it_matters');
 
 function updateLangChip() {
   const short = (I18n && I18n.LANG_SHORT[resultLang]) || resultLang;
-  $('btn-lang').innerHTML = '<b>' + short + '</b> ▾';
+  $('btn-lang').innerHTML = '<b id="lang-short">' + short + '</b> ▾';
   document.querySelectorAll('#lang-menu button').forEach((b) => {
     b.classList.toggle('active', b.dataset.lang === resultLang);
   });

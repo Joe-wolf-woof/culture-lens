@@ -26,12 +26,209 @@
   }
 })();
 </script>
+<script>
+(function (global) {
+  'use strict';
+
+  var DOC = { en: 'en', ja: 'ja', zh: 'zh-Hans', ko: 'ko' };
+  var SHORT = { en: 'EN', zh: '中文', ko: '한국어', ja: 'あ' };
+  var STRINGS = {
+    settings_open: { en: 'Settings', zh: '设置', ko: '설정', ja: '設定' },
+    status_idle: { en: 'Camera not started', zh: '摄像头未启动', ko: '카메라 시작 전', ja: 'カメラ未起動' },
+    photo_toggle_visible: { en: 'Show or hide the translation', zh: '显示或隐藏翻译', ko: '번역 표시/숨기기', ja: '翻訳を表示/非表示にする' },
+    photo_toggle_title: { en: 'Show or hide the translation', zh: '显示或隐藏翻译结果', ko: '번역 결과 표시/숨기기', ja: '翻訳結果の表示/非表示' },
+    lang_switch_title: { en: 'Switch display language', zh: '切换显示语言', ko: '표시 언어 전환', ja: '表示言語の切り替え' },
+    controls_title: { en: 'Translate with AI (add-on)', zh: '用 AI 扩展翻译（附加功能）', ko: 'AI로 확장 번역하기(추가 기능)', ja: 'AIで拡張翻訳する（追加機能）' },
+    controls_hint_camera: {
+      en: 'You can translate without the camera: pick a photo, type, or speak. Taking a photo still needs the camera.',
+      zh: '没有摄像头也可以翻译：选择照片、输入文字或说话。拍照仍需要摄像头。',
+      ko: '카메라 없이도 번역할 수 있습니다. 사진을 고르거나, 글을 입력하거나, 말해 보세요. 사진 촬영에는 카메라가 필요합니다.',
+      ja: 'カメラがなくても、写真を選ぶ・文字を入れる・語るで翻訳できます。写真を撮るときだけカメラが要ります',
+    },
+    btn_translate: { en: 'Translate', zh: '扩展翻译', ko: '확장 번역', ja: '拡張翻訳' },
+    btn_record: { en: 'Speak', zh: '语音输入', ko: '말하기', ja: '語る（音声入力）' },
+    btn_shutter: { en: 'Take a photo', zh: '拍照', ko: '사진 찍기', ja: '写真を撮る' },
+    btn_pick: { en: 'Choose a photo', zh: '选择照片', ko: '사진 고르기', ja: '写真を選ぶ' },
+    input_show: { en: 'Show the camera', zh: '对着摄像头', ko: '카메라에 보여 주기', ja: 'カメラに見せる' },
+    input_speak: { en: 'Speak', zh: '说话', ko: '말하기', ja: '話しかける' },
+    input_type: { en: 'Type', zh: '手动输入', ko: '직접 입력', ja: '手入力する' },
+    transcript_placeholder: {
+      en: 'Example: This is a carved wooden bear from Hokkaido.',
+      zh: '例如：这是北海道的木雕熊。',
+      ko: '예: 이것은 홋카이도의 나무 곰 조각입니다.',
+      ja: '例：これは熊の木彫りです。北海道の有名な工芸品です。',
+    },
+    chk_speak: { en: 'Read the translation aloud', zh: '朗读翻译结果', ko: '번역 결과를 읽어 주기', ja: '翻訳した結果を読み上げる' },
+    chk_demo: { en: 'Try with sample data (no API key)', zh: '用示例数据试试（无需 API 密钥）', ko: '샘플 데이터로 시험 (API 키 불필요)', ja: 'デモデータで試す（APIキー不要）' },
+  };
+
+  function normalizeUiLang(value) {
+    if (typeof value !== 'string') return null;
+    var v = value.trim().toLowerCase().replace(/_/g, '-');
+    if (!v) return null;
+    var primary = v.split('-')[0];
+    return primary === 'en' || primary === 'zh' || primary === 'ko' || primary === 'ja' ? primary : null;
+  }
+
+  function resolveUiLang(opts) {
+    opts = opts || {};
+    var url = null;
+    try { url = new URL(opts.href || '', 'https://culturelens.jp'); } catch (e) { url = null; }
+    var qLang = url ? normalizeUiLang(url.searchParams.get('lang')) : null;
+    var segs = url ? url.pathname.split('/').filter(function (s) { return s !== ''; }) : [];
+    var hasPathEntry = false;
+    for (var i = 0; i + 1 < segs.length; i++) {
+      if (segs[i] === 'f' || segs[i] === 's' || segs[i] === 't') hasPathEntry = true;
+    }
+    var hasQueryEntry = false;
+    if (url) {
+      var p = url.searchParams;
+      hasQueryEntry = !!(p.get('f') || p.get('s') || p.get('t') || p.get('ctx') || p.get('preview'));
+    }
+    var stored = normalizeUiLang(opts.localLang);
+    var sessionLang = null;
+    if (!qLang && !hasPathEntry && !hasQueryEntry && opts.sessionRaw) {
+      try {
+        var saved = JSON.parse(opts.sessionRaw);
+        if (saved && saved.v === 1) sessionLang = normalizeUiLang(saved.lang);
+      } catch (e) { sessionLang = null; }
+    }
+    if (qLang) return qLang;
+    if (hasPathEntry || hasQueryEntry) return stored || 'ja';
+    return sessionLang || stored || 'ja';
+  }
+
+  function inputSeparator(lang) {
+    if (lang === 'ja') return '／';
+    if (lang === 'zh' || lang === 'ko') return ' · ';
+    return ' / ';
+  }
+
+  function line(lang, key) {
+    var row = STRINGS[key];
+    if (!row) return '';
+    return row[lang] || row.ja || '';
+  }
+
+  function applyEarlyChrome(doc, lang) {
+    function setText(id, text) {
+      var el = doc.getElementById(id);
+      if (el) el.textContent = text;
+    }
+    setText('lang-short', SHORT[lang] || SHORT.ja);
+    var langBtn = doc.getElementById('btn-lang');
+    if (langBtn) langBtn.title = line(lang, 'lang_switch_title');
+    setText('settings-label', line(lang, 'settings_open'));
+    var chip = doc.getElementById('status-chip');
+    if (chip && !chip.getAttribute('data-status-key')) chip.textContent = line(lang, 'status_idle');
+    setText('toggle-label', line(lang, 'photo_toggle_visible'));
+    var toggle = doc.getElementById('btn-toggle-result');
+    if (toggle) {
+      toggle.title = line(lang, 'photo_toggle_title');
+      toggle.setAttribute('aria-label', line(lang, 'photo_toggle_visible'));
+    }
+    setText('controls-title', line(lang, 'controls_title'));
+    setText('controls-hint', line(lang, 'controls_hint_camera'));
+    setText('translate-label', line(lang, 'btn_translate'));
+    setText('record-label', line(lang, 'btn_record'));
+    setText('shutter-label', line(lang, 'btn_shutter'));
+    setText('pick-label', line(lang, 'btn_pick'));
+    setText('input-method-camera', line(lang, 'input_show'));
+    setText('input-method-speak', line(lang, 'input_speak'));
+    setText('input-method-type', line(lang, 'input_type'));
+    var sep = inputSeparator(lang);
+    var seps = doc.querySelectorAll ? doc.querySelectorAll('.input-sep') : [];
+    for (var i = 0; i < seps.length; i++) seps[i].textContent = sep;
+    var field = doc.getElementById('transcript');
+    if (field) field.placeholder = line(lang, 'transcript_placeholder');
+    setText('lbl-speak', line(lang, 'chk_speak'));
+    setText('lbl-demo', line(lang, 'chk_demo'));
+    if (doc.documentElement) {
+      doc.documentElement.lang = DOC[lang] || 'ja';
+      doc.documentElement.setAttribute('data-ui-lang', lang);
+      doc.documentElement.setAttribute('data-i18n-ready', '1');
+    }
+  }
+
+  // ラベルの矩形が重なるとき、右のラベルを上へ（足りなければ横へ）ずらす。
+  // items は { cx, cy, hw, hh }。戻り値は同じ順の新しい中心。
+  function separateLabelCenters(items, gap, bounds) {
+    var out = items.map(function (it) {
+      return { cx: it.cx, cy: it.cy, hw: it.hw, hh: it.hh };
+    });
+    var pad = gap > 0 ? gap : 0;
+    function overlaps(a, b) {
+      return (a.hw + b.hw + pad) - Math.abs(a.cx - b.cx) > 0
+        && (a.hh + b.hh + pad) - Math.abs(a.cy - b.cy) > 0;
+    }
+    for (var pass = 0; pass < 8; pass++) {
+      var moved = false;
+      for (var i = 0; i < out.length; i++) {
+        for (var j = i + 1; j < out.length; j++) {
+          var a = out[i], b = out[j];
+          if (!overlaps(a, b)) continue;
+          var mover = a.cx >= b.cx ? a : b;
+          var other = mover === a ? b : a;
+          var above = other.cy + other.hh + mover.hh + pad;
+          var maxC = bounds.maxY - mover.hh;
+          var minC = bounds.minY + mover.hh;
+          if (above <= maxC) mover.cy = above;
+          else {
+            var below = other.cy - other.hh - mover.hh - pad;
+            if (below >= minC) mover.cy = below;
+            else {
+              var dir = mover.cx >= other.cx ? 1 : -1;
+              var nx = other.cx + dir * (other.hw + mover.hw + pad);
+              var minX = bounds.minX + mover.hw;
+              var maxX = bounds.maxX - mover.hw;
+              mover.cx = Math.min(maxX, Math.max(minX, nx));
+            }
+          }
+          moved = true;
+        }
+      }
+      if (!moved) break;
+    }
+    return out;
+  }
+
+  var api = {
+    DOC: DOC,
+    SHORT: SHORT,
+    STRINGS: STRINGS,
+    normalizeUiLang: normalizeUiLang,
+    resolveUiLang: resolveUiLang,
+    inputSeparator: inputSeparator,
+    applyEarlyChrome: applyEarlyChrome,
+    separateLabelCenters: separateLabelCenters,
+  };
+
+  if (typeof module !== 'undefined' && module.exports) module.exports = api;
+  global.CultureLensUiBoot = api;
+})(typeof window !== 'undefined' ? window : globalThis);
+
+setTimeout(function () {
+  var root = document.documentElement;
+  if (!root.hasAttribute('data-i18n-ready')) root.setAttribute('data-i18n-ready', 'timeout');
+}, 1200);
+(function () {
+  var boot = window.CultureLensUiBoot;
+  if (!boot) return;
+  var localLang = null, sessionRaw = null;
+  try { localLang = localStorage.getItem('etw_result_lang'); } catch (e) {}
+  try { sessionRaw = sessionStorage.getItem('cl_facility_context'); } catch (e) {}
+  var lang = boot.resolveUiLang({ href: location.href, localLang: localLang, sessionRaw: sessionRaw });
+  document.documentElement.lang = boot.DOC[lang] || 'ja';
+  document.documentElement.setAttribute('data-ui-lang', lang);
+})();
+</script>
 <title>拡張翻訳 - CultureLens</title>
 <!-- スポット表示画面 D23 の書体（DESIGN.md 0.3）: Noto Serif JP（500・600）＋ Noto Sans JP（400・500・600） -->
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@400;500;600&family=Noto+Serif+JP:wght@500;600&display=swap">
-<link rel="stylesheet" href="css/style.css?v=20261205-3">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@400;500;600&family=Noto+Serif+JP:wght@500;600&display=swap" media="print" onload="this.media='all'">
+<noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@400;500;600&family=Noto+Serif+JP:wght@500;600&display=swap"></noscript>
+<link rel="stylesheet" href="css/style.css?v=20261205-4">
 <script type="importmap">
 { "imports": { "three": "https://unpkg.com/three@0.160.0/build/three.module.js" } }
 </script>
@@ -157,7 +354,7 @@
 <header class="topbar">
   <!-- 題字は全画面共通で「CultureLens」。状態バッジは出さない（2026-12-02 JOE 決定、DESIGN.md 4） -->
   <div class="title">CultureLens</div>
-  <button id="btn-settings" class="ghost"><svg class="pict" aria-hidden="true" focusable="false"><use href="#p-gear"/></svg></button>
+  <button id="btn-settings" class="ghost i18n-boot"><svg class="pict" aria-hidden="true" focusable="false"><use href="#p-gear"/></svg><span id="settings-label">設定</span></button>
 </header>
 
 <!-- カメラ + Three.js 空間レイヤー -->
@@ -183,11 +380,11 @@
     <div id="subtitle-original" class="sub-original"></div>
     <div id="subtitle-extended" class="sub-extended"></div>
   </div>
-  <div id="status-chip"></div>
+  <div id="status-chip" class="i18n-boot">カメラ未起動</div>
   <!-- Lottie ステータス表示（改善⑭）: 拡張翻訳の処理中スピナー／完了チェック。制御は lottie-status.js -->
   <div id="lottie-status" class="hidden" aria-hidden="true"></div>
-  <button id="btn-toggle-result" title=""><svg class="pict" aria-hidden="true" focusable="false"><use href="#p-bubble"/></svg><span class="btn-label"></span></button>
-  <button id="btn-lang" aria-haspopup="true" aria-expanded="false" aria-controls="lang-menu" title=""><b>EN</b> ▾</button>
+  <button id="btn-toggle-result" class="i18n-boot" title="翻訳結果の表示/非表示"><svg class="pict" aria-hidden="true" focusable="false"><use href="#p-bubble"/></svg><span id="toggle-label" class="btn-label">翻訳を表示/非表示にする</span></button>
+  <button id="btn-lang" class="i18n-boot" aria-haspopup="true" aria-expanded="false" aria-controls="lang-menu" title="表示言語の切り替え"><b id="lang-short">あ</b> ▾</button>
   <div id="lang-menu" class="hidden">
     <button data-lang="en" lang="en">English</button>
     <button data-lang="zh" lang="zh-Hans">简体中文</button>
@@ -257,31 +454,46 @@
 </div>
 
 <!-- 入力コントロール -->
-<section class="panel controls">
+<section class="panel controls i18n-boot">
   <!-- 見出しと、カメラ OFF の間だけ出す理由の一文（R17、4言語。lang は表示言語に合わせて JS が付ける） -->
-  <h2 id="controls-title"></h2>
+  <h2 id="controls-title">AIで拡張翻訳する（追加機能）</h2>
   <div class="row actions">
-    <button id="btn-camera" class="off"><svg class="pict" aria-hidden="true" focusable="false"><use href="#p-camera-on"/></svg>ON</button>
-    <button id="btn-translate" class="accent" disabled><svg class="pict" aria-hidden="true" focusable="false"><use href="#p-translate"/></svg></button>
-    <button id="btn-record" disabled><svg class="pict" aria-hidden="true" focusable="false"><use href="#p-mic"/></svg></button>
+    <button id="btn-camera" class="off"><svg class="pict" aria-hidden="true" focusable="false"><use href="#p-camera-on"/></svg><span class="btn-label">ON</span></button>
+    <button id="btn-translate" class="accent" disabled><svg class="pict" aria-hidden="true" focusable="false"><use href="#p-translate"/></svg><span id="translate-label">拡張翻訳</span></button>
+    <button id="btn-record" disabled><svg class="pict" aria-hidden="true" focusable="false"><use href="#p-mic"/></svg><span id="record-label">語る（音声入力）</span></button>
   </div>
   <div class="row actions">
-    <button id="btn-shutter" disabled><svg class="pict" aria-hidden="true" focusable="false"><use href="#p-shutter"/></svg></button>
-    <button id="btn-pick"><svg class="pict" aria-hidden="true" focusable="false"><use href="#p-picture"/></svg></button>
+    <button id="btn-shutter" disabled><svg class="pict" aria-hidden="true" focusable="false"><use href="#p-shutter"/></svg><span id="shutter-label">写真を撮る</span></button>
+    <button id="btn-pick"><svg class="pict" aria-hidden="true" focusable="false"><use href="#p-picture"/></svg><span id="pick-label">写真を選ぶ</span></button>
   </div>
-  <p id="controls-hint" class="controls-hint"></p>
+  <p id="controls-hint" class="controls-hint">カメラがなくても、写真を選ぶ・文字を入れる・語るで翻訳できます。写真を撮るときだけカメラが要ります</p>
   <input type="file" id="file-photo" accept="image/*" class="hidden">
   <div id="photo-history" class="hidden">
     <span class="lbl" id="photo-history-label"></span>
     <div id="photo-thumbs"></div>
   </div>
-  <label class="lbl lbl-picts"><svg class="pict" aria-hidden="true" focusable="false"><use href="#p-camera-on"/></svg><span id="input-method-camera"></span>／<svg class="pict" aria-hidden="true" focusable="false"><use href="#p-mic"/></svg><span id="input-method-speak"></span>／<svg class="pict" aria-hidden="true" focusable="false"><use href="#p-pencil"/></svg><span id="input-method-type"></span></label>
-  <textarea id="transcript" rows="3" placeholder=""></textarea>
+  <label class="lbl lbl-picts"><svg class="pict" aria-hidden="true" focusable="false"><use href="#p-camera-on"/></svg><span id="input-method-camera">カメラに見せる</span><span class="input-sep">／</span><svg class="pict" aria-hidden="true" focusable="false"><use href="#p-mic"/></svg><span id="input-method-speak">話しかける</span><span class="input-sep">／</span><svg class="pict" aria-hidden="true" focusable="false"><use href="#p-pencil"/></svg><span id="input-method-type">手入力する</span></label>
+  <textarea id="transcript" rows="3" placeholder="例：これは熊の木彫りです。北海道の有名な工芸品です。"></textarea>
   <div class="row small">
-    <label><span id="lbl-speak"></span> <input type="checkbox" id="chk-speak" checked></label>
-    <label><span id="lbl-demo"></span> <input type="checkbox" id="chk-demo"></label>
+    <label><span id="lbl-speak">翻訳した結果を読み上げる</span> <input type="checkbox" id="chk-speak" checked></label>
+    <label><span id="lbl-demo">デモデータで試す（APIキー不要）</span> <input type="checkbox" id="chk-demo"></label>
   </div>
 </section>
+<script>
+(function () {
+  var boot = window.CultureLensUiBoot;
+  if (!boot) return;
+  var localLang = null;
+  var sessionRaw = null;
+  try { localLang = localStorage.getItem('etw_result_lang'); } catch (e) {}
+  try { sessionRaw = sessionStorage.getItem('cl_facility_context'); } catch (e) {}
+  boot.applyEarlyChrome(document, boot.resolveUiLang({
+    href: location.href,
+    localLang: localLang,
+    sessionRaw: sessionRaw,
+  }));
+})();
+</script>
 
 <!-- AI障害時の案内（F-30）: AI生成の失敗だけをここに出す。登録コンテンツの表示には影響しない -->
 <section id="ai-failure" class="panel hidden">
@@ -418,6 +630,6 @@
 <script src="./qr-scanner.js?v=20261126-1"></script>
 <script src="https://cdn.jsdelivr.net/npm/lottie-web@5.12.2/build/player/lottie.min.js"></script>
 <script src="./lottie-status.js?v=20261205-3"></script>
-<script type="module" src="./main.js?v=20261205-3"></script>
+<script type="module" src="./main.js?v=20261205-4"></script>
 </body>
 </html>
