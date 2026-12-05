@@ -11,6 +11,7 @@ test('default call mode stays direct', () => {
   assert.equal(config.current().mode, 'direct');
   assert.equal(config.DEFAULTS.mode, 'direct');
   assert.equal(config.DEFAULTS.proxyBase, '');
+  assert.equal(config.current().reportAnswers, false);
 });
 
 test('follow-up turns do not attach the image', () => {
