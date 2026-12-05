@@ -155,6 +155,21 @@
   }
 
   /**
+   * メニューで言語を選んだとき、セッションに ?lang= 由来の lang が残っていれば新しい選択に書き換える。
+   * そうしないと、?lang= なしで再訪したときにセッションの lang が保存済みの選択より優先されてしまう。
+   * 施設の文脈（facility/spot/tour など lang 以外の項目）はそのまま残す。lang が無ければ何もしない。
+   */
+  function rememberLang(storage, lang) {
+    if (!storage) return null;
+    var context = loadContext(storage);
+    var next = cleanLang(lang);
+    if (!context || !context.lang || !next) return context;
+    context.lang = next;
+    saveContext(storage, context);
+    return context;
+  }
+
+  /**
    * 起動時の初期化。URLにコンテキストがあればそれを採用して保存し、
    * 無ければ sessionStorage の保存済みを復元する。どちらも無ければ null。
    * env は単体確認用に { location, sessionStorage } を差し替えられる。
@@ -182,6 +197,7 @@
     cleanPreviewToken: cleanPreviewToken,
     loadContext: loadContext,
     saveContext: saveContext,
+    rememberLang: rememberLang,
     init: init,
     current: null,
   };

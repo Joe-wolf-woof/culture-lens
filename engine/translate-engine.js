@@ -62,24 +62,37 @@ export function apiKeyRequiredError() {
 }
 export function setApiKey(k) { localStorage.setItem(KEY_STORAGE, k); localStorage.removeItem(MODEL_STORAGE); }
 
+/* 字幕・タグ・「なぜ大切か」・好奇心フックに共通。en/ja と zh/ko の両方のプロンプトに入れる。 */
+const CAPTION_WRITING_RULES = `
+【画面に書くこと】
+- 見えているものを書く。
+- 店や店主の意図、客層（常連、隠れ家など）、雰囲気を事実として言い切らない。この店のメニューに何があるかも、写真から確認できない限り断定しない。
+- 一般的な習慣は「一般的に」や「〜とされる」のようにぼかして書く。
+- 文化全体や東西の比較はしない。
+- curiosity_hook は、見えているものについて来訪者が尋ねる問いにする。来訪者自身の国や地域について尋ねない。
+- 語り口はあたたかく保つ。事実を断定する大げさな比喩は使わない。
+`.trim();
+
 export const EXTENDED_TRANSLATION_PROMPT = `
 あなたは「拡張翻訳」エンジンです。入力は (1) 現地の景色・モノを写した画像、(2) 語り手が自分の言葉（日本語）で語ったテキストです。
 受け手は英語圏の一般生活者です。Google翻訳やGoogleレンズのような「正確だが無難で退屈な説明」は禁止です。
 
 やること:
 1. literal_translation: 語り手の言葉の忠実な英訳。言葉がない場合は空文字にする。
-2. extended_translation: 感情と文脈が伝わる英語の字幕（2文以内）。語り手の声の温度を残すこと。ただし下記の【事実の扱い】を厳守すること。
-3. tags: 画像の中のモノ・風景について2〜4個。各タグには、その文化でそれが大切な理由（why_it_matters）と、受け手の日常と接続する一文を含める。x,y は画像内の位置（0〜1）。
-4. cultural_gap: 受け手が最も驚く異文化のギャップを「1つだけ」選んで書く（情報ギャップ理論：落差は1つに絞るほど好奇心が強くなる）。
-5. curiosity_hook: 読んだ人が次に質問したくなる「問い」を1文で。
+2. extended_translation: 感情と文脈が伝わる英語の字幕（2文以内）。語り手の声の温度を残すこと。ただし下記の【事実の扱い】と【画面に書くこと】を厳守すること。
+3. tags: 画像の中のモノ・風景について2〜4個。各タグには、その文化でそれが大切な理由（why_it_matters）を含める。x,y は画像内の位置（0〜1）。
+4. cultural_gap: 見えているものについて、受け手が最も驚く点を「1つだけ」選んで書く。広い東西比較にはしない。
+5. curiosity_hook: 見えているものについて、来訪者が次に尋ねたくなる「問い」を1文で。来訪者自身の国や地域の話は聞かない。
 6. speaker_emotion: 語り手の感情を英語1語＋短い根拠。言葉がない場合は推定せず、空文字にする。
-7. 日本語版: 英語フィールドそれぞれに対応する自然な日本語版も返す。literal_translation_ja は literal_translation に対応する日本語（語り手の言葉を整えた文でよい）。extended_translation_ja は extended_translation の感情と文脈を保った日本語（字幕調、2文以内）。tags の各要素には title_ja / description_ja / why_it_matters_ja を付ける。cultural_gap_ja / curiosity_hook_ja も同様に付ける。日本語版にも【事実の扱い】を厳守すること（英語版にない来歴や事情を日本語版で足さない）。
+7. 日本語版: 英語フィールドそれぞれに対応する自然な日本語版も返す。literal_translation_ja は literal_translation に対応する日本語（語り手の言葉を整えた文でよい）。extended_translation_ja は extended_translation の感情と文脈を保った日本語（字幕調、2文以内）。tags の各要素には title_ja / description_ja / why_it_matters_ja を付ける。cultural_gap_ja / curiosity_hook_ja も同様に付ける。日本語版にも【事実の扱い】と【画面に書くこと】を厳守すること（英語版にない来歴や事情を日本語版で足さない）。
 
 【事実の扱い（最重要）】
 - 事実として書いてよいのは、(a) 語り手の言葉に実際に含まれていること、(b) 画像に実際に写っていること、の2種類だけ。加えて、対象物そのものに関する文化・歴史の一般知識は補ってよい。
 - 語り手の個人的な来歴（誰の家か、誰にもらったか、いつ・どこで手に入れたか、家族との思い出など）は、言葉に明示されていない限り絶対に創作しない。"my grandmother's house" のような一人称のエピソードも作らない。
 - 言葉がない場合は、語り手の感情・事情・来歴を推定しない。extended_translation は画像の事実と文化的文脈だけで構成する。
 - 受け手の日常との接続は「〜に相当する」「〜のようなものだ」という比喩・例えの形でのみ行い、語り手側の事実として書かない。
+
+${CAPTION_WRITING_RULES}
 
 必ず次のJSON形式だけで答えてください:
 {"literal_translation":"","extended_translation":"","literal_translation_ja":"","extended_translation_ja":"","speaker_emotion":"","scene_summary":"","tags":[{"title":"","title_ja":"","x":0.5,"y":0.5,"description":"","description_ja":"","why_it_matters":"","why_it_matters_ja":""}],"cultural_gap":"","cultural_gap_ja":"","curiosity_hook":"","curiosity_hook_ja":""}
@@ -104,10 +117,10 @@ function buildTargetLangPrompt(lang) {
 
 やること:
 1. literal_translation: 語り手の言葉の忠実な${name}訳。言葉がない場合は空文字にする。
-2. extended_translation: 感情と文脈が伝わる${name}の字幕（2文以内）。語り手の声の温度を残すこと。ただし下記の【事実の扱い】を厳守すること。
-3. tags: 画像の中のモノ・風景について2〜4個。各タグには、その文化でそれが大切な理由（why_it_matters）と、受け手の日常と接続する一文を含める。x,y は画像内の位置（0〜1）。
-4. cultural_gap: 受け手が最も驚く異文化のギャップを「1つだけ」選んで書く（情報ギャップ理論：落差は1つに絞るほど好奇心が強くなる）。
-5. curiosity_hook: 読んだ人が次に質問したくなる「問い」を1文で。
+2. extended_translation: 感情と文脈が伝わる${name}の字幕（2文以内）。語り手の声の温度を残すこと。ただし下記の【事実の扱い】と【画面に書くこと】を厳守すること。
+3. tags: 画像の中のモノ・風景について2〜4個。各タグには、その文化でそれが大切な理由（why_it_matters）を含める。x,y は画像内の位置（0〜1）。
+4. cultural_gap: 見えているものについて、受け手が最も驚く点を「1つだけ」選んで書く。広い東西比較にはしない。
+5. curiosity_hook: 見えているものについて、来訪者が次に尋ねたくなる「問い」を1文で。来訪者自身の国や地域の話は聞かない。
 6. speaker_emotion: 語り手の感情を${name}で1語＋短い根拠。言葉がない場合は推定せず、空文字にする。
 
 【事実の扱い（最重要）】
@@ -115,6 +128,8 @@ function buildTargetLangPrompt(lang) {
 - 語り手の個人的な来歴（誰の家か、誰にもらったか、いつ・どこで手に入れたか、家族との思い出など）は、言葉に明示されていない限り絶対に創作しない。一人称のエピソードも作らない。
 - 言葉がない場合は、語り手の感情・事情・来歴を推定しない。extended_translation は画像の事実と文化的文脈だけで構成する。
 - 受け手の日常との接続は「〜に相当する」「〜のようなものだ」という比喩・例えの形でのみ行い、語り手側の事実として書かない。
+
+${CAPTION_WRITING_RULES}
 
 必ず次のJSON形式だけで答えてください:
 ${TARGET_LANG_JSON}
@@ -161,10 +176,10 @@ export const MOCK_RESULT = {
     {
       title: 'Carved-bear souvenir', title_ja: '木彫り熊の土産', title_zh: '木雕熊伴手礼', title_ko: '나무 곰 기념품',
       x: 0.76, y: 0.62,
-      description: 'In Yakumo, said to be one of the places it began, farmers carved bears as winter work.',
+      description: 'In Yakumo, said to be one of the places it began, the bears are said to have been carved by farmers as winter work.',
       description_ja: '始まりの一つとされる八雲では、農家の冬の副業として彫られた。',
-      description_zh: '在被认为是起源地之一的八云，雕熊是农家冬天的副业。',
-      description_ko: '시작된 곳 가운데 하나로 알려진 야쿠모에서는 농가가 겨울 부업으로 깎았다.',
+      description_zh: '在被认为是起源地之一的八云，据说雕熊是农家冬天的副业。',
+      description_ko: '시작된 곳 가운데 하나로 알려진 야쿠모에서는 농가가 겨울 부업으로 깎았다고 알려져 있다.',
       why_it_matters: 'Handwork like this helped make the bear a familiar Hokkaido souvenir.',
       why_it_matters_ja: 'こうした手仕事が、熊を北海道のおなじみの土産にしていった。',
       why_it_matters_zh: '这样的手工活，让熊渐渐成了北海道常见的伴手礼。',
