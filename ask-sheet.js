@@ -26,6 +26,7 @@
       tagTitle: '',
       tagBody: '',
       hookQuestion: '',
+      objectName: '',
       targetCollapsed: false,
       target: null,
       turns: [],
@@ -164,8 +165,13 @@
     ui.label.textContent = targetLabel();
     ui.retake.textContent = t('retake');
     ui.thumb.alt = targetLabel();
-    if (state.target && state.target.thumb) ui.thumb.src = state.target.thumb;
-    else ui.thumb.removeAttribute('src');
+    if (state.target && state.target.thumb) {
+      ui.thumb.hidden = false;
+      ui.thumb.src = state.target.thumb;
+    } else {
+      ui.thumb.hidden = true;
+      ui.thumb.removeAttribute('src');
+    }
     var first = userTurns().length === 0;
     ui.input.placeholder = first ? t('placeholder_first') : t('placeholder');
     ui.send.setAttribute('aria-label', t('send'));
@@ -179,8 +185,7 @@
   }
 
   function targetLabel() {
-    if (state.origin === 'hook' && state.hookQuestion) return state.hookQuestion;
-    if (state.origin === 'tag' && state.tagTitle) return state.tagTitle;
+    if (state.objectName) return state.objectName;
     if (!state.target) return t('target_none');
     return t(state.target.labelKey || 'target_live');
   }
@@ -202,19 +207,11 @@
     state.turns.forEach(function (turn) { if (turn.role === 'assistant') lastAssistant = turn; });
     state.turns.forEach(function (turn) {
       if (turn.role === 'user') {
-        if (turn !== lastUser) thread.appendChild(previousLine(turn));
-        else {
-          thread.appendChild(userBubble(turn.text, true));
-          if (turn.depth >= 2) {
-            var depth = el('p', 'ask-depth');
-            depth.textContent = t('depth', { n: turn.depth });
-            thread.appendChild(depth);
-          }
-          if (turn === users[0]) {
-            var origin = el('p', 'ask-origin');
-            origin.textContent = originText();
-            thread.appendChild(origin);
-          }
+        thread.appendChild(previousLine(turn));
+        if (turn === lastUser && turn.depth >= 2) {
+          var depth = el('p', 'ask-depth');
+          depth.textContent = t('depth', { n: turn.depth });
+          thread.appendChild(depth);
         }
       } else if (turn === lastAssistant) {
         thread.appendChild(answerBlock(turn, state.status === 'idle'));
@@ -229,12 +226,10 @@
 
   function scrollThreadToNewest() {
     var thread = nodes.thread;
-    var newest = thread.querySelector('[data-newest]');
-    if (!newest) { thread.scrollTop = thread.scrollHeight; return; }
-    var top = newest.getBoundingClientRect().top - thread.getBoundingClientRect().top + thread.scrollTop;
-    var view = thread.clientHeight || 0;
-    if (newest.offsetHeight >= view) thread.scrollTop = Math.max(0, top);
-    else thread.scrollTop = Math.max(0, top + newest.offsetHeight - view + 8);
+    var heading = thread.querySelector('[data-newest] .ask-answer-label') || thread.querySelector('[data-newest]');
+    if (!heading) { thread.scrollTop = thread.scrollHeight; return; }
+    var top = heading.getBoundingClientRect().top - thread.getBoundingClientRect().top + thread.scrollTop;
+    thread.scrollTop = Math.max(0, top - 12);
   }
 
   function emptyBlock() {
@@ -296,12 +291,18 @@
   }
 
   function answerText(turn) {
-    if (uiLang() === 'ja' && turn.answer_ja) return turn.answer_ja;
+    var l = lang();
+    if (l === 'ja' && turn.answer_ja) return turn.answer_ja;
+    if (l === 'zh' && turn.answer_zh) return turn.answer_zh;
+    if (l === 'ko' && turn.answer_ko) return turn.answer_ko;
     return turn.answer || turn.answer_ja || '';
   }
 
   function chipText(chip) {
-    if (uiLang() === 'ja' && chip.q_ja) return chip.q_ja;
+    var l = lang();
+    if (l === 'ja' && chip.q_ja) return chip.q_ja;
+    if (l === 'zh' && chip.q_zh) return chip.q_zh;
+    if (l === 'ko' && chip.q_ko) return chip.q_ko;
     return chip.q || chip.q_ja || '';
   }
 
@@ -838,27 +839,59 @@
     return lines.join('\n').slice(0, 4000);
   }
 
-  function freezeTarget() {
-    var p = page();
-    if (p && p.photoMode && p.photoMode() && p.currentPhotoFrame && p.currentPhotoFrame()) {
-      var frame = p.currentPhotoFrame();
-      state.target = { kind: 'photo', labelKey: 'target_photo', frame: frame, thumb: frame.dataUrl || ('data:image/jpeg;base64,' + frame.data) };
-      return;
-    }
-    if (p && p.hasStream && p.hasStream() && p.captureLive) {
-      var live = p.captureLive();
-      state.target = { kind: 'live', labelKey: 'target_live', frame: live, thumb: 'data:image/jpeg;base64,' + live.data };
-      return;
-    }
+  function objectNameFor(origin, extra) {
+    if (origin === 'tag' && extra.tagTitle) return extra.tagTitle;
+    var picked = document.querySelector('#tag-cards .tag-card.is-picked h3');
+    if (picked && picked.textContent.trim()) return picked.textContent.trim();
+    if (origin === 'hook') return t('target_live');
+    return '';
+  }
+
+  function stageImage() {
     var photo = document.getElementById('photo');
     var spot = document.getElementById('spot-photo');
-    var img = (photo && photo.getAttribute('src') && !photo.classList.contains('hidden')) ? photo : spot;
-    if (img && img.getAttribute('src')) {
-      state.target = { kind: document.body.classList.contains('spot-view') ? 'spot' : 'photo', labelKey: document.body.classList.contains('spot-view') ? 'target_spot' : 'target_photo', frame: null, thumb: img.src };
+    var video = document.getElementById('camera');
+    if (photo && photo.getAttribute('src') && photo.offsetParent !== null) return photo;
+    if (spot && spot.getAttribute('src') && !spot.classList.contains('hidden')) return spot;
+    if (video && video.videoWidth) return video;
+    return null;
+  }
+
+  function thumbFromFrame(frame) {
+    if (!frame) return '';
+    if (typeof frame.dataUrl === 'string' && frame.dataUrl.indexOf('base64,') !== -1 && frame.dataUrl.length > 48) return frame.dataUrl;
+    if (frame.data && String(frame.data).length > 32) return 'data:' + (frame.mimeType || 'image/jpeg') + ';base64,' + frame.data;
+    return '';
+  }
+
+  function freezeTarget() {
+    var p = page();
+    var frame = null;
+    var kind = 'none';
+    var labelKey = 'target_none';
+    if (p && p.photoMode && p.photoMode() && p.currentPhotoFrame) {
+      frame = p.currentPhotoFrame();
+      if (thumbFromFrame(frame)) { kind = 'photo'; labelKey = 'target_photo'; }
+      else frame = null;
+    }
+    if (!frame && p && p.hasStream && p.hasStream() && p.captureLive) {
+      frame = p.captureLive();
+      if (thumbFromFrame(frame)) { kind = 'live'; labelKey = 'target_live'; }
+      else frame = null;
+    }
+    var thumb = thumbFromFrame(frame);
+    var img = stageImage();
+    if (!thumb && img) {
+      state.target = {
+        kind: document.body.classList.contains('spot-view') ? 'spot' : 'photo',
+        labelKey: document.body.classList.contains('spot-view') ? 'target_spot' : 'target_photo',
+        frame: frame,
+        thumb: img.currentSrc || img.getAttribute('src') || '',
+      };
       downscaleElement(img);
       return;
     }
-    state.target = { kind: 'none', labelKey: 'target_none', frame: null, thumb: '' };
+    state.target = { kind: thumb ? kind : 'none', labelKey: thumb ? labelKey : 'target_none', frame: frame, thumb: thumb };
   }
 
   function downscaleElement(img) {
@@ -883,6 +916,7 @@
     state.tagTitle = extra.tagTitle || '';
     state.tagBody = extra.tagBody || '';
     state.hookQuestion = origin === 'hook' ? (extra.question || '') : '';
+    state.objectName = objectNameFor(origin, extra);
     state.demo = !!(previewMode ? true : (page() && page().isDemo && page().isDemo()));
     state.targetCollapsed = !!(global.innerHeight && global.innerHeight <= 720);
     freezeTarget();
@@ -947,6 +981,8 @@
         depth: depth,
         answer: result.answer,
         answer_ja: result.answer_ja,
+        answer_zh: result.answer_zh,
+        answer_ko: result.answer_ko,
         chips: result.chips,
         grounding: result.grounding,
         source: result.source,
@@ -1074,13 +1110,17 @@
         assistantFrom(tendonA, 1, 'both'),
       ];
     } else if (name === 'drill') {
-      state.origin = 'hook';
+      state.origin = 'tag';
+      state.objectName = '調味料ボトル';
       state.open = true;
+      var longQ = 'このような空間では、これらの卓上調味料は一体どのような料理に合わせて使われるのだろうか？';
       state.turns = [
         { role: 'user', text: tendonQ, depth: 1 },
         assistantFrom(tendonA, 1, 'both'),
         { role: 'user', text: tareQ, depth: 2 },
         assistantFrom(tareA, 2),
+        { role: 'user', text: longQ, depth: 3 },
+        assistantFrom(engine().demoAnswer('これは用意していない自由入力です'), 3),
       ];
     } else if (name === 'empty') {
       state.origin = 'scene';
@@ -1132,6 +1172,8 @@
       depth: depth,
       answer: norm.answer,
       answer_ja: norm.answer_ja,
+      answer_zh: norm.answer_zh,
+      answer_ko: norm.answer_ko,
       chips: norm.chips,
       grounding: grounding || norm.grounding,
       source: 'demo',
