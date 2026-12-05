@@ -151,6 +151,36 @@ test('every chip path to depth 3 has its own answer in each language', () => {
   assert.equal(bear.answer.indexOf('Ainu'), -1);
   assert.match(engine.buildAskParts({ question: 'これは何？', lang: 'ja', depth: 1 }).parts[0].text, /質問で終えない/);
   assert.match(engine.buildAskParts({ question: 'これは何？', lang: 'en', depth: 1 }).parts[0].text, /店主や店の意図/);
+  const prompt = engine.buildAskParts({ question: 'これは何？', lang: 'ja', depth: 1 }).parts[0].text;
+  assert.match(prompt, /最初の文で/);
+  assert.match(prompt, /書き写さない/);
+  assert.match(prompt, /東西/);
+  assert.match(prompt, /あなたの地域では/);
+  assert.match(prompt, /in your region/);
+  assert.match(prompt, /在你的国家/);
+  assert.match(prompt, /당신의 지역에서는/);
+  assert.match(prompt, /日本語・英語・中国語・韓国語/);
+});
+
+test('every ask entry keeps the object name and not the question', () => {
+  const ask = require('../ask-sheet.js');
+  const question = 'あなたの地域のカフェでは、どのような季節の移り変わりがインテリアのインスピレーションになっていますか？';
+  const tag = ask.resolveAskTarget({ origin: 'tag', question: question, tagTitle: 'クロッシェのかぼちゃ', sceneLabel: 'いまのカメラ映像' });
+  assert.equal(tag.objectName, 'クロッシェのかぼちゃ');
+  assert.notEqual(tag.objectName, question);
+  const scene = ask.resolveAskTarget({ origin: 'scene', pickedTitle: '紅葉の枝', sceneLabel: 'いまのカメラ映像' });
+  assert.equal(scene.objectName, '紅葉の枝');
+  const hook = ask.resolveAskTarget({ origin: 'hook', question: question, pickedTitle: 'クロッシェのかぼちゃ', tagTitle: 'クロッシェのかぼちゃ', sceneLabel: 'いまのカメラ映像' });
+  assert.equal(hook.objectName, 'クロッシェのかぼちゃ');
+  assert.notEqual(hook.objectName, question);
+  const hookBare = ask.resolveAskTarget({ origin: 'hook', question: question, sceneLabel: 'いまのカメラ映像' });
+  assert.equal(hookBare.objectName, 'いまのカメラ映像');
+  const chip = ask.resolveAskTarget({ origin: 'chip', question: question, objectName: 'クロッシェのかぼちゃ', sceneLabel: 'いまのカメラ映像' });
+  assert.equal(chip.objectName, 'クロッシェのかぼちゃ');
+  const typed = ask.resolveAskTarget({ origin: 'text', question: '自由入力の長い質問文です', objectName: '紅葉の枝', sceneLabel: 'いまのカメラ映像' });
+  assert.equal(typed.objectName, '紅葉の枝');
+  const retake = ask.resolveAskTarget({ origin: 'retake', question: question, objectName: 'クロッシェのかぼちゃ', sceneLabel: 'いまのカメラ映像' });
+  assert.equal(retake.objectName, 'クロッシェのかぼちゃ');
 });
 
 test('a label that crosses the ask button shifts clear of it', () => {
