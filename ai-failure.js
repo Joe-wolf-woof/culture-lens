@@ -32,6 +32,10 @@
    */
   function classifyAiError(err) {
     if (!err) return 'unknown';
+    if (err.code === 'GLOBAL_DAILY_CAP') return 'global-cap';
+    if (err.code === 'SHOP_DAILY_CAP') return 'shop-cap';
+    if (err.code === 'DEMO_DAILY_CAP') return 'demo-cap';
+    if (err.code === 'IP_DAILY_CAP') return 'ip-daily';
     if (err.code === 'API_KEY_REQUIRED') return 'key-required';
     if (err.timeout === true || err.name === 'AbortError') return 'timeout';
     var status = typeof err.status === 'number' ? err.status : null;
@@ -55,6 +59,30 @@
       ja: { title: 'AI生成にはAPIキーが必要です', text: '登録スポットはキーなしで表示できます。AIによる拡張翻訳は追加機能で、Gemini APIキーが必要です（右上の「設定」から登録できます）。', showRetry: false },
       zh: { title: 'AI 翻译需要 API 密钥', text: '登记景点无需密钥即可显示。AI 扩展翻译是附加功能，需要 Gemini API 密钥（可在“设置”中添加）。', showRetry: false },
       ko: { title: 'AI 생성에는 API 키가 필요합니다', text: '등록 스팟은 키 없이 표시할 수 있습니다. AI 확장 번역은 추가 기능으로 Gemini API 키가 필요합니다(오른쪽 위 “설정”에서 등록할 수 있습니다).', showRetry: false },
+    },
+    'shop-cap': {
+      en: { title: "AI questions are busy at this venue today", text: "They're unavailable right now. Your translation stays on screen. Please try again tomorrow.", showRetry: false },
+      ja: { title: '本日はこのお店のAI質問サービスが混み合っているため、ご利用いただけません', text: '翻訳はこのまま表示されます。明日またお試しください。', showRetry: false },
+      zh: { title: '今天本店的 AI 提问服务较为繁忙，暂时无法使用', text: '翻译内容仍会显示。请明天再试。', showRetry: false },
+      ko: { title: '오늘은 이 가게의 AI 질문 서비스가 혼잡하여 이용할 수 없습니다', text: '번역은 그대로 표시됩니다. 내일 다시 시도해 주세요.', showRetry: false },
+    },
+    'demo-cap': {
+      en: { title: "Today's demo AI limit has been reached", text: "This is separate from a venue's own limit. Please try again tomorrow.", showRetry: false },
+      ja: { title: '本日のデモ用AIの上限に達しました', text: '店舗向けの枠とは別です。明日またお試しください。', showRetry: false },
+      zh: { title: '今天的演示用 AI 已达上限', text: '这与店铺自己的额度是分开的。请明天再试。', showRetry: false },
+      ko: { title: '오늘 데모용 AI 한도에 도달했습니다', text: '가게 자체의 한도와는 별개입니다. 내일 다시 시도해 주세요.', showRetry: false },
+    },
+    'ip-daily': {
+      en: { title: "Today's limit for this connection has been reached", text: 'Please try again tomorrow. Registered spot information stays available.', showRetry: false },
+      ja: { title: 'この接続の本日の利用回数に達しました', text: '明日またお試しください。登録スポットの表示はそのまま残ります。', showRetry: false },
+      zh: { title: '今天这条连接的使用次数已用完', text: '请明天再试。登记景点信息仍会保留。', showRetry: false },
+      ko: { title: '오늘 이 연결의 이용 횟수에 도달했습니다', text: '내일 다시 시도해 주세요. 등록 스팟은 그대로 남습니다.', showRetry: false },
+    },
+    'global-cap': {
+      en: { title: "Today's overall AI limit has been reached", text: "This is not just this venue being busy. Please try again tomorrow. Registered spot information, and any translation already on screen, stays available.", showRetry: false },
+      ja: { title: '本日のAIサービスの全体の上限に達しました', text: 'このお店だけの混雑ではありません。明日またお試しください。登録スポットと、表示中の翻訳はそのまま残ります。', showRetry: false },
+      zh: { title: '今天的 AI 服务已达到整体上限', text: '这不是本店单独繁忙。请明天再试。登记景点信息和已经显示的翻译都会保留。', showRetry: false },
+      ko: { title: '오늘 AI 서비스의 전체 한도에 도달했습니다', text: '이 가게만의 혼잡이 아닙니다. 내일 다시 시도해 주세요. 등록 스팟과 표시 중인 번역은 그대로 남습니다.', showRetry: false },
     },
     'rate-limit': {
       en: { title: 'The AI service is busy right now', text: 'Too many requests at the moment. Please wait a little and try again. Registered spot information stays available in the meantime.', showRetry: true },

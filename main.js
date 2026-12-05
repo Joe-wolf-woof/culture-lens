@@ -5,7 +5,7 @@
  * 出力: 字幕 + Three.js 空間タグピン
  */
 import * as THREE from 'three';
-import { extendedTranslate, getApiKey, setApiKey, hasApiKey, pickDemoSample } from './engine/translate-engine.js?v=20261205-7';
+import { extendedTranslate, getApiKey, setApiKey, hasApiKey, pickDemoSample } from './engine/translate-engine.js?v=20261205-10';
 
 const $ = (id) => document.getElementById(id);
 const video = $('camera');
@@ -156,12 +156,14 @@ function setStatus(key) {
   const chip = $('status-chip');
   if (!chip) return;
   chip.dataset.statusKey = key;
+  delete chip.dataset.aiPhase;
   chip.textContent = tr(key);
 }
 function setStatusText(text) {
   const chip = $('status-chip');
   if (!chip) return;
   delete chip.dataset.statusKey;
+  delete chip.dataset.aiPhase;
   chip.textContent = text;
 }
 function renderControlsTexts() {
@@ -313,14 +315,24 @@ function loadPhotoFile(file) {
   const url = URL.createObjectURL(file);
   const img = new Image();
   img.onload = () => {
-    const scale = Math.min(1, 1280 / (img.naturalWidth || 1280));
+    const edge = 1024;
+    const w = img.naturalWidth || edge;
+    const h = img.naturalHeight || edge;
+    const scale = Math.min(1, edge / Math.max(w, h));
     const c = document.createElement('canvas');
-    c.width = Math.max(1, Math.round(img.naturalWidth * scale));
-    c.height = Math.max(1, Math.round(img.naturalHeight * scale));
+    c.width = Math.max(1, Math.round(w * scale));
+    c.height = Math.max(1, Math.round(h * scale));
     c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
     URL.revokeObjectURL(url);
-    const dataUrl = c.toDataURL('image/jpeg', 0.85);
-    const frame = { mimeType: 'image/jpeg', data: dataUrl.split(',')[1], bytes: Math.floor(dataUrl.length * 0.75) };
+    const encode = (quality) => {
+      const dataUrl = c.toDataURL('image/jpeg', quality);
+      const data = dataUrl.split(',')[1] || '';
+      return { dataUrl, frame: { mimeType: 'image/jpeg', data, bytes: Math.floor(data.length * 3 / 4) } };
+    };
+    let packed = encode(0.72);
+    if (packed.frame.bytes > 450000) packed = encode(0.55);
+    const dataUrl = packed.dataUrl;
+    const frame = packed.frame;
     const entry = { dataUrl, frame };
     addPhotoHistory(entry);
     showPhoto(entry);
@@ -977,6 +989,20 @@ function animate(t) {
 requestAnimationFrame(animate);
 resizeGL();
 
+/* 直接呼び出しとプロキシ呼び出しで、撮影時点のフレームと追跡用グレーを揃える。 */
+function captureTranslateFrame(useDemo) {
+  captureGray = null;
+  if (!useDemo) {
+    if (photoMode && currentPhoto) return currentPhoto.frame;
+    if (stream) {
+      const live = captureFrame();
+      captureGray = grabGray();
+      return live;
+    }
+  }
+  return { mimeType: 'image/jpeg', data: '', bytes: 0 };
+}
+
 /* ---------- 拡張翻訳の実行 ---------- */
 async function runTranslate() {
   const useDemo = $('chk-demo').checked;
@@ -990,18 +1016,7 @@ async function runTranslate() {
   $('btn-translate').disabled = true;
   $('btn-photo-translate').disabled = true;
   setStatus('status_translating');
-  let frame = { mimeType: 'image/jpeg', data: '', bytes: 0 };
-  captureGray = null;
-  if (!useDemo) {
-    if (photoMode && currentPhoto) {
-      // 写真モード: 選択中の静止画をそのまま翻訳する（追跡用の控えは作らない）
-      frame = currentPhoto.frame;
-    } else if (stream) {
-      frame = captureFrame();
-      // 追跡用に、撮影時点の映像を作業解像度グレースケールで控える
-      captureGray = grabGray();
-    }
-  }
+  const frame = captureTranslateFrame(useDemo);
 
   try {
     // デモは入力に近い見本を出す。見本は入力の翻訳ではないので、表示側でその旨をラベルする。
@@ -1951,7 +1966,10 @@ function renderTexts() {
     div.className = 'tag-card';
     div.dataset.tagIndex = String(i);
     const fullTitle = tagTitle(tag);
-    if (fullTitle) div.title = fullTitle; // ピン側で省略した全文
+    if (fullTitle) {
+      div.title = fullTitle; // ピン側で省略した全文
+      div.dataset.objectName = fullTitle;
+    }
     const why = tagWhy(tag);
     div.innerHTML = `<h3>${escapeHtml(fullTitle)}</h3><p>${escapeHtml(tagDesc(tag))}</p>` +
       (why ? `<p class="why-label" lang="${DOC_LANG[resultLang] || 'en'}">${escapeHtml(tr('demo_compare_why'))}</p><p class="why">${escapeHtml(why)}</p>` : '');
@@ -1960,8 +1978,20 @@ function renderTexts() {
   if (r.cultural_gap || r.curiosity_hook) {
     $('gap-box').classList.remove('hidden');
     $('gap-text').textContent = fieldText(r, 'cultural_gap');
-    $('hook-text').textContent = fieldText(r, 'curiosity_hook');
+    $('hook-text').textContent = guardedHook(r);
   }
+}
+
+// AIが来訪者への問い返しや地域まとめの問いを返したときは、最初のタグの対象についての問いに置き換える。
+// 質問ボタン（ask-sheet.js）は hook-text の表示を読むので、送る質問もこの文に揃う
+function guardedHook(r) {
+  const hook = fieldText(r, 'curiosity_hook');
+  const guard = window.CultureLensAskEngine;
+  if (!guard || !guard.isVisitorDirected || !guard.isVisitorDirected(hook)) return hook;
+  const first = (r.tags || [])[0];
+  const name = first ? tagTitle(first) : '';
+  const key = { ja: 'q_ja', zh: 'q_zh', ko: 'q_ko' }[resultLang] || 'q';
+  return guard.safeObjectChips(name)[0][key];
 }
 
 // 文化タグパネルの見出し・空状態・ギャップ／フックの見出し（R24、V3）: 以前は日本語固定。既存の4言語キーで出す
@@ -2329,3 +2359,70 @@ $('btn-photo-save').addEventListener('click', () => {
 applyDemoUrlMode();
 updateTranslateEnabled();
 initPackContext();
+
+// 質問シート（ask-sheet.js）が読む状態。翻訳の処理そのものは変えない。
+window.CultureLensPage = {
+  getLang: () => resultLang,
+  getResult: () => lastResult,
+  getSpot: () => currentSpot,
+  facilityId: () => (currentPack && currentPack.facility_id) || (facilityContext && facilityContext.facilityId) || '',
+  hasStream: () => !!stream,
+  photoMode: () => !!photoMode,
+  captureLive: () => captureFrame(),
+  currentPhotoFrame: () => (photoMode && currentPhoto) ? currentPhoto.frame : null,
+  isDemo: () => !!($('chk-demo') && $('chk-demo').checked),
+  hasKey: () => hasApiKey(),
+  showResult: (result) => renderResult(result),
+  captureTranslateFrame: () => captureTranslateFrame(false),
+  noteTranslateSuccess: (result) => { hideAiFailureGuidance(); trackAiGenerate(result); },
+  noteTranslateFailure: (err) => { handleAiError(err); },
+  hideAiFailure: () => { hideAiFailureGuidance(); },
+};
+
+/* ピンのラベルと「見たものを聞く」を同じ配置で揃える。
+   labelOffset / relayoutPlacedTags は PR #4 にある。無いビルドでは何もしない。
+   先にボタンを写真矩形へ置き、その世界座標を避けてラベルを左へずらす。 */
+if (typeof labelOffset === 'function') {
+  const originalLabelOffset = labelOffset;
+  // モジュール内の関数宣言は再代入できる。以降の syncAnchorLayout はこの包みを呼ぶ。
+  labelOffset = function (place, halfW, halfH) {
+    const off = originalLabelOffset(place, halfW, halfH);
+    const btn = document.getElementById('btn-ask-scene');
+    const stage = document.getElementById('stage');
+    if (!btn || btn.hidden || !stage || !window.CultureLensAskEngine) return off;
+    const b = btn.getBoundingClientRect();
+    const s = stage.getBoundingClientRect();
+    if (b.width < 1 || s.width < 1) return off;
+    const dist = 5;
+    const halfStageH = dist * Math.tan(THREE.MathUtils.degToRad(cam3d.fov / 2));
+    const halfStageW = halfStageH * (cam3d.aspect || 1);
+    const xOf = (px) => ((px / s.width) - 0.5) * 2 * halfStageW;
+    const yOf = (py) => (0.5 - py / s.height) * 2 * halfStageH;
+    const box = {
+      minX: xOf(b.left - s.left),
+      maxX: xOf(b.right - s.left),
+      minY: yOf(b.bottom - s.top),
+      maxY: yOf(b.top - s.top),
+    };
+    const shift = window.CultureLensAskEngine.shiftLabelOffButton({
+      cx: place.ax + off.labelX,
+      cy: place.ay + off.labelDy,
+      hw: halfW,
+      hh: halfH,
+    }, box);
+    let labelX = off.labelX + shift.dx;
+    let labelDy = off.labelDy + shift.dy;
+    if (place.photoLeft != null && place.ax + labelX - halfW < place.photoLeft) {
+      labelX = off.labelX;
+      labelDy = (box.maxY + 0.06 + halfH) - place.ay;
+    }
+    return { labelX: labelX, labelDy: labelDy };
+  };
+}
+if (typeof relayoutPlacedTags === 'function') {
+  const originalRelayout = relayoutPlacedTags;
+  relayoutPlacedTags = function () {
+    if (window.CultureLensAsk && window.CultureLensAsk.placeButton) window.CultureLensAsk.placeButton();
+    originalRelayout();
+  };
+}

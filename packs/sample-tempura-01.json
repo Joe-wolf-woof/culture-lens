@@ -1,9 +1,9 @@
 {
   "pack_format_version": 1,
   "facility_id": "sample-tempura-01",
-  "pack_version": 2,
+  "pack_version": 3,
   "published_at": "2026-11-26T00:00:00+09:00",
-  "updated_at": "2026-11-26T00:00:00+09:00",
+  "updated_at": "2026-12-05T23:10:07+09:00",
   "facility": {
     "name": {
       "ja": "サンプル天ぷら店（デモ用）",
@@ -47,7 +47,7 @@
             }
           ],
           "cultural_gap": "In Japan, a rice bowl topped with fried food is everyday comfort food, not a special-occasion dish.",
-          "curiosity_hook": "Which tempura topping would you pick first?"
+          "curiosity_hook": "What kind of dish is this tendon?"
         },
         "zh": {
           "title": "天丼（什锦天妇罗盖饭）",
@@ -64,7 +64,7 @@
             }
           ],
           "cultural_gap": "在日本，把油炸食物放在米饭上的盖饭是日常的家常美味，而不是特殊场合的菜肴。",
-          "curiosity_hook": "您最先想吃哪一种天妇罗配料？"
+          "curiosity_hook": "这碗天丼是什么样的料理？"
         },
         "ja": {
           "title": "天丼",
@@ -81,7 +81,7 @@
             }
           ],
           "cultural_gap": "日本では、揚げ物をご飯にのせた丼は特別な料理ではなく日常の comfort food である。",
-          "curiosity_hook": "最初に食べたい天ぷらの具は何ですか？"
+          "curiosity_hook": "この天丼は、どういう料理ですか？"
         }
       },
       "practical": {
