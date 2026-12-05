@@ -581,6 +581,20 @@ function animate(t) {
 requestAnimationFrame(animate);
 resizeGL();
 
+/* 直接呼び出しとプロキシ呼び出しで、撮影時点のフレームと追跡用グレーを揃える。 */
+function captureTranslateFrame(useDemo) {
+  captureGray = null;
+  if (!useDemo) {
+    if (photoMode && currentPhoto) return currentPhoto.frame;
+    if (stream) {
+      const live = captureFrame();
+      captureGray = grabGray();
+      return live;
+    }
+  }
+  return { mimeType: 'image/jpeg', data: '', bytes: 0 };
+}
+
 /* ---------- 拡張翻訳の実行 ---------- */
 async function runTranslate() {
   const useDemo = $('chk-demo').checked;
@@ -592,18 +606,7 @@ async function runTranslate() {
   $('btn-translate').disabled = true;
   $('btn-photo-translate').disabled = true;
   $('status-chip').textContent = '拡張翻訳中…';
-  let frame = { mimeType: 'image/jpeg', data: '', bytes: 0 };
-  captureGray = null;
-  if (!useDemo) {
-    if (photoMode && currentPhoto) {
-      // 写真モード: 選択中の静止画をそのまま翻訳する（追跡用の控えは作らない）
-      frame = currentPhoto.frame;
-    } else if (stream) {
-      frame = captureFrame();
-      // 追跡用に、撮影時点の映像を作業解像度グレースケールで控える
-      captureGray = grabGray();
-    }
-  }
+  const frame = captureTranslateFrame(useDemo);
 
   try {
     const result = useDemo ? { ...MOCK_RESULT, source: 'demo' } : await extendedTranslate(frame, transcript, { lang: resultLang });
@@ -1854,6 +1857,9 @@ window.CultureLensPage = {
   isDemo: () => !!($('chk-demo') && $('chk-demo').checked),
   hasKey: () => hasApiKey(),
   showResult: (result) => renderResult(result),
+  captureTranslateFrame: () => captureTranslateFrame(false),
+  noteTranslateSuccess: (result) => { trackAiGenerate(result); },
+  noteTranslateFailure: (err) => { handleAiError(err); },
 };
 
 /* ピンのラベルと「見たものを聞く」を同じ配置で揃える。

@@ -142,7 +142,11 @@ test('the three limit messages match the approved wording', () => {
   assert.equal(copy.limitMessage('SHOP_DAILY_CAP', 'en').text, "AI questions are busy at this venue today, so they're unavailable right now. Your translation stays on screen.");
   assert.equal(copy.limitMessage('SHOP_DAILY_CAP', 'zh').text, '今天本店的 AI 提问服务较为繁忙，暂时无法使用。翻译内容仍会显示。');
   assert.equal(copy.limitMessage('SHOP_DAILY_CAP', 'ko').text, '오늘은 이 가게의 AI 질문 서비스가 혼잡하여 이용할 수 없습니다. 번역은 그대로 표시됩니다.');
-  assert.equal(copy.limitMessage('GLOBAL_DAILY_CAP', 'en').text, copy.limitMessage('SHOP_DAILY_CAP', 'en').text);
+  assert.equal(copy.limitMessage('GLOBAL_DAILY_CAP', 'ja').text.includes('このお店だけの混雑ではありません'), true);
+  assert.notEqual(copy.limitMessage('GLOBAL_DAILY_CAP', 'ja').text, copy.limitMessage('SHOP_DAILY_CAP', 'ja').text);
+  assert.equal(copy.limitMessage('GLOBAL_DAILY_CAP', 'en').text.includes('not just this venue'), true);
+  assert.equal(copy.limitMessage('GLOBAL_DAILY_CAP', 'zh').text.includes('不是本店'), true);
+  assert.equal(copy.limitMessage('GLOBAL_DAILY_CAP', 'ko').text.includes('가게만의 혼잡이 아닙니다'), true);
   assert.equal(copy.limitMessage('SESSION_CAP', 'ja').text, 'たくさんのご質問ありがとうございます。しばらくしてからもう一度お試しください。');
   assert.equal(copy.limitMessage('SESSION_CAP', 'en').text, 'Thanks for all your questions! Please try again in a little while.');
   assert.equal(copy.limitMessage('IP_RATE_LIMIT', 'ja').text, '少し待ってからもう一度お試しください。');

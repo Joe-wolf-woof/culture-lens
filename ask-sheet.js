@@ -1215,7 +1215,8 @@
     var field = document.getElementById('transcript');
     var transcript = field ? field.value.trim() : '';
     var frame = null;
-    if (p && p.photoMode && p.photoMode() && p.currentPhotoFrame && p.currentPhotoFrame()) frame = p.currentPhotoFrame();
+    if (p && p.captureTranslateFrame) frame = p.captureTranslateFrame();
+    else if (p && p.photoMode && p.photoMode() && p.currentPhotoFrame && p.currentPhotoFrame()) frame = p.currentPhotoFrame();
     else if (p && p.hasStream && p.hasStream() && p.captureLive) frame = p.captureLive();
     var prompt = transcript;
     try {
@@ -1234,8 +1235,10 @@
       }, [{ role: 'user', parts: parts }]);
       var parsed = global.CultureLensTransport.parseGemini(data);
       if (p && p.showResult) p.showResult(parsed);
+      if (p && p.noteTranslateSuccess) p.noteTranslateSuccess(parsed);
       setTranslateStatus('shown', copy().line(lang(), 'status_shown'));
     } catch (err) {
+      if (p && p.noteTranslateFailure) p.noteTranslateFailure(err);
       setTranslateStatus('', proxyFailureText(err));
     } finally {
       proxyTranslateBusy = false;

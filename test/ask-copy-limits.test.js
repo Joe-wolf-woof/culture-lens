@@ -12,7 +12,7 @@ test('limit messages exist in ja, en, zh, and ko', () => {
     const session = copy.limitMessage('SESSION_CAP', lang);
     const ip = copy.limitMessage('IP_RATE_LIMIT', lang);
     assert.ok(shop.text);
-    assert.equal(globalCap.text, shop.text);
+    assert.notEqual(globalCap.text, shop.text);
     assert.ok(session.text);
     assert.ok(ip.text);
     assert.notEqual(shop.text, session.text);

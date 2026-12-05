@@ -129,6 +129,24 @@
       zh: '请稍等片刻后再试。',
       ko: '잠시 후 다시 시도해 주세요.',
     },
+    ip_daily: {
+      ja: '本日の利用回数に達しました。明日またお試しください。',
+      en: "Today's limit for this connection has been reached. Please try again tomorrow.",
+      zh: '今天这条连接的使用次数已用完。请明天再试。',
+      ko: '오늘 이 연결의 이용 횟수에 도달했습니다. 내일 다시 시도해 주세요.',
+    },
+    global: {
+      ja: '本日のAIサービスの全体の上限に達しました。このお店だけの混雑ではありません。表示中の翻訳はそのまま残ります。',
+      en: "Today's overall AI limit has been reached. This is not just this venue being busy. Any translation already on screen stays there.",
+      zh: '今天的 AI 服务已达到整体上限。这不是本店单独繁忙。已经显示的翻译会保留。',
+      ko: '오늘 AI 서비스의 전체 한도에 도달했습니다. 이 가게만의 혼잡이 아닙니다. 표시 중인 번역은 그대로 남습니다.',
+    },
+    demo: {
+      ja: '本日のデモ用AIの上限に達しました。店舗向けの枠とは別です。しばらくしてからもう一度お試しください。',
+      en: "Today's demo AI limit has been reached. This is separate from a venue's own limit. Please try again later.",
+      zh: '今天的演示用 AI 已达上限。这与店铺自己的额度是分开的。请稍后再试。',
+      ko: '오늘 데모용 AI 한도에 도달했습니다. 가게 자체의 한도와는 별개입니다. 잠시 후 다시 시도해 주세요.',
+    },
   };
 
   function spoken(lang) {
@@ -163,9 +181,12 @@
 
   /** プロキシの上限コードを、来訪者向けの文言に変える。該当しなければ null。 */
   function limitMessage(code, lang) {
-    var key = (code === 'SHOP_DAILY_CAP' || code === 'GLOBAL_DAILY_CAP') ? 'shop'
+    var key = code === 'SHOP_DAILY_CAP' ? 'shop'
+      : code === 'GLOBAL_DAILY_CAP' ? 'global'
+      : code === 'DEMO_DAILY_CAP' ? 'demo'
       : code === 'SESSION_CAP' ? 'session'
       : code === 'IP_RATE_LIMIT' ? 'ip'
+      : code === 'IP_DAILY_CAP' ? 'ip_daily'
       : null;
     if (!key) return null;
     var l = spoken(lang);
