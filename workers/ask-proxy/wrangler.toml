@@ -20,22 +20,29 @@ SHOP_DAILY_TEXT_ASKS = "120"
 SESSION_MAX_TRANSLATIONS = "10"
 SESSION_MAX_QUESTIONS = "20"
 IP_RATE_PER_MIN = "5"
+# 同じ IP の1日。5回/分だけだとセッションを替えると約20分で全体100回に届く。
+IP_DAILY_CALLS = "60"
 DEPTH_CAP = "3"
 MAX_OUT_TRANSLATE = "3200"
 MAX_OUT_ASK = "1024"
-# 全施設を横断する1日の呼び出し回数。費用の計算は README。
+TRANSLATE_INPUT_TOKENS = "6000"
+ASK_INPUT_TOKENS = "6000"
+# 店舗を横断する1日の呼び出し回数。デモ施設はこの数に入れない。費用の計算は README。
 GLOBAL_DAILY_CALLS = "100"
 DEMO_DAILY_TRANSLATIONS = "4"
 DEMO_DAILY_IMAGE_ASKS = "4"
 DEMO_DAILY_TEXT_ASKS = "8"
-# カンマ区切り。id だけなら店舗の上限、id:翻訳:画像質問:テキスト深掘り で個別。
+# デモ施設だけの1日。店舗の GLOBAL_DAILY_CALLS とは別。
+DEMO_DAILY_CALLS = "32"
+# カンマ区切り。id だけなら店舗の上限。id:翻訳:画像質問:テキスト深掘り[:demo]。
+# 末尾が demo の施設は全体上限を使わず、デモ枠を使う。
 # 未知の施設 ID と、ヘッダが無いリクエストは拒否する。unscoped は使わない。
-FACILITY_ALLOWLIST = "demo:4:4:8"
+FACILITY_ALLOWLIST = "demo-tempura-01:4:4:8:demo,sample-tempura-01:4:4:8:demo"
 ASK_TIMEOUT_MS = "12000"
 TRANSLATE_TIMEOUT_MS = "25000"
 SESSION_TTL_SEC = "43200"
-MAX_BODY_BYTES = "4000000"
-TEXT_ONLY_MAX_BYTES = "65536"
+MAX_BODY_BYTES = "800000"
+TEXT_ONLY_MAX_BYTES = "32000"
 GEMINI_MODEL = "gemini-3.5-flash-lite"
 # IP を Durable Object の名前にそのまま入れないための混ぜ合わせ。秘密ではない。
 IP_HASH_SALT = "culturelens-ask-proxy-v1"
