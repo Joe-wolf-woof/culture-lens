@@ -3,28 +3,81 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-<!-- ダークモード（DESIGN.md 2.1、2026-12-02）: 端末の設定に従い、?theme=dark／?theme=light で固定（URL が優先）。
-     描画前に <html data-theme> を決め、ブラウザの上部の色（theme-color：ライト #faf5ec＝bg／ダーク #1d1a16＝dark-bg）も合わせる -->
+<!-- ダークモード（DESIGN.md 2.1、2026-12-02）＋ライト／ダークの切り替えスイッチ（2026-12-06、JOE 承認）。
+     描画前に <html data-theme> を決め、ブラウザの上部の色（theme-color：ライト #faf5ec＝bg／ダーク #1d1a16＝dark-bg）も合わせる。
+     決める順（上が強い）: ① この画面でスイッチを押した選択 → ② ?theme=dark|light（URL。保存しない）
+     → ③ スイッチで保存した選択（localStorage の cl_theme）→ ④ 端末の prefers-color-scheme。
+     URL 指定中にスイッチを押したら、その画面では押した方を優先し、保存もする（次に ?theme= なしで開いたとき効く）。
+     保存も URL 指定も無い間だけ、端末設定の変化に追従する。localStorage が使えない環境（プライベート・無効化・
+     容量超過・SecurityError）では読み書きを黙って諦め、切り替えはその画面の間だけ効く。
+     優先順の正はここだけ。スイッチの配線（theme-toggle.js）とテスト（test/theme-toggle.test.js）は window.CLTheme を呼ぶ -->
 <meta name="theme-color" content="#faf5ec">
 <script>
-(function () {
-  var root = document.documentElement;
-  var q = null;
-  try { q = new URLSearchParams(location.search).get('theme'); } catch (e) { /* 古いブラウザでは URL の指定を無視する */ }
-  var fixed = (q === 'dark' || q === 'light') ? q : null;
-  var mq = window.matchMedia ? window.matchMedia('(prefers-color-scheme: dark)') : null;
+(function (win) {
+  'use strict';
+  var KEY = 'cl_theme';
+  var COLORS = { light: '#faf5ec', dark: '#1d1a16' };
+  var doc = win.document;
+  var root = doc.documentElement;
+  function valid(v) { return (v === 'dark' || v === 'light') ? v : null; }
+  // 優先順の純関数: { chosen, url, saved, deviceDark } → 'light' | 'dark'
+  function resolve(o) {
+    return valid(o.chosen) || valid(o.url) || valid(o.saved) || (o.deviceDark ? 'dark' : 'light');
+  }
+  function readUrl() {
+    try { return valid(new URLSearchParams(win.location.search).get('theme')); } catch (e) { return null; } /* 古いブラウザでは URL の指定を無視する */
+  }
+  function readSaved() {
+    try { return valid(win.localStorage.getItem(KEY)); } catch (e) { return null; }
+  }
+  function writeSaved(t) {
+    try { win.localStorage.setItem(KEY, t); return true; } catch (e) { return false; }
+  }
+  var mq = null;
+  try { mq = win.matchMedia ? win.matchMedia('(prefers-color-scheme: dark)') : null; } catch (e) { mq = null; }
+  var state = { chosen: null, url: readUrl(), saved: readSaved() };
+  var listeners = [];
+  function get() {
+    return resolve({ chosen: state.chosen, url: state.url, saved: state.saved, deviceDark: !!(mq && mq.matches) });
+  }
+  function followsDevice() { return !state.chosen && !state.url && !state.saved; }
   function apply() {
-    var t = fixed || (mq && mq.matches ? 'dark' : 'light');
+    var t = get();
     root.setAttribute('data-theme', t);
-    var meta = document.querySelector('meta[name="theme-color"]');
-    if (meta) meta.setAttribute('content', t === 'dark' ? '#1d1a16' : '#faf5ec');
+    var meta = doc.querySelector('meta[name="theme-color"]');
+    if (meta) meta.setAttribute('content', COLORS[t]);
+    for (var i = 0; i < listeners.length; i++) {
+      try { listeners[i](t); } catch (e) { /* 表示側の失敗でテーマの適用は止めない */ }
+    }
+    return t;
   }
+  function set(t) {
+    if (!valid(t)) return get();
+    state.chosen = t;
+    state.saved = t;
+    writeSaved(t);
+    return apply();
+  }
+  function toggle() { return set(get() === 'dark' ? 'light' : 'dark'); }
+  function onChange(fn) { if (typeof fn === 'function') listeners.push(fn); }
+  function onDeviceChange() { if (followsDevice()) apply(); }
   apply();
-  if (!fixed && mq) {
-    if (mq.addEventListener) mq.addEventListener('change', apply);
-    else if (mq.addListener) mq.addListener(apply);
+  if (mq) {
+    if (mq.addEventListener) mq.addEventListener('change', onDeviceChange);
+    else if (mq.addListener) mq.addListener(onDeviceChange);
   }
-})();
+  win.CLTheme = {
+    KEY: KEY,
+    COLORS: COLORS,
+    resolve: resolve,
+    get: get,
+    set: set,
+    toggle: toggle,
+    apply: apply,
+    onChange: onChange,
+    followsDevice: followsDevice,
+  };
+})(window);
 </script>
 <!-- 言語の文面が決まるまで、空の「／／」や日本語の初期表示を出さない。位置は残す。
      この規則の正はここ（style.css の読み込みに頼らない）。表示言語が ja のときは、下の head の
@@ -49,6 +102,8 @@
   var SHORT = { en: 'EN', zh: '中文', ko: '한국어', ja: 'あ' };
   var STRINGS = {
     settings_open: { en: 'Settings', zh: '设置', ko: '설정', ja: '設定' },
+    theme_to_dark: { en: 'Dark', zh: '深色', ko: '다크', ja: 'ダーク' },
+    theme_to_light: { en: 'Light', zh: '浅色', ko: '라이트', ja: 'ライト' },
     status_idle: { en: 'Camera not started', zh: '摄像头未启动', ko: '카메라 시작 전', ja: 'カメラ未起動' },
     photo_toggle_visible: { en: 'Show or hide the translation', zh: '显示或隐藏翻译', ko: '번역 표시/숨기기', ja: '翻訳を表示/非表示にする' },
     photo_toggle_title: { en: 'Show or hide the translation', zh: '显示或隐藏翻译结果', ko: '번역 결과 표시/숨기기', ja: '翻訳結果の表示/非表示' },
@@ -265,6 +320,8 @@
     var langBtn = doc.getElementById('btn-lang');
     if (langBtn) langBtn.title = line(lang, 'lang_switch_title');
     setText('settings-label', line(lang, 'settings_open'));
+    setText('theme-label-to-dark', line(lang, 'theme_to_dark'));
+    setText('theme-label-to-light', line(lang, 'theme_to_light'));
     var chip = doc.getElementById('status-chip');
     if (chip && !chip.getAttribute('data-status-key')) chip.textContent = line(lang, 'status_idle');
     setText('toggle-label', line(lang, 'photo_toggle_visible'));
@@ -384,7 +441,10 @@ setTimeout(function () {
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@400;500;600&family=Noto+Serif+JP:wght@500;600&display=swap" media="print" onload="this.media='all'">
 <noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@400;500;600&family=Noto+Serif+JP:wght@500;600&display=swap"></noscript>
-<link rel="stylesheet" href="css/style.css?v=20261205-7">
+<link rel="stylesheet" href="css/style.css?v=20261206-1">
+<!-- ライト／ダークのスイッチの配線（決め方は先頭の CLTheme）。defer で本文末の i18n.js の後に動く。
+     #12 が書き換える body 直後と本文末の script 群から離すため、ここ（head）に置く -->
+<script src="./theme-toggle.js?v=20261206-1" defer></script>
 <script type="importmap">
 { "imports": { "three": "https://unpkg.com/three@0.160.0/build/three.module.js" } }
 </script>
@@ -435,6 +495,10 @@ setTimeout(function () {
     <mask id="pm-check" maskUnits="userSpaceOnUse" x="0" y="0" width="24" height="24">
       <rect width="24" height="24" fill="#fff"/>
       <path d="M7.4 12.4 L10.6 15.6 L16.8 8.8" fill="none" stroke="#000" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"/>
+    </mask>
+    <mask id="pm-moon" maskUnits="userSpaceOnUse" x="0" y="0" width="24" height="24">
+      <rect width="24" height="24" fill="#fff"/>
+      <circle cx="16.6" cy="7.4" r="7" fill="#000"/>
     </mask>
   </defs>
 
@@ -506,10 +570,32 @@ setTimeout(function () {
   <symbol id="p-verified" viewBox="0 0 24 24">
     <circle mask="url(#pm-check)" cx="12" cy="12" r="10" style="fill:var(--c-pict-accent, currentColor)"/>
   </symbol>
+  <!-- 13 ダークにする：三日月（円から右上の円を抜く） -->
+  <symbol id="p-moon" viewBox="0 0 24 24">
+    <circle mask="url(#pm-moon)" cx="12" cy="12" r="9.4" fill="currentColor"/>
+  </symbol>
+  <!-- 14 ライトにする：太陽（中心の円＋角の丸い光8本、太さ 2） -->
+  <symbol id="p-sun" viewBox="0 0 24 24">
+    <g fill="currentColor">
+      <circle cx="12" cy="12" r="4.6"/>
+      <rect x="11" y="1.4" width="2" height="3.8" rx="1"/>
+      <rect x="11" y="1.4" width="2" height="3.8" rx="1" transform="rotate(45 12 12)"/>
+      <rect x="11" y="1.4" width="2" height="3.8" rx="1" transform="rotate(90 12 12)"/>
+      <rect x="11" y="1.4" width="2" height="3.8" rx="1" transform="rotate(135 12 12)"/>
+      <rect x="11" y="1.4" width="2" height="3.8" rx="1" transform="rotate(180 12 12)"/>
+      <rect x="11" y="1.4" width="2" height="3.8" rx="1" transform="rotate(225 12 12)"/>
+      <rect x="11" y="1.4" width="2" height="3.8" rx="1" transform="rotate(270 12 12)"/>
+      <rect x="11" y="1.4" width="2" height="3.8" rx="1" transform="rotate(315 12 12)"/>
+    </g>
+  </symbol>
 </svg>
 <header class="topbar">
   <!-- 題字は全画面共通で「CultureLens」。状態バッジは出さない（2026-12-02 JOE 決定、DESIGN.md 4） -->
   <div class="title">CultureLens</div>
+  <!-- ライト／ダークの切り替え（2026-12-06）: 押すと反対のテーマになる。見せる絵と文言は、いまのテーマの反対側
+       （ライト中は 月＋「ダーク」、ダーク中は 太陽＋「ライト」）を CSS が data-theme で選ぶ。文言は表示言語（i18n.js の theme_*、
+       最初の描画は ui-boot の applyEarlyChrome）。aria-pressed（ダーク中 true）と aria-label は theme-toggle.js が付ける -->
+  <button type="button" id="btn-theme" class="ghost i18n-boot" aria-pressed="false"><span class="theme-to-dark"><svg class="pict" aria-hidden="true" focusable="false"><use href="#p-moon"/></svg><span id="theme-label-to-dark">ダーク</span></span><span class="theme-to-light"><svg class="pict" aria-hidden="true" focusable="false"><use href="#p-sun"/></svg><span id="theme-label-to-light">ライト</span></span></button>
   <button id="btn-settings" class="ghost i18n-boot"><svg class="pict" aria-hidden="true" focusable="false"><use href="#p-gear"/></svg><span id="settings-label">設定</span></button>
 </header>
 
@@ -775,7 +861,7 @@ setTimeout(function () {
   </div>
 </div>
 
-<script src="./i18n.js?v=20261205-3"></script>
+<script src="./i18n.js?v=20261206-1"></script>
 <script src="./facility-context.js?v=20261205-7"></script>
 <script src="./keyless-mode.js?v=20261126-1"></script>
 <script src="./ai-failure.js?v=20261126-1"></script>

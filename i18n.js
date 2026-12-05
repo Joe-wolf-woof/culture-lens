@@ -395,6 +395,22 @@
       ko: '설정',
       ja: '設定',
     },
+    // ライト／ダークの切り替え（ヘッダーの #btn-theme、2026-12-06）。表示ラベルは押した先のテーマ（短く）、
+    // aria-label は「いまの状態＋押したときの動作」。ラベルは ui-boot.js にも同じ値がある（テストで一致を確認する）
+    theme_to_dark: { en: 'Dark', zh: '深色', ko: '다크', ja: 'ダーク' },
+    theme_to_light: { en: 'Light', zh: '浅色', ko: '라이트', ja: 'ライト' },
+    theme_aria_light: {
+      en: 'Light theme is on. Switch to dark',
+      zh: '当前为浅色。切换为深色',
+      ko: '라이트 모드 사용 중. 다크로 전환',
+      ja: 'ライト表示中。ダークにする',
+    },
+    theme_aria_dark: {
+      en: 'Dark theme is on. Switch to light',
+      zh: '当前为深色。切换为浅色',
+      ko: '다크 모드 사용 중. 라이트로 전환',
+      ja: 'ダーク表示中。ライトにする',
+    },
     settings_title: {
       en: 'Settings',
       zh: '设置',
