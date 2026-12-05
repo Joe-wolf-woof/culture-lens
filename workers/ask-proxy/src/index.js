@@ -13,11 +13,13 @@ import {
   buildUpstreamBody,
   cleanSlug,
   facilityCaps,
+  inputBudgetFor,
   limitsFromEnv,
   sessionBucket,
   shopBucket,
   tokyoDate,
   upstreamHasImage,
+  withinInputBudget,
 } from './caps.js';
 import { checkOrigin, corsHeaders } from './cors.js';
 import { safeLog } from './log.js';
@@ -151,25 +153,6 @@ export async function handleRequest(request, env, deps) {
     if (depth > limits.depthCap) return json(origin, ERROR.DEPTH_CAP);
   }
 
-  const textOnly = route === 'ask' && depth >= 2;
-  const maxBytes = textOnly ? limits.textOnlyMaxBytes : limits.maxBodyBytes;
-  const read = await readBytes(request, maxBytes);
-  if (read.error) return json(origin, read.error);
-
-  let bodyText;
-  try {
-    bodyText = new TextDecoder('utf-8', { fatal: true }).decode(read.bytes);
-  } catch {
-    return json(origin, ERROR.BAD_REQUEST);
-  }
-
-  const model = MODEL_ALLOWLIST.indexOf(limits.model) === -1 ? 'gemini-3.5-flash-lite' : limits.model;
-  const maxOut = route === 'ask' ? limits.maxOutAsk : limits.maxOutTranslate;
-  const upstreamBody = buildUpstreamBody(bodyText, { model, maxOutputTokens: maxOut });
-  if (!upstreamBody) return json(origin, ERROR.BAD_REQUEST);
-  const hasImage = upstreamHasImage(upstreamBody);
-  if (textOnly && hasImage) return json(origin, ERROR.IMAGE_NOT_ALLOWED);
-
   if (!env || !env[SECRET_NAME]) return json(origin, ERROR.NOT_CONFIGURED);
   if (!env.CAP_COUNTER) return json(origin, ERROR.NOT_CONFIGURED);
 
@@ -211,6 +194,44 @@ export async function handleRequest(request, env, deps) {
     return json(origin, ERROR.IP_RATE_LIMIT);
   }
 
+  const ipDayTake = await hold(`ipday:${ipHash}:${day}`, {
+    field: 'n',
+    limit: limits.ipDailyCalls,
+    windowMs: 0,
+    ttlMs: 36 * 60 * 60 * 1000,
+  });
+  if (counterFailed(ipDayTake)) {
+    await refundAll();
+    safeLog({ method: 'POST', path: url.pathname, status: 503, error: ERROR.COUNTER_UNAVAILABLE, ms: Date.now() - started, route });
+    return json(origin, ERROR.COUNTER_UNAVAILABLE);
+  }
+  if (!ipDayTake.ok) {
+    safeLog({ method: 'POST', path: url.pathname, status: 429, error: ERROR.IP_DAILY_CAP, ms: Date.now() - started, route });
+    return json(origin, ERROR.IP_DAILY_CAP);
+  }
+
+  const textOnly = route === 'ask' && depth >= 2;
+  const maxBytes = textOnly ? limits.textOnlyMaxBytes : limits.maxBodyBytes;
+  const read = await readBytes(request, maxBytes);
+  if (read.error) return json(origin, read.error);
+
+  let bodyText;
+  try {
+    bodyText = new TextDecoder('utf-8', { fatal: true }).decode(read.bytes);
+  } catch {
+    return json(origin, ERROR.BAD_REQUEST);
+  }
+
+  const model = MODEL_ALLOWLIST.indexOf(limits.model) === -1 ? 'gemini-3.5-flash-lite' : limits.model;
+  const maxOut = route === 'ask' ? limits.maxOutAsk : limits.maxOutTranslate;
+  const upstreamBody = buildUpstreamBody(bodyText, { model, maxOutputTokens: maxOut });
+  if (!upstreamBody) return json(origin, ERROR.BAD_REQUEST);
+  const budget = withinInputBudget(upstreamBody, inputBudgetFor(route, limits));
+  if (!budget.ok) return json(origin, ERROR.INPUT_TOO_LARGE);
+  const hasImage = upstreamHasImage(upstreamBody);
+  if (textOnly && hasImage) return json(origin, ERROR.IMAGE_NOT_ALLOWED);
+  const facility = facilityCaps(limits, facilityId);
+
   const session = sessionBucket(route, limits);
   const sessionTake = await hold(`session:${sessionId}`, {
     field: session.field,
@@ -245,20 +266,24 @@ export async function handleRequest(request, env, deps) {
     return json(origin, ERROR.SHOP_DAILY_CAP, { scope: shop.scope });
   }
 
-  const globalTake = await hold(`global:${day}`, {
+  const poolName = facility.demo ? `demo-pool:${day}` : `global:${day}`;
+  const poolLimit = facility.demo ? limits.demoDailyCalls : limits.globalDailyCalls;
+  const poolCode = facility.demo ? ERROR.DEMO_DAILY_CAP : ERROR.GLOBAL_DAILY_CAP;
+  const poolScope = facility.demo ? 'demo' : 'global';
+  const poolTake = await hold(poolName, {
     field: 'n',
-    limit: limits.globalDailyCalls,
+    limit: poolLimit,
     windowMs: 0,
     ttlMs: 36 * 60 * 60 * 1000,
   });
-  if (counterFailed(globalTake)) {
+  if (counterFailed(poolTake)) {
     await refundAll();
     safeLog({ method: 'POST', path: url.pathname, status: 503, error: ERROR.COUNTER_UNAVAILABLE, ms: Date.now() - started, route });
     return json(origin, ERROR.COUNTER_UNAVAILABLE);
   }
-  if (!globalTake.ok) {
-    safeLog({ method: 'POST', path: url.pathname, status: 429, error: ERROR.GLOBAL_DAILY_CAP, ms: Date.now() - started, route });
-    return json(origin, ERROR.GLOBAL_DAILY_CAP, { scope: 'global' });
+  if (!poolTake.ok) {
+    safeLog({ method: 'POST', path: url.pathname, status: 429, error: poolCode, ms: Date.now() - started, route });
+    return json(origin, poolCode, { scope: poolScope });
   }
 
   const timeoutMs = route === 'ask' ? limits.askTimeoutMs : limits.translateTimeoutMs;
@@ -275,8 +300,10 @@ export async function handleRequest(request, env, deps) {
       signal: AbortSignal.timeout(timeoutMs),
     });
   } catch (err) {
-    await refundAll();
+    // タイムアウトは Gemini が受け付けたあとに切れうるので、回数は戻さない。
+    // 接続そのものが失敗したときだけ、リクエストが Gemini に届く前として戻す。
     const timedOut = err && (err.name === 'TimeoutError' || err.name === 'AbortError');
+    if (!timedOut) await refundAll();
     const code = timedOut ? ERROR.TIMEOUT : ERROR.UPSTREAM;
     safeLog({ method: 'POST', path: url.pathname, status: statusFor(code), error: code, ms: Date.now() - started, route });
     return json(origin, code);

@@ -1,16 +1,21 @@
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { ERROR, statusFor } from '../src/contract.js';
 import {
+  SHIPPED_FACILITY_ALLOWLIST,
   blankState,
   buildUpstreamBody,
   containsInlineData,
+  estimateInputTokens,
+  facilityCaps,
   limitsFromEnv,
   nextAlarm,
   release,
   shopBucket,
   take,
   tokyoDate,
+  withinInputBudget,
 } from '../src/caps.js';
 import { allowedOrigins, checkOrigin } from '../src/cors.js';
 import { safeLogLine } from '../src/log.js';
@@ -449,22 +454,29 @@ test('global daily cap applies across facilities', async () => {
   assert.equal(body.scope, 'global');
 });
 
-test('a timeout is refunded so the same session can try again', async () => {
+test('a timeout stays counted and a connection error is refunded', async () => {
+  const env = envWith({ SESSION_MAX_QUESTIONS: '1', IP_RATE_PER_MIN: '50' });
+  const timeoutFetch = async () => {
+    const err = new Error('timed out');
+    err.name = 'TimeoutError';
+    throw err;
+  };
+  const first = await handleRequest(askRequest({ session: 'kept', body: contentsBody(false), depth: 2 }), env, { fetch: timeoutFetch });
+  assert.equal((await readError(first)).error, ERROR.TIMEOUT);
+  const second = await handleRequest(askRequest({ session: 'kept', body: contentsBody(false), depth: 2 }), env, { fetch: timeoutFetch });
+  assert.equal((await readError(second)).error, ERROR.SESSION_CAP);
+
   let calls = 0;
-  const fetchImpl = async () => {
+  const connectFetch = async () => {
     calls += 1;
-    if (calls === 1) {
-      const err = new Error('timed out');
-      err.name = 'TimeoutError';
-      throw err;
-    }
+    if (calls === 1) throw new TypeError('network down');
     return Response.json({ candidates: [{ content: { parts: [{ text: '{"answer":"ok"}' }] } }] });
   };
-  const env = envWith({ SESSION_MAX_QUESTIONS: '1', IP_RATE_PER_MIN: '50' });
-  const first = await handleRequest(askRequest({ session: 'refund', body: contentsBody(false), depth: 2 }), env, { fetch: fetchImpl });
-  assert.equal((await readError(first)).error, ERROR.TIMEOUT);
-  const second = await handleRequest(askRequest({ session: 'refund', body: contentsBody(false), depth: 2 }), env, { fetch: fetchImpl });
-  assert.equal(second.status, 200);
+  const connectEnv = envWith({ SESSION_MAX_QUESTIONS: '1', IP_RATE_PER_MIN: '50' });
+  const failed = await handleRequest(askRequest({ session: 'conn', body: contentsBody(false), depth: 2 }), connectEnv, { fetch: connectFetch });
+  assert.equal((await readError(failed)).error, ERROR.UPSTREAM);
+  const retried = await handleRequest(askRequest({ session: 'conn', body: contentsBody(false), depth: 2 }), connectEnv, { fetch: connectFetch });
+  assert.equal(retried.status, 200);
   assert.equal(calls, 2);
 });
 
@@ -511,4 +523,77 @@ test('translate uses the 3200 output cap and drops client tools', async () => {
   assert.equal(sent.body.includes('exfil'), false);
   assert.equal(sent.body.includes('LEAK_SYSTEM'), false);
   assert.equal(sent.body.includes('tools'), false);
+});
+
+test('a million Japanese characters never reaches Gemini', async () => {
+  let called = 0;
+  const huge = JSON.stringify({ contents: [{ role: 'user', parts: [{ text: 'あ'.repeat(1_000_000) }] }] });
+  assert.ok(Buffer.byteLength(huge) > 800_000);
+  const res = await handleRequest(askRequest({ body: huge, depth: 1 }), envWith({ IP_RATE_PER_MIN: '50' }), {
+    fetch: async () => { called += 1; return Response.json({}); },
+  });
+  assert.equal(res.status, 400);
+  assert.equal(called, 0);
+});
+
+test('input over the token budget is rejected after a small body is parsed', () => {
+  const text = 'あ'.repeat(6001);
+  const body = buildUpstreamBody(JSON.stringify({ contents: [{ parts: [{ text }] }] }), {
+    model: 'gemini-3.5-flash-lite',
+    maxOutputTokens: 3200,
+  });
+  assert.equal(body, null);
+  const under = buildUpstreamBody(JSON.stringify({ contents: [{ parts: [{ text: 'あ'.repeat(100) }] }] }), {
+    model: 'gemini-3.5-flash-lite',
+    maxOutputTokens: 1024,
+  });
+  const est = estimateInputTokens(under);
+  assert.equal(est.tokens, 100);
+  assert.equal(withinInputBudget(under, 6000).ok, true);
+  const withImage = buildUpstreamBody(JSON.stringify({
+    contents: [{ parts: [{ text: 'あ'.repeat(4000) }, { inline_data: { mime_type: 'image/jpeg', data: 'abcd' } }] }],
+  }), { model: 'gemini-3.5-flash-lite', maxOutputTokens: 3200 });
+  assert.equal(withinInputBudget(withImage, 6000).ok, false);
+  assert.ok(estimateInputTokens(withImage).tokens > 6000);
+});
+
+test('shipped allowlist accepts every facility id the client sends', () => {
+  const toml = readFileSync(new URL('../wrangler.toml', import.meta.url), 'utf8');
+  const manifest = JSON.parse(readFileSync(new URL('../../../packs/manifest.json', import.meta.url), 'utf8'));
+  const line = toml.split('\n').find((row) => row.startsWith('FACILITY_ALLOWLIST'));
+  const raw = line.split('=').slice(1).join('=').trim().replace(/^"|"$/g, '');
+  assert.equal(raw, SHIPPED_FACILITY_ALLOWLIST);
+  const limits = limitsFromEnv({ FACILITY_ALLOWLIST: raw });
+  for (const facility of manifest.facilities) {
+    const caps = facilityCaps(limits, facility.facility_id);
+    assert.ok(caps, facility.facility_id);
+    assert.equal(caps.demo, true);
+  }
+  assert.equal(facilityCaps(limits, 'constructor'), null);
+  assert.equal(facilityCaps(limits, '__proto__'), null);
+  assert.equal(facilityCaps(limits, 'toString'), null);
+  assert.equal(facilityCaps(limits, 'demo'), null);
+});
+
+test('prototype facility names and an exhausted global cap leave demos running', async () => {
+  let called = 0;
+  const fetchImpl = async () => {
+    called += 1;
+    return Response.json({ candidates: [{ content: { parts: [{ text: '{"answer":"ok"}' }] } }] });
+  };
+  const env = envWith({
+    IP_RATE_PER_MIN: '50',
+    GLOBAL_DAILY_CALLS: '1',
+    DEMO_DAILY_CALLS: '5',
+    FACILITY_ALLOWLIST: 'shop1,demo-tempura-01:4:4:8:demo',
+  });
+  const proto = await handleRequest(askRequest({ facility: 'constructor', body: contentsBody(false), depth: 2 }), env, { fetch: fetchImpl });
+  assert.equal((await readError(proto)).error, ERROR.FACILITY_NOT_ALLOWED);
+  const shop = await handleRequest(askRequest({ facility: 'shop1', session: 's1', body: contentsBody(false), depth: 2 }), env, { fetch: fetchImpl });
+  assert.equal(shop.status, 200);
+  const blocked = await handleRequest(askRequest({ facility: 'shop1', session: 's2', body: contentsBody(false), depth: 2 }), env, { fetch: fetchImpl });
+  assert.equal((await readError(blocked)).error, ERROR.GLOBAL_DAILY_CAP);
+  const demo = await handleRequest(askRequest({ facility: 'demo-tempura-01', session: 'd1', body: contentsBody(false), depth: 2 }), env, { fetch: fetchImpl });
+  assert.equal(demo.status, 200);
+  assert.equal(called, 2);
 });

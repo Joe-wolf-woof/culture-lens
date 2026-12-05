@@ -51,10 +51,16 @@ export function cleanSlug(value, fallback) {
 }
 
 const ALLOWED_MIME = new Set(['image/jpeg', 'image/png', 'image/webp']);
-const MAX_TEXT_CHARS = 16_000;
-const MAX_INLINE_CHARS = 1_500_000;
-const MAX_CONTENTS = 8;
-const MAX_PARTS = 8;
+const MAX_TEXT_CHARS = 6_000;
+const MAX_INLINE_CHARS = 600_000;
+const MAX_CONTENTS = 1;
+const MAX_PARTS = 2;
+export const MAX_IMAGES = 1;
+export const MAX_IMAGE_BYTES = 450_000;
+/** 長辺約 1024px の画像を、公式のタイル課金より多めに見たトークン数。 */
+export const IMAGE_INPUT_TOKENS = 2048;
+/** リポジトリのパックが実際に送る施設 ID。営業デモ用で、店舗の全体上限とは別枠。 */
+export const SHIPPED_FACILITY_ALLOWLIST = 'demo-tempura-01:4:4:8:demo,sample-tempura-01:4:4:8:demo';
 
 /**
  * クライアント本文を JSON.parse し、上流へ渡すオブジェクトを組み立て直す。
@@ -87,6 +93,53 @@ export function generationConfigObject(model, maxOutputTokens) {
     ? { thinkingBudget: 0 }
     : { thinkingLevel: 'minimal' };
   return { responseMimeType: 'application/json', maxOutputTokens: cap, thinkingConfig: thinking };
+}
+
+/**
+ * 入力トークンの見積もり。日本語は 1 文字を 1 トークンとみなす（ASCII より多い側）。
+ * 画像はファイルサイズではなく、1 枚あたり IMAGE_INPUT_TOKENS で多めに見る。
+ */
+export function estimateInputTokens(body) {
+  const contents = (body && body.contents) || [];
+  let textChars = 0;
+  let images = 0;
+  let imageBytes = 0;
+  let parts = 0;
+  for (const content of contents) {
+    for (const part of (content && content.parts) || []) {
+      parts += 1;
+      if (part && typeof part.text === 'string') textChars += part.text.length;
+      if (part && part.inline_data && part.inline_data.data) {
+        images += 1;
+        imageBytes += Math.floor(String(part.inline_data.data).length * 3 / 4);
+      }
+    }
+  }
+  return {
+    textChars,
+    images,
+    imageBytes,
+    parts,
+    contents: contents.length,
+    tokens: textChars + images * IMAGE_INPUT_TOKENS,
+  };
+}
+
+export function inputBudgetFor(route, limits) {
+  const ask = limits && limits.askInputTokens;
+  const translate = limits && limits.translateInputTokens;
+  return route === 'ask' ? (ask || 6000) : (translate || 6000);
+}
+
+/** 予算を超える、画像が複数、または画像バイトが上限を超えるときは拒否する。 */
+export function withinInputBudget(body, budget) {
+  const est = estimateInputTokens(body);
+  const cap = Number(budget);
+  if (!Number.isFinite(cap) || cap < 1) return { ok: false, ...est };
+  if (est.contents > MAX_CONTENTS || est.parts > MAX_PARTS || est.images > MAX_IMAGES) return { ok: false, ...est };
+  if (est.imageBytes > MAX_IMAGE_BYTES) return { ok: false, ...est };
+  if (est.textChars > cap || est.tokens > cap) return { ok: false, ...est };
+  return { ok: true, ...est };
 }
 
 export function upstreamHasImage(body) {
@@ -190,8 +243,11 @@ export function shopBucket(route, hasImage, limits, facilityId) {
 }
 
 export function facilityCaps(limits, facilityId) {
-  if (!facilityId || !limits || !limits.facilities) return null;
-  return limits.facilities[facilityId] || null;
+  const facilities = limits && limits.facilities;
+  if (!facilityId || typeof facilityId !== 'string' || !facilities) return null;
+  if (facilities instanceof Map) return facilities.has(facilityId) ? facilities.get(facilityId) : null;
+  if (!Object.hasOwn(facilities, facilityId)) return null;
+  return facilities[facilityId];
 }
 
 /**
@@ -220,23 +276,26 @@ export function release(state, { field, windowMs, now }) {
 }
 
 export function parseFacilityAllowlist(raw, shop, demo) {
-  const text = typeof raw === 'string' && raw.trim() ? raw.trim() : 'demo';
-  const out = {};
+  const text = typeof raw === 'string' && raw.trim() ? raw.trim() : '';
+  const out = new Map();
+  if (!text) return out;
   for (const part of text.split(',')) {
     const bits = part.split(':').map((s) => s.trim());
     const id = bits[0];
     if (!SLUG.test(id || '')) continue;
-    const base = id === 'demo' ? demo : shop;
+    const flagged = (bits[4] || '').toLowerCase() === 'demo' || id === 'demo';
+    const base = flagged ? demo : shop;
     const num = (index, fallback) => {
       if (bits[index] === undefined || bits[index] === '') return fallback;
       const v = Number(bits[index]);
       return Number.isFinite(v) && v >= 0 ? v : fallback;
     };
-    out[id] = {
+    out.set(id, {
       translate: num(1, base.translate),
       imageAsk: num(2, base.imageAsk),
       textAsk: num(3, base.textAsk),
-    };
+      demo: flagged,
+    });
   }
   return out;
 }
@@ -262,6 +321,10 @@ export function limitsFromEnv(env) {
     demoDailyImageAsks: n('DEMO_DAILY_IMAGE_ASKS', 4),
     demoDailyTextAsks: n('DEMO_DAILY_TEXT_ASKS', 8),
     globalDailyCalls: n('GLOBAL_DAILY_CALLS', 100),
+    demoDailyCalls: n('DEMO_DAILY_CALLS', 32),
+    ipDailyCalls: n('IP_DAILY_CALLS', 60),
+    translateInputTokens: n('TRANSLATE_INPUT_TOKENS', 6000),
+    askInputTokens: n('ASK_INPUT_TOKENS', 6000),
     sessionMaxTranslations: n('SESSION_MAX_TRANSLATIONS', 10),
     sessionMaxQuestions: n('SESSION_MAX_QUESTIONS', 20),
     ipRatePerMin: n('IP_RATE_PER_MIN', 5),
@@ -271,12 +334,15 @@ export function limitsFromEnv(env) {
     askTimeoutMs: n('ASK_TIMEOUT_MS', 12000),
     translateTimeoutMs: n('TRANSLATE_TIMEOUT_MS', 25000),
     sessionTtlSec: n('SESSION_TTL_SEC', 43200),
-    maxBodyBytes: n('MAX_BODY_BYTES', 4_000_000),
-    textOnlyMaxBytes: n('TEXT_ONLY_MAX_BYTES', 65_536),
+    maxBodyBytes: n('MAX_BODY_BYTES', 800_000),
+    textOnlyMaxBytes: n('TEXT_ONLY_MAX_BYTES', 32_000),
     model: (env && typeof env.GEMINI_MODEL === 'string' && env.GEMINI_MODEL.trim()) || 'gemini-3.5-flash-lite',
     ipHashSalt: (env && env.IP_HASH_SALT) || 'culturelens-ask-proxy-v1',
   };
-  limits.facilities = parseFacilityAllowlist(env && env.FACILITY_ALLOWLIST, {
+  const allowRaw = env && typeof env.FACILITY_ALLOWLIST === 'string' && env.FACILITY_ALLOWLIST.trim()
+    ? env.FACILITY_ALLOWLIST
+    : SHIPPED_FACILITY_ALLOWLIST;
+  limits.facilities = parseFacilityAllowlist(allowRaw, {
     translate: limits.shopDailyTranslations,
     imageAsk: limits.shopDailyImageAsks,
     textAsk: limits.shopDailyTextAsks,
