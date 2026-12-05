@@ -16,7 +16,7 @@
  *   【事実の扱い】として接地ルールを明文化した（一般的な文化知識の補足は可、
  *   語り手個人の事情の創作は禁止）。
  *
- * Gemini キーが無ければ API_KEY_REQUIRED を投げる（B-9）。モック（チャイの
+ * Gemini キーが無ければ API_KEY_REQUIRED を投げる（B-9）。モック（木彫り熊の
  * デモデータ）は、利用者がデモを明示選択した場合にだけ main.js が使う。
  * モデルフォールバックは HowLink の「見せる」高速化と同じ処方:
  * 軽量モデル（lite）を先頭に試し、モデルごとのタイムアウトと全体デッドラインで
@@ -132,22 +132,202 @@ export function buildPrompt(transcript, lang) {
 }
 
 export const MOCK_RESULT = {
-  literal_translation: "This is masala chai made from whole spices. On cold days, holding the cup with both hands is our family's winter ritual.",
-  extended_translation: "He doesn't buy tea bags. He crushes whole spices by hand — because in his home, warmth is something you make, not something you buy.",
-  literal_translation_ja: "これはホールスパイスから作るマサラチャイです。寒い日は、両手でカップを持つのが我が家の冬の習慣です。",
-  extended_translation_ja: "彼はティーバッグを買わない。ホールスパイスを手で砕く。彼の家では、温かさは買うものではなく、作るものだからだ。",
-  speaker_emotion: "proud — he slows down when describing the two-handed grip on the cup",
-  scene_summary: "A small home kitchen; a pot of masala chai simmering, whole spices beside it.",
+  literal_translation: 'This is a carved wooden bear from Hokkaido.',
+  extended_translation: 'The town of Yakumo in the 1920s is considered one of the starting points of Hokkaido’s carved-bear souvenirs. The salmon-in-mouth pose became the classic only after World War II.',
+  literal_translation_ja: 'これは北海道の木彫りの熊です。',
+  extended_translation_ja: '木彫り熊の土産は、1920年代の八雲町が始まりの一つとされる。鮭をくわえた姿が定番になったのは戦後のこと。',
+  literal_translation_zh: '这是北海道的木雕熊。',
+  extended_translation_zh: '1920年代的八云町，被认为是木雕熊伴手礼的起源地之一。衔着鲑鱼的姿态成为经典，则是二战以后的事。',
+  literal_translation_ko: '이것은 홋카이도의 나무 곰 조각입니다.',
+  extended_translation_ko: '1920년대의 야쿠모 마을은 나무 곰 기념품이 시작된 곳 가운데 하나로 알려져 있습니다. 연어를 문 모습이 대표적인 형태로 자리 잡은 것은 제2차 세계대전 이후의 일입니다.',
+  speaker_emotion: 'matter-of-fact',
+  scene_summary: 'A small wooden bear with a salmon in its mouth, the kind sold as a Hokkaido souvenir.',
+  scene_summary_ja: '口に鮭をくわえた、小さな木彫りの熊。北海道の土産でよく見る形。',
+  scene_summary_zh: '嘴里衔着鲑鱼的小木雕熊，是北海道常见的伴手礼样子。',
+  scene_summary_ko: '입에 연어를 문 작은 나무 곰. 홋카이도 기념품에서 흔한 형태.',
   tags: [
-    { title: "Masala chai from whole spices", title_ja: "ホールスパイスのマサラチャイ", x: 0.45, y: 0.55, description: "Cardamom, cloves and ginger, crushed just before brewing — never pre-mixed powder.", description_ja: "カルダモン、クローブ、生姜を、淹れる直前に砕く。混ぜ合わせ済みの粉は使わない。", why_it_matters: "Grinding spices by hand is a small daily act of care; the aroma is the signal that 'someone is home'.", why_it_matters_ja: "スパイスを手で砕くのは、日々の小さな手入れ。その香りが『誰かが家にいる』合図になる。" },
-    { title: "The two-handed cup", title_ja: "両手で持つカップ", x: 0.6, y: 0.7, description: "Holding a hot cup with both palms is a winter habit across Japan, for tea and soup alike.", description_ja: "熱いカップを両手のひらで包むのは、日本中で見られる冬の習慣。お茶でも汁物でも同じだ。", why_it_matters: "Warmth through the palms is treated as comfort itself — the drink is almost an excuse.", why_it_matters_ja: "手のひらの温かさ自体が心地よさとして扱われる。飲み物は、ほとんど口実にすぎない。" },
+    {
+      title: 'Salmon in the mouth', title_ja: '鮭をくわえた姿', title_zh: '衔着鲑鱼的姿态', title_ko: '연어를 문 모습',
+      x: 0.34, y: 0.46,
+      description: 'The pose most people picture for this souvenir: a bear holding a salmon.',
+      description_ja: 'この土産でいちばん見かけるポーズ。熊が鮭をくわえている。',
+      description_zh: '这种伴手礼最常见的姿态：熊衔着一条鲑鱼。',
+      description_ko: '이 기념품에서 가장 흔한 자세. 곰이 연어를 물고 있다.',
+      why_it_matters: 'The salmon made the carving readable at a glance as a Hokkaido bear.',
+      why_it_matters_ja: '鮭があるので、一目で北海道の熊だと分かる。',
+      why_it_matters_zh: '有了鲑鱼，一眼就能看出这是北海道的熊。',
+      why_it_matters_ko: '연어가 있어서, 한눈에 홋카이도의 곰으로 보인다.',
+    },
+    {
+      title: 'Carved-bear souvenir', title_ja: '木彫り熊の土産', title_zh: '木雕熊伴手礼', title_ko: '나무 곰 기념품',
+      x: 0.76, y: 0.62,
+      description: 'In Yakumo, said to be one of the places it began, farmers carved bears as winter work.',
+      description_ja: '始まりの一つとされる八雲では、農家の冬の副業として彫られた。',
+      description_zh: '在被认为是起源地之一的八云，雕熊是农家冬天的副业。',
+      description_ko: '시작된 곳 가운데 하나로 알려진 야쿠모에서는 농가가 겨울 부업으로 깎았다.',
+      why_it_matters: 'Handwork like this helped make the bear a familiar Hokkaido souvenir.',
+      why_it_matters_ja: 'こうした手仕事が、熊を北海道のおなじみの土産にしていった。',
+      why_it_matters_zh: '这样的手工活，让熊渐渐成了北海道常见的伴手礼。',
+      why_it_matters_ko: '이런 손일이 곰을 홋카이도의 친숙한 기념품으로 만들어 갔다.',
+    },
   ],
-  cultural_gap: "In Japan, a drink can be a hand-warmer first and a beverage second — convenience stores even sell hot canned drinks purely to hold on cold train platforms.",
-  curiosity_hook: "What everyday object in your home would carry this much memory for you?",
-  cultural_gap_ja: "日本では、飲み物はまず『手を温めるもの』で、次に飲み物であることがある。コンビニでは、寒い駅のホームで持つためだけに、温かい缶飲料が売られている。",
-  curiosity_hook_ja: "あなたの家で、これほど記憶を背負った日用品は何ですか？",
+  cultural_gap: 'A bear holding a salmon is easily taken for an age-old design. It is thought to have become the standard souvenir only after World War II.',
+  cultural_gap_ja: '鮭をくわえた熊は、大昔からの形だと思い込みやすい。土産の定番になったのは、戦後のこととされる。',
+  cultural_gap_zh: '衔着鲑鱼的熊，容易被当成自古就有的样子。一般认为，它成为伴手礼的经典是在二战以后。',
+  cultural_gap_ko: '연어를 문 곰은 아주 오래된 형태로 여기기 쉽다. 기념품의 대표적인 모습이 된 것은 제2차 세계대전 이후로 알려져 있다.',
+  curiosity_hook: 'Which souvenir from your home is mistaken for something older than it is?',
+  curiosity_hook_ja: 'あなたの土地の土産で、実際より古いものだと勘違いされがちなものは何ですか？',
+  curiosity_hook_zh: '你家乡的伴手礼里，哪一种常被看成比实际更古老的东西？',
+  curiosity_hook_ko: '당신 고장의 기념품 가운데, 실제보다 오래된 것으로 오해받기 쉬운 것은 무엇인가요?',
   source: 'mock',
 };
+
+/* デモ用の見本。入力の言葉に近いものを選び、どれも当たらなければ木彫り熊に戻す。
+   どれも実翻訳ではなく見本なので、表示側は必ず「サンプル結果」と出す。
+   直訳は短く、背景は extended 側だけに置く。 */
+const DEMO_SAMPLES = [
+  {
+    id: 'bear',
+    keywords: [
+      '熊', 'クマ', 'くま', '木彫り', '木彫り熊', '木彫りの熊', '北海道', '八雲', 'アイヌ',
+      'bear', 'carving', 'wooden bear', 'wood carving', 'hokkaido', 'yakumo', 'ainu',
+      '木雕熊', '木雕', '八云', '阿伊努', '鲑鱼',
+      '나무곰', '곰', '목각', '홋카이도', '야쿠모', '아이누', '연어',
+    ],
+    result: MOCK_RESULT,
+  },
+  {
+    id: 'tea',
+    keywords: ['茶道', '抹茶', 'お茶', '茶会', '茶筅', 'matcha', 'tea ceremony'],
+    result: {
+      literal_translation: 'This is tea. It is used in the Japanese tea ceremony.',
+      extended_translation: 'Matcha is whisked, not steeped. The quiet preparation itself is the hospitality.',
+      literal_translation_ja: 'これはお茶です。日本の茶道で使います。',
+      extended_translation_ja: '抹茶は浸さず、茶筅で点てる。静かな仕込みそのものが、この席のもてなしだ。',
+      speaker_emotion: 'calm — the words stay short and unhurried',
+      scene_summary: 'A tea bowl and a bamboo whisk on a tatami, with no extra decoration.',
+      scene_summary_ja: '畳の上に茶碗と茶筅だけがある。飾りは何もない。',
+      tags: [
+        { title: 'Tea bowl', title_ja: '茶碗', x: 0.36, y: 0.58, description: 'A ceramic bowl held in the palm, turned before drinking.', description_ja: '手のひらに載せる茶碗。飲む前に回す。', why_it_matters: 'The turn keeps the front of the bowl, the side with the design, away from your mouth.', why_it_matters_ja: '回すのは、絵のある正面を口から避けるためだ。' },
+        { title: 'Bamboo whisk', title_ja: '茶筅', x: 0.58, y: 0.42, description: 'Fine bamboo tines used to whisk the tea into a froth.', description_ja: '先の細い竹で、お茶を泡立つまで点てる。', why_it_matters: 'The sound of the whisk is part of the greeting, not a leftover from cooking.', why_it_matters_ja: '茶筅の音は、もてなしの一部だ。料理の残り音ではない。' },
+      ],
+      cultural_gap: 'In a tea gathering the host’s work is meant to look effortless, so guests notice the care only if they slow down.',
+      cultural_gap_ja: '茶の席では、もてなす側の手間が見えないのがよいとされる。客は、ゆっくりしたときだけそれに気づく。',
+      curiosity_hook: 'What do you prepare for a guest so that the effort stays almost invisible?',
+      curiosity_hook_ja: 'お客様のために用意するもので、手間が見えないようにしているものは何ですか？',
+      source: 'mock',
+    },
+  },
+  {
+    id: 'sushi',
+    keywords: ['寿司', 'すし', 'sushi', '握り', 'nigiri', '刺身', 'わさび', 'wasabi'],
+    result: {
+      literal_translation: 'This is sushi.',
+      extended_translation: 'Vinegared rice with fish on top. The fish should be cool, and the rice just warm.',
+      literal_translation_ja: 'これは寿司です。',
+      extended_translation_ja: '酢飯の上に魚をのせる。魚は冷たく、ご飯は人肌が目安だ。',
+      speaker_emotion: 'matter-of-fact',
+      scene_summary: 'A few pieces of nigiri on a plain plate.',
+      scene_summary_ja: '無地の皿に握りが数貫並んでいる。',
+      tags: [
+        { title: 'Vinegared rice', title_ja: '酢飯', x: 0.4, y: 0.62, description: 'Rice seasoned with vinegar, sugar and salt, fanned until it shines.', description_ja: '酢・砂糖・塩で味をつけ、うちわであおいでツヤを出す。', why_it_matters: 'The rice is the dish. The fish is the accent on top of it.', why_it_matters_ja: '主はご飯で、魚はその上のアクセントだ。' },
+        { title: 'The topping', title_ja: 'ネタ', x: 0.64, y: 0.4, description: 'A slice of fish laid over the rice, often with a little wasabi between.', description_ja: '飯の上に載せる魚の一切れ。間にわさびを少し入れることが多い。', why_it_matters: 'Wasabi is there for the aroma, not to burn. A large dab hides the fish.', why_it_matters_ja: 'わさびは香りのためで、辛さで負けさせるものではない。多く載ると魚が負ける。' },
+      ],
+      cultural_gap: 'Soy sauce is for the fish, not for soaking the rice. Dipping the rice side makes the piece fall apart.',
+      cultural_gap_ja: '醤油は魚につける。ご飯の側を浸すと、握りがほどける。',
+      curiosity_hook: 'When you eat with your hands at home, which food is it?',
+      curiosity_hook_ja: '家で手づかみにする食べものは、何ですか？',
+      source: 'mock',
+    },
+  },
+  {
+    id: 'shrine',
+    keywords: ['神社', '鳥居', '参拝', 'おみくじ', '賽銭', '御朱印', 'shrine', 'torii'],
+    result: {
+      literal_translation: 'This is a shrine.',
+      extended_translation: 'Under the torii, people walk along the side. The center of the path is left open.',
+      literal_translation_ja: 'これは神社です。',
+      extended_translation_ja: '鳥居の下では、端を歩く。道の真ん中は空けておく。',
+      speaker_emotion: 'quiet',
+      scene_summary: 'A vermilion torii and a gravel path leading inward.',
+      scene_summary_ja: '朱の鳥居と、奥へ続く砂利の道。',
+      tags: [
+        { title: 'Torii gate', title_ja: '鳥居', x: 0.34, y: 0.36, description: 'The gate that marks the start of the shrine grounds.', description_ja: '境内の入り口を示す門。', why_it_matters: 'Passing under it is the moment of stepping from the ordinary street into the shrine.', why_it_matters_ja: 'くぐるところが、日常の道から境内へ入る境目だ。' },
+        { title: 'The approach', title_ja: '参道', x: 0.52, y: 0.68, description: 'The path from the gate toward the hall.', description_ja: '門から社殿へ向かう道。', why_it_matters: 'The middle is left clear as the path of the kami, so visitors use the edges.', why_it_matters_ja: '真ん中は神様の通り道として空け、人は端を歩く。' },
+      ],
+      cultural_gap: 'A shrine visit is a short greeting — bow, offer a coin, bow again — not a guided tour of the buildings.',
+      cultural_gap_ja: '参拝は短い挨拶だ。礼をして銭を入れ、また礼をする。建物の見学が目的ではない。',
+      curiosity_hook: 'Where do you pause for a moment before you go in?',
+      curiosity_hook_ja: '入る前に、一拍おく場所はどこですか？',
+      source: 'mock',
+    },
+  },
+  {
+    id: 'wagashi',
+    keywords: ['和菓子', 'wagashi', '団子', 'だんご', '羊羹', '最中', '大福', '練り切り', '煉り切り'],
+    result: {
+      literal_translation: 'This is a Japanese sweet.',
+      extended_translation: 'The shape is made to look like the season. You are meant to see the month before you taste it.',
+      literal_translation_ja: 'これは和菓子です。',
+      extended_translation_ja: '形は季節を写す。味の前に、今の月が目に入るように作る。',
+      speaker_emotion: 'pleased',
+      scene_summary: 'A small sweet on a lacquer plate, shaped like a flower.',
+      scene_summary_ja: '花の形をした小さな菓子が、塗りの皿に一つ載っている。',
+      tags: [
+        { title: 'Seasonal sweet', title_ja: '季節の菓子', x: 0.42, y: 0.52, description: 'A single sweet formed to suggest a flower, a leaf, or the moon.', description_ja: '花や葉や月を思わせる形に仕立てた、一つだけの菓子。', why_it_matters: 'The shop changes the shape with the month, so the sweet is also a calendar.', why_it_matters_ja: '店は月ごとに形を変える。菓子が暦の役割もする。' },
+        { title: 'The plate', title_ja: '取り皿', x: 0.66, y: 0.7, description: 'A small dish chosen to set off the color of the sweet.', description_ja: '菓子の色が立つように選んだ、小さな皿。', why_it_matters: 'The plate is part of the presentation. The sweet is not served loose.', why_it_matters_ja: '皿も出し方の一部だ。菓子だけをそのまま出さない。' },
+      ],
+      cultural_gap: 'These sweets are often barely sweet by comparison with a dessert course. They are eaten with unsweetened tea.',
+      cultural_gap_ja: '菓子そのものの甘さは、食後の甘い皿に比べると控えめなことが多い。甘くしないお茶と一緒に食べる。',
+      curiosity_hook: 'Which sweet at home is tied to a particular month?',
+      curiosity_hook_ja: '家にある菓子で、特定の月と結びついているものは何ですか？',
+      source: 'mock',
+    },
+  },
+  {
+    id: 'izakaya',
+    keywords: ['居酒屋', 'いざかや', 'izakaya', 'お通し', '日本酒', '生ビール'],
+    result: {
+      literal_translation: 'This is an izakaya menu.',
+      extended_translation: 'Dishes are for sharing. A small plate arrives first, before anyone orders, as the sign that the seat is yours.',
+      literal_translation_ja: 'これは居酒屋のメニューです。',
+      extended_translation_ja: '料理は分けて食べる。頼む前に小さなお皿が出て、席に着いた合図になる。',
+      speaker_emotion: 'easy',
+      scene_summary: 'A paper menu and a small shared plate on a wooden counter.',
+      scene_summary_ja: '木のカウンターに、紙のメニューと取り皿が置いてある。',
+      tags: [
+        { title: 'The menu', title_ja: 'メニュー', x: 0.3, y: 0.46, description: 'A handwritten or printed list of small dishes and drinks.', description_ja: '小さな料理と飲み物を書いた、手書きか印刷の品書き。', why_it_matters: 'Ordering a few small plates, not one main, is the usual way to eat here.', why_it_matters_ja: '一品を決め打ちするより、小さい皿を何枚か頼むのがこの店の食べ方だ。' },
+        { title: 'The first small plate', title_ja: 'お通し（席に着いた合図）', x: 0.78, y: 0.58, description: 'A small dish brought to the table as soon as you sit, before you order.', description_ja: '席に着くと、注文の前に出る小さな一皿。', why_it_matters: 'It is a seat charge you can eat. Refusing it is unusual, because the kitchen has already made it.', why_it_matters_ja: '席料を、食べられる形にしたものだ。厨房が先に出しているので、断るのはまれ。' },
+      ],
+      cultural_gap: 'The first plate is not a free appetizer. Its price is often added as a small seat charge.',
+      cultural_gap_ja: '最初の一皿は無料のお通しではない。代金が席料として少額ついていることが多い。',
+      curiosity_hook: 'What is the first thing that arrives at your table before you have chosen?',
+      curiosity_hook_ja: '何を頼むか決める前に、テーブルへ先に来るものは何ですか？',
+      source: 'mock',
+    },
+  },
+];
+
+/**
+ * 入力文に含まれる語がいちばん多い見本を返す。どれも当たらなければ木彫り熊。
+ * 返るのは見本データそのもの（複製しない）。呼び出し側で source を上書きする。
+ * @param {string} transcript
+ * @returns {{id:string, result:object}}
+ */
+export function pickDemoSample(transcript) {
+  const text = String(transcript || '').toLowerCase();
+  let best = null;
+  let bestScore = 0;
+  for (const sample of DEMO_SAMPLES) {
+    let score = 0;
+    for (const kw of sample.keywords) {
+      if (kw && text.includes(String(kw).toLowerCase())) score += String(kw).length;
+    }
+    if (score > bestScore) { best = sample; bestScore = score; }
+  }
+  const chosen = bestScore > 0 && best ? best : DEMO_SAMPLES[0];
+  return { id: chosen.id, result: chosen.result };
+}
 
 // thinking 制御は世代ごとに片方だけを送る（両方送る／違う世代のものを送ると 400）。
 function thinkingConfigFor(model) {
@@ -213,8 +393,12 @@ export async function extendedTranslate(frame, transcript, options) {
   if (!key) throw apiKeyRequiredError();
   const parts = [
     { text: buildPrompt(transcript, options && options.lang) },
-    { inline_data: { mime_type: frame.mimeType, data: frame.data } },
   ];
+  // 写真もカメラ映像も無いとき（テキストだけ・音声だけ）は画像を付けない。
+  // 空の inline_data を送ると API が拒否するため。カメラ・写真ありの経路は従来どおり画像を付ける。
+  if (frame && frame.data) {
+    parts.push({ inline_data: { mime_type: frame.mimeType || 'image/jpeg', data: frame.data } });
+  }
   // 毎回 lite-first の順序で先頭から試す（HowLink の saveModel:false と同じ考え方）。
   // 成功したモデルは MODEL_STORAGE に「記録」だけし、次回の開始モデルには使わない
   // （重いモデルが保存されていると、毎回そのモデルから始まって遅くなるため）。
