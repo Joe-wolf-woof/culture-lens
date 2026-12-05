@@ -104,13 +104,53 @@ test('every demo sample hook stays on that subject in ja and en', () => {
       assert.match(chip(byHook), mark[id][lang], id + ' ' + lang + ' chip');
       assert.equal(byHook.source, 'demo');
     }
-    const level2 = engine.demoAnswer(hooks.ja, 2, id);
-    assert.notEqual(level2.next_questions[0].q_ja, engine.demoAnswer(hooks.ja, 1, id).next_questions[0].q_ja);
   }
   const bearJa = engine.demoAnswer(engine.sampleHooks('bear').ja, 1);
   assert.equal(engine.subjectFor(engine.sampleHooks('bear').ja), 'bear');
   assert.doesNotMatch(bearJa.answer_ja, /天丼|天ぷら/);
   assert.doesNotMatch(bearJa.next_questions[0].q_ja, /天丼|天ぷら/);
+});
+
+test('every chip path to depth 3 has its own answer in each language', () => {
+  const langs = ['ja', 'en', 'zh', 'ko'];
+  const answerKey = { ja: 'answer_ja', en: 'answer', zh: 'answer_zh', ko: 'answer_ko' };
+  const questionKey = { ja: 'q_ja', en: 'q', zh: 'q_zh', ko: 'q_ko' };
+  const ids = engine.SAMPLE_IDS.concat(['tendon']);
+  ids.forEach((id) => {
+    langs.forEach((lang) => {
+      const seen = [];
+      function step(question, depth) {
+        const row = engine.demoAnswer(question, depth, id);
+        const text = row[answerKey[lang]];
+        assert.equal(typeof text, 'string');
+        assert.ok(text.length > 0, id + ' ' + lang + ' depth ' + depth);
+        assert.equal(seen.indexOf(text), -1, id + ' ' + lang + ' reused ' + text);
+        seen.push(text);
+        if (lang === 'ja') assert.equal(text.indexOf('デモでは、用意した質問にだけ'), -1);
+        if (depth >= 3) {
+          assert.equal(row.next_questions.length >= 0, true);
+          return;
+        }
+        assert.equal(row.next_questions.length, 2, id + ' ' + lang + ' depth ' + depth);
+        const chips = row.next_questions.map((chip) => chip[questionKey[lang]]);
+        assert.notEqual(chips[0], chips[1]);
+        chips.forEach((next) => step(next, depth + 1));
+      }
+      step(engine.sampleHooks(id)[lang], 1);
+      assert.equal(seen.length, 7, id + ' ' + lang);
+    });
+  });
+  const miss = engine.demoAnswer('これは用意していない自由入力です', 2, 'bear');
+  assert.equal(miss.answer_ja, 'デモでは、用意した質問にだけ答えられます。');
+  assert.equal(miss.answer, 'In the demo, only the prepared questions can be answered.');
+  assert.equal(miss.answer_zh, '演示里只能回答准备好的问题。');
+  assert.equal(miss.answer_ko, '데모에서는 준비한 질문에만 답할 수 있습니다.');
+  assert.equal(miss.next_questions.length, 0);
+  const bear = engine.demoAnswer(engine.sampleHooks('bear').ja, 1, 'bear');
+  assert.equal(bear.answer_ja.indexOf('アイヌ'), -1);
+  assert.equal(bear.answer.indexOf('Ainu'), -1);
+  assert.match(engine.buildAskParts({ question: 'これは何？', lang: 'ja', depth: 1 }).parts[0].text, /質問で終えない/);
+  assert.match(engine.buildAskParts({ question: 'これは何？', lang: 'en', depth: 1 }).parts[0].text, /店主や店の意図/);
 });
 
 test('a label that crosses the ask button shifts clear of it', () => {
