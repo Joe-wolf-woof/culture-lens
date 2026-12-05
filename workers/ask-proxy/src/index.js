@@ -10,14 +10,14 @@
  */
 import { ERROR, MODEL_ALLOWLIST, SECRET_NAME, statusFor } from './contract.js';
 import {
+  buildUpstreamBody,
   cleanSlug,
-  containsInlineData,
-  generationConfigJson,
+  facilityCaps,
   limitsFromEnv,
   sessionBucket,
   shopBucket,
   tokyoDate,
-  wrapContents,
+  upstreamHasImage,
 } from './caps.js';
 import { checkOrigin, corsHeaders } from './cors.js';
 import { safeLog } from './log.js';
@@ -79,14 +79,21 @@ async function hashId(value, salt) {
 }
 
 async function takeCounter(env, name, msg) {
-  const id = env.CAP_COUNTER.idFromName(name);
-  const stub = env.CAP_COUNTER.get(id);
-  const res = await stub.fetch('https://counter.internal/', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(msg),
-  });
-  return res.json();
+  try {
+    const id = env.CAP_COUNTER.idFromName(name);
+    const stub = env.CAP_COUNTER.get(id);
+    const res = await stub.fetch('https://counter.internal/', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(msg),
+    });
+    if (!res || !res.ok) return { ok: false, error: true };
+    const data = await res.json();
+    if (!data || typeof data.ok !== 'boolean' || data.error) return { ok: false, error: true };
+    return data;
+  } catch {
+    return { ok: false, error: true };
+  }
 }
 
 export async function handleRequest(request, env, deps) {
@@ -133,7 +140,11 @@ export async function handleRequest(request, env, deps) {
   const limits = limitsFromEnv(env);
   const sessionId = cleanSlug(request.headers.get('X-CL-Session'), '');
   if (!sessionId) return json(origin, ERROR.BAD_REQUEST);
-  const facilityId = cleanSlug(request.headers.get('X-CL-Facility'), 'unscoped');
+  const facilityId = cleanSlug(request.headers.get('X-CL-Facility'), '');
+  if (!facilityId || !facilityCaps(limits, facilityId)) {
+    safeLog({ method: 'POST', path: url.pathname, status: 403, error: ERROR.FACILITY_NOT_ALLOWED, ms: Date.now() - started, route });
+    return json(origin, ERROR.FACILITY_NOT_ALLOWED);
+  }
   const depth = Number(request.headers.get('X-CL-Depth') || (route === 'translate' ? '1' : ''));
   if (route === 'ask') {
     if (!Number.isInteger(depth) || depth < 1) return json(origin, ERROR.BAD_REQUEST);
@@ -145,9 +156,6 @@ export async function handleRequest(request, env, deps) {
   const read = await readBytes(request, maxBytes);
   if (read.error) return json(origin, read.error);
 
-  const hasImage = containsInlineData(read.bytes);
-  if (textOnly && hasImage) return json(origin, ERROR.IMAGE_NOT_ALLOWED);
-
   let bodyText;
   try {
     bodyText = new TextDecoder('utf-8', { fatal: true }).decode(read.bytes);
@@ -157,8 +165,10 @@ export async function handleRequest(request, env, deps) {
 
   const model = MODEL_ALLOWLIST.indexOf(limits.model) === -1 ? 'gemini-3.5-flash-lite' : limits.model;
   const maxOut = route === 'ask' ? limits.maxOutAsk : limits.maxOutTranslate;
-  const wrapped = wrapContents(bodyText, generationConfigJson(model, maxOut));
-  if (!wrapped) return json(origin, ERROR.BAD_REQUEST);
+  const upstreamBody = buildUpstreamBody(bodyText, { model, maxOutputTokens: maxOut });
+  if (!upstreamBody) return json(origin, ERROR.BAD_REQUEST);
+  const hasImage = upstreamHasImage(upstreamBody);
+  if (textOnly && hasImage) return json(origin, ERROR.IMAGE_NOT_ALLOWED);
 
   if (!env || !env[SECRET_NAME]) return json(origin, ERROR.NOT_CONFIGURED);
   if (!env.CAP_COUNTER) return json(origin, ERROR.NOT_CONFIGURED);
@@ -166,40 +176,89 @@ export async function handleRequest(request, env, deps) {
   const ipRaw = request.headers.get('CF-Connecting-IP') || 'unknown';
   const ipHash = await hashId(ipRaw, limits.ipHashSalt);
   const day = tokyoDate(Date.now());
+  const holds = [];
 
-  const ipTake = await takeCounter(env, `ip:${ipHash}`, {
+  async function hold(name, msg) {
+    const result = await takeCounter(env, name, msg);
+    if (result && result.ok) holds.push({ name, msg });
+    return result;
+  }
+
+  async function refundAll() {
+    for (let i = holds.length - 1; i >= 0; i--) {
+      const held = holds[i];
+      await takeCounter(env, held.name, { ...held.msg, op: 'release' });
+    }
+  }
+
+  function counterFailed(result) {
+    return !result || result.error;
+  }
+
+  const ipTake = await hold(`ip:${ipHash}`, {
     field: 'n',
     limit: limits.ipRatePerMin,
     windowMs: 60_000,
     ttlMs: 120_000,
   });
+  if (counterFailed(ipTake)) {
+    await refundAll();
+    safeLog({ method: 'POST', path: url.pathname, status: 503, error: ERROR.COUNTER_UNAVAILABLE, ms: Date.now() - started, route });
+    return json(origin, ERROR.COUNTER_UNAVAILABLE);
+  }
   if (!ipTake.ok) {
     safeLog({ method: 'POST', path: url.pathname, status: 429, error: ERROR.IP_RATE_LIMIT, ms: Date.now() - started, route });
     return json(origin, ERROR.IP_RATE_LIMIT);
   }
 
   const session = sessionBucket(route, limits);
-  const sessionTake = await takeCounter(env, `session:${sessionId}`, {
+  const sessionTake = await hold(`session:${sessionId}`, {
     field: session.field,
     limit: session.limit,
     windowMs: 0,
     ttlMs: limits.sessionTtlSec * 1000,
   });
+  if (counterFailed(sessionTake)) {
+    await refundAll();
+    safeLog({ method: 'POST', path: url.pathname, status: 503, error: ERROR.COUNTER_UNAVAILABLE, ms: Date.now() - started, route });
+    return json(origin, ERROR.COUNTER_UNAVAILABLE);
+  }
   if (!sessionTake.ok) {
     safeLog({ method: 'POST', path: url.pathname, status: 429, error: ERROR.SESSION_CAP, ms: Date.now() - started, route });
     return json(origin, ERROR.SESSION_CAP, { scope: session.scope });
   }
 
-  const shop = shopBucket(route, hasImage, limits);
-  const shopTake = await takeCounter(env, `shop:${facilityId}:${day}`, {
+  const shop = shopBucket(route, hasImage, limits, facilityId);
+  const shopTake = await hold(`shop:${facilityId}:${day}`, {
     field: shop.field,
     limit: shop.limit,
     windowMs: 0,
     ttlMs: 36 * 60 * 60 * 1000,
   });
+  if (counterFailed(shopTake)) {
+    await refundAll();
+    safeLog({ method: 'POST', path: url.pathname, status: 503, error: ERROR.COUNTER_UNAVAILABLE, ms: Date.now() - started, route });
+    return json(origin, ERROR.COUNTER_UNAVAILABLE);
+  }
   if (!shopTake.ok) {
     safeLog({ method: 'POST', path: url.pathname, status: 429, error: ERROR.SHOP_DAILY_CAP, ms: Date.now() - started, route });
     return json(origin, ERROR.SHOP_DAILY_CAP, { scope: shop.scope });
+  }
+
+  const globalTake = await hold(`global:${day}`, {
+    field: 'n',
+    limit: limits.globalDailyCalls,
+    windowMs: 0,
+    ttlMs: 36 * 60 * 60 * 1000,
+  });
+  if (counterFailed(globalTake)) {
+    await refundAll();
+    safeLog({ method: 'POST', path: url.pathname, status: 503, error: ERROR.COUNTER_UNAVAILABLE, ms: Date.now() - started, route });
+    return json(origin, ERROR.COUNTER_UNAVAILABLE);
+  }
+  if (!globalTake.ok) {
+    safeLog({ method: 'POST', path: url.pathname, status: 429, error: ERROR.GLOBAL_DAILY_CAP, ms: Date.now() - started, route });
+    return json(origin, ERROR.GLOBAL_DAILY_CAP, { scope: 'global' });
   }
 
   const timeoutMs = route === 'ask' ? limits.askTimeoutMs : limits.translateTimeoutMs;
@@ -212,10 +271,11 @@ export async function handleRequest(request, env, deps) {
         'Content-Type': 'application/json',
         'x-goog-api-key': env[SECRET_NAME],
       },
-      body: wrapped,
+      body: JSON.stringify(upstreamBody),
       signal: AbortSignal.timeout(timeoutMs),
     });
   } catch (err) {
+    await refundAll();
     const timedOut = err && (err.name === 'TimeoutError' || err.name === 'AbortError');
     const code = timedOut ? ERROR.TIMEOUT : ERROR.UPSTREAM;
     safeLog({ method: 'POST', path: url.pathname, status: statusFor(code), error: code, ms: Date.now() - started, route });

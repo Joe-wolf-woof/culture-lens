@@ -59,4 +59,4 @@ python3 -m http.server 8080
 
 本番の来訪者向けに、拡張翻訳と「見たものを聞く／深掘り」を Gemini へ中継する Worker を `workers/ask-proxy/` に置いてある。秘密の名前は `GEMINI_API_KEY`。値はリポジトリに無い。デプロイ手順と上限の説明は `workers/ask-proxy/README.md`。
 
-この Worker はまだ公開していない。サイトの既定は、これまでどおりブラウザから利用者のキーで直接呼ぶ。本番の静的ファイルは `gh-pages` から出る。`gh-pages` は `main` と CNAME の末尾改行以外同じで、ここをマージしても Pages も Worker も自動では変わらない。
+この Worker はまだ公開していない。サイトの既定は、これまでどおりブラウザから利用者のキーで直接呼ぶ。本番の静的ファイルは `gh-pages` から出る。ここを `main` にマージしても Pages も Worker も自動では変わらない。`gh-pages` を合わせる作業は JOE が別に行う。
