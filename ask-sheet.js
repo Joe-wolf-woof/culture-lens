@@ -265,7 +265,36 @@
     p.textContent = t('empty_body');
     box.append(h, p);
     seedChips().forEach(function (item) { box.appendChild(chipButton(item.label, item.question)); });
+    if (!previewMode && demoSampleGuideFor(state)) {
+      var note = el('p', 'ask-sample-note');
+      note.textContent = t('demo_sample_note');
+      var go = actionButton('ask-try-sample', 'sample', t('demo_sample_try'));
+      go.dataset.sample = DEMO_SAMPLE_DISH.id;
+      var row = el('div', 'ask-error-actions'); // ボタンの並びは既存の行の見た目を使う
+      row.appendChild(go);
+      box.append(note, row);
+    }
     return box;
+  }
+
+  /* デモの登録スポット（見本 id なし）では用意した質問が無いので、チップの代わりに見本の料理へ案内する（純関数）。 */
+  function demoSampleGuideFor(s) {
+    s = s || {};
+    var ids = (engine() && engine().SAMPLE_IDS) || [];
+    return !!(s.demo && s.registered && ids.indexOf(s.demoSubject) === -1);
+  }
+
+  /* 案内の行き先。デモの既存の入口（入力欄に書いて翻訳 → pickDemoSample が入力に近い見本を出す）を使う。
+     '寿司' は translate-engine.js の見本 sushi のキーワード。 */
+  var DEMO_SAMPLE_DISH = { id: 'sushi', input: '寿司' };
+
+  function trySampleDish() {
+    var field = document.getElementById('transcript');
+    var run = document.getElementById('btn-translate');
+    if (!field || !run) return;
+    field.value = DEMO_SAMPLE_DISH.input;
+    closeSheet();
+    run.click();
   }
 
   function seedChips() {
@@ -298,17 +327,14 @@
   }
 
   /* 最初の候補（純関数）。対象そのものについて、何か／どう作られ使われるか／なぜその形か を聞く。
-     デモでは用意した質問だけを出す（見本が特定できなければ出さない。定型文が返る質問を提案しない）。
-     ただし見本 id が無い登録スポット（s.registered）は、デモなしと同じ問いを出す。 */
+     デモでは用意した質問だけを出す（見本が特定できなければ出さない。定型文が返る質問を提案しない）。 */
   function seedChipsFor(s, l) {
     s = s || {};
     l = l || 'en';
-    var eng = engine();
-    var sampleIds = (eng && eng.SAMPLE_IDS) || [];
-    var hasSample = !!s.demoSubject && sampleIds.indexOf(s.demoSubject) !== -1;
-    if (s.demo && (hasSample || !s.registered)) {
+    if (s.demo) {
+      var eng = engine();
       var origin = s.origin === 'tag' ? 'tag' : 'scene';
-      var list = eng && eng.demoEntryChips && hasSample ? eng.demoEntryChips(s.demoSubject, origin, s.tagIndex) : [];
+      var list = eng && eng.demoEntryChips && s.demoSubject ? eng.demoEntryChips(s.demoSubject, origin, s.tagIndex) : [];
       var out = [];
       list.forEach(function (chip) {
         var text = chipTextFor(chip, l);
@@ -562,6 +588,8 @@
       paintThread();
     } else if (action.dataset.action === 'demo') {
       tryDemoInSheet();
+    } else if (action.dataset.action === 'sample') {
+      trySampleDish();
     } else if (action.dataset.action === 'report') {
       var depth = Number(action.dataset.depth);
       var found = null;
@@ -1525,7 +1553,7 @@
     sync();
   }
 
-  var api = { sync: sync, preview: preview, openFrom: openFrom, placeButton: placeSceneButton, resolveAskTarget: resolveAskTarget, seedChipsFor: seedChipsFor };
+  var api = { sync: sync, preview: preview, openFrom: openFrom, placeButton: placeSceneButton, resolveAskTarget: resolveAskTarget, seedChipsFor: seedChipsFor, demoSampleGuideFor: demoSampleGuideFor, DEMO_SAMPLE_DISH: DEMO_SAMPLE_DISH };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   global.CultureLensAsk = api;
   if (typeof document !== 'undefined') {

@@ -223,25 +223,17 @@ test('ask sheet seeds: demo entries use the prepared questions, normal tags ask 
       const scene = sheet.seedChipsFor({ demo: true, origin: 'scene', demoSubject: id }, lang);
       assert.deepEqual(scene.map((s) => s.question), engine.demoEntryChips(id, 'scene').map(pick));
     });
-    /* 登録スポット（TENDN5 など。tagTitle あり・見本 id なし）は、デモでもデモなしと同じ tag_q_* の3つ */
-    const regTag = sheet.seedChipsFor({ demo: true, registered: true, origin: 'tag', demoSubject: '', tagIndex: 0, tagTitle: '天丼', tagBody: '本文' }, lang);
-    assert.equal(regTag.length, 3, lang);
-    regTag.forEach((s) => {
-      assert.ok(s.question.length > 0, lang);
-      assert.ok(!s.question.includes('{x}'), lang + ' ' + s.question);
-      assert.equal(s.label, s.question);
-    });
-    assert.deepEqual(regTag, sheet.seedChipsFor({ demo: false, origin: 'tag', tagTitle: '天丼', tagBody: '本文' }, lang));
-    const regScene = sheet.seedChipsFor({ demo: true, registered: true, origin: 'scene', demoSubject: '' }, lang);
-    assert.deepEqual(regScene, sheet.seedChipsFor({ demo: false, origin: 'scene' }, lang));
-    /* 見本 id も登録スポットも無い（結果なし・スポット未選択）デモでは、定型文しか返らない質問を出さない */
+    /* 登録スポット（TENDN5 など。見本 id なし）のデモでは、定型文しか返らない質問を出さない（0件）。
+       代わりに空状態で見本の料理へ案内する（demoSampleGuideFor）。 */
+    assert.deepEqual(sheet.seedChipsFor({ demo: true, registered: true, origin: 'tag', demoSubject: '', tagIndex: 0, tagTitle: '天丼', tagBody: '本文' }, lang), []);
+    assert.deepEqual(sheet.seedChipsFor({ demo: true, registered: true, origin: 'scene', demoSubject: '' }, lang), []);
+    /* 見本 id も登録スポットも無い（結果なし・スポット未選択）デモでも、出さない */
     assert.deepEqual(sheet.seedChipsFor({ demo: true, origin: 'tag', demoSubject: '', tagIndex: 0, tagTitle: '天丼', tagBody: '本文' }, lang), []);
     assert.deepEqual(sheet.seedChipsFor({ demo: true, origin: 'scene', demoSubject: '' }, lang), []);
-    /* 'tendon' は hook 用の見本で SAMPLE_IDS に無い（入口の質問を持たない）ので、見本 id が特定できないのと同じ扱い。
-       登録スポットでなければ空、登録スポットならデモなしと同じ問い。 */
+    /* 'tendon' は hook 用の見本で SAMPLE_IDS に無い（入口の質問を持たない）ので、見本 id が特定できないのと同じ扱い。 */
     assert.deepEqual(sheet.seedChipsFor({ demo: true, origin: 'scene', demoSubject: 'tendon' }, lang), []);
-    assert.deepEqual(sheet.seedChipsFor({ demo: true, registered: true, origin: 'scene', demoSubject: 'tendon' }, lang), regScene);
-    assert.deepEqual(sheet.seedChipsFor({ demo: true, registered: true, origin: 'tag', demoSubject: 'tendon', tagIndex: 0, tagTitle: '天丼' }, lang), regTag);
+    assert.deepEqual(sheet.seedChipsFor({ demo: true, registered: true, origin: 'scene', demoSubject: 'tendon' }, lang), []);
+    assert.deepEqual(sheet.seedChipsFor({ demo: true, registered: true, origin: 'tag', demoSubject: 'tendon', tagIndex: 0, tagTitle: '天丼' }, lang), []);
   });
   const body = 'カウンターに挿した赤い葉。季節の飾りとして置かれる。';
   const ja = sheet.seedChipsFor({ demo: false, origin: 'tag', tagTitle: '紅葉の枝', tagBody: body }, 'ja').map((s) => s.question);
@@ -265,6 +257,23 @@ test('ask sheet seeds: demo entries use the prepared questions, normal tags ask 
     assert.ok(!q.includes('もう少し') && !q.includes('Tell me more') && !q.includes('赤い葉'), q);
     assert.equal(engine.isVisitorDirected(q), false);
   });
+});
+
+/* デモの登録スポット（見本 id なし）だけ、空状態に「見本の料理で試す」を出す。
+   行き先は、入力欄に書いて翻訳するデモの既存の入口（pickDemoSample）で、SAMPLE_IDS の見本になる。 */
+test('demo sample guide: only for a registered spot in the demo without a sample id, and it leads to an existing sample', () => {
+  assert.equal(sheet.demoSampleGuideFor({ demo: true, registered: true, demoSubject: '' }), true);
+  assert.equal(sheet.demoSampleGuideFor({ demo: true, registered: true, demoSubject: 'tendon' }), true);
+  engine.SAMPLE_IDS.forEach((id) => {
+    assert.equal(sheet.demoSampleGuideFor({ demo: true, registered: true, demoSubject: id }), false, id);
+    assert.equal(sheet.demoSampleGuideFor({ demo: true, demoSubject: id }), false, id);
+  });
+  assert.equal(sheet.demoSampleGuideFor({ demo: true, registered: false, demoSubject: '' }), false);
+  assert.equal(sheet.demoSampleGuideFor({ demo: false, registered: true, demoSubject: '' }), false);
+  const dish = sheet.DEMO_SAMPLE_DISH;
+  assert.ok(engine.SAMPLE_IDS.includes(dish.id), dish.id);
+  assert.equal(pickDemoSample(dish.input).id, dish.id);
+  assert.ok(engine.demoEntryChips(dish.id, 'scene').length > 0, 'the sample has prepared questions');
 });
 
 /* 入口用の返答は最初の1文で質問に答える。最初の文を「この例示では決めません」のような保留にしない */

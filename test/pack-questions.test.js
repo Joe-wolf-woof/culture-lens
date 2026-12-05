@@ -196,7 +196,7 @@ test('TENDN5: the tare answer only names what the pack tare tag says (soy sauce,
     { ja: /出汁/, en: /\bdashi\b/i, zh: /高汤/, ko: /다시/ },
     { ja: /継ぎ足/, en: /\btopp(ed|ing)[ -]up\b/i, zh: /添加/, ko: /덧부어/ },
   ];
-  const row = engine.demoAnswer('天丼のタレは、なぜ甘辛いのですか？', 2, 'tendon');
+  const row = engine.demoAnswer('天丼のタレは、なぜ甘辛いのですか？', 2, 'tendon', 'demo-tempura-01');
   assert.notEqual(row.demo_miss, true);
   LANGS.forEach((lang) => {
     const answer = row[ANSWER_KEY[lang]];
@@ -211,12 +211,109 @@ test('TENDN5: the tare answer only names what the pack tare tag says (soy sauce,
   });
 });
 
-test('demo-tempura-01 is at pack_version 14 and no spot is shown as confirmed (the shop has not checked the new text)', () => {
+test('demo-tempura-01 is at pack_version 15 and no spot is shown as confirmed (the shop has not checked the new text)', () => {
   const pack = readJson('demo-tempura-01.json');
-  assert.equal(pack.pack_version, 14);
+  assert.equal(pack.pack_version, 15);
   pack.spots.forEach((spot) => {
     const sv = spot.supervision || {};
     assert.notEqual(sv.supervised, true, spot.qr_code);
     assert.notEqual(sv.confirmed_pack_version, pack.pack_version, spot.qr_code);
+  });
+});
+
+/* ---------- 回答とパック本文のずれ防止（海老の本数／タレをかけるタイミング／TENPRA のタレ／EBTST7 の味噌汁） ----------
+   'tendon' の回答は TENDN5（demo-tempura-01）と TENPRA（sample-tempura-01）の両方の hook から辿れるので、
+   施設ごとの回答（demoAnswer の第4引数 facilityId）で、それぞれのパックの本文に合わせる。
+   各回答の要点語が、4言語の回答と、その言語のパック本文（無い言語は既定言語の en）の両方にあることを確かめる。 */
+const TEXT_KEYS = ['title', 'literal_translation', 'extended_translation', 'scene_summary', 'cultural_gap', 'curiosity_hook'];
+function spotText(spot, lang) {
+  const c = spot.content[lang];
+  return TEXT_KEYS.map((k) => c[k] || '').concat((c.tags || []).flatMap((t) => [t.title, t.description, t.why_it_matters])).join(' ');
+}
+function spotOf(file, qr) {
+  const pack = readJson(file);
+  return { pack, spot: pack.spots.find((s) => s.qr_code === qr) };
+}
+/* concepts: 回答とパックの両方にある語。forbid: パック本文に無ければ回答も言わない語（言語ごと） */
+function checkAnswerAgainstPack({ file, qr, question, subject, facility, concepts, forbid }) {
+  const { pack, spot } = spotOf(file, qr);
+  const row = engine.demoAnswer(question, 2, subject, facility);
+  LANGS.forEach((lang) => {
+    const label = qr + ' ' + lang + ' ' + question;
+    const answer = assertAnswer(row, lang, label);
+    const contentLang = spot.content[lang] ? lang : pack.facility.default_lang;
+    const packText = spotText(spot, contentLang);
+    (concepts || []).forEach((c) => {
+      assert.match(answer, c[lang], label + ' answer lacks ' + c[lang] + ': ' + answer);
+      assert.match(packText, c[contentLang], label + ' pack lacks ' + c[contentLang]);
+    });
+    (forbid || []).forEach((c) => {
+      if (c[contentLang].test(packText)) return;
+      assert.doesNotMatch(answer, c[lang], label + ' says what the pack does not: ' + answer);
+    });
+  });
+  return row;
+}
+const NOT_WRITTEN = { ja: /書かれていません|決めていません/, en: /not (say|written|decide)|does not (say|decide)/i, zh: /没有写|没有定/, ko: /적혀 있지 않|정하지 않/ };
+
+test('TENDN5: the shrimp-count answer says two shrimp, as the pack does (not "not written")', () => {
+  const row = checkAnswerAgainstPack({
+    file: 'demo-tempura-01.json', qr: 'TENDN5', question: '海老は、何尾のることが多いですか？', subject: 'tendon', facility: 'demo-tempura-01',
+    concepts: [{ ja: /海老2本/, en: /\btwo shrimp\b/i, zh: /两只虾/, ko: /새우 두 마리/ }],
+  });
+  LANGS.forEach((lang) => assert.doesNotMatch(row[ANSWER_KEY[lang]], NOT_WRITTEN[lang], lang));
+});
+
+test('TENPRA: the shrimp-count answer stays "not written" and does not borrow TENDN5\'s two shrimp', () => {
+  const { spot } = spotOf('sample-tempura-01.json', 'TENPRA');
+  Object.keys(spot.content).forEach((lang) => assert.doesNotMatch(spotText(spot, lang), /[0-9０-９]本|\btwo\b|两只|두 마리/i, 'TENPRA pack has no shrimp count ' + lang));
+  const row = engine.demoAnswer('海老は、何尾のることが多いですか？', 2, 'tendon', 'sample-tempura-01');
+  LANGS.forEach((lang) => {
+    const answer = assertAnswer(row, lang, 'TENPRA shrimp ' + lang);
+    assert.match(answer, NOT_WRITTEN[lang], lang + ' ' + answer);
+    assert.doesNotMatch(answer, /2本|\btwo\b|两只|두 마리/i, lang + ' ' + answer);
+  });
+});
+
+test('TENDN5: the "sauce before eating?" answer says the sauce is poured over, as the pack does (not "not decided")', () => {
+  const row = checkAnswerAgainstPack({
+    file: 'demo-tempura-01.json', qr: 'TENDN5', question: 'タレは、食べる前にかけるのですか？', subject: 'tendon', facility: 'demo-tempura-01',
+    concepts: [{ ja: /回しかけ/, en: /poured over/i, zh: /浇了一圈/, ko: /둘러 끼얹/ }],
+    // 「店ごとに違う」「別に添える」はパックに無い
+    forbid: [{ ja: /店ごと|添え/, en: /differs by shop|on the side/i, zh: /每家店不同|另外附上/, ko: /가게마다|곁들여/ }],
+  });
+  LANGS.forEach((lang) => assert.doesNotMatch(row[ANSWER_KEY[lang]], NOT_WRITTEN[lang], lang));
+});
+
+test('TENPRA: the tare answer says tentsuyu-based, as the sample pack does, and does not name TENDN5\'s ingredients', () => {
+  checkAnswerAgainstPack({
+    file: 'sample-tempura-01.json', qr: 'TENPRA', question: '天丼のタレは、なぜ甘辛いのですか？', subject: 'tendon', facility: 'sample-tempura-01',
+    concepts: [{ ja: /天つゆ/, en: /tentsuyu/i, zh: /天汁/, ko: /덴쓰유/ }, { ja: /甘辛/, en: /sweet-savory/i, zh: /甜咸/, ko: /달콤짭짤/ }],
+    forbid: [
+      { ja: /醤油/, en: /soy sauce/i, zh: /酱油/, ko: /간장/ },
+      { ja: /みりん/, en: /\bmirin\b/i, zh: /味醂/, ko: /미림/ },
+      { ja: /出汁/, en: /\bdashi\b/i, zh: /高汤/, ko: /다시/ },
+      { ja: /継ぎ足/, en: /topp(ed|ing)[ -]up/i, zh: /添加/, ko: /덧부어/ },
+    ],
+  });
+  // TENDN5 側のタレの回答は、TENDN5 のパックのまま（天つゆとは言わない）
+  const tendn5 = engine.demoAnswer('天丼のタレは、なぜ甘辛いのですか？', 2, 'tendon', 'demo-tempura-01');
+  assert.doesNotMatch(tendn5.answer_ja, /天つゆ/);
+  assert.match(tendn5.answer_ja, /醤油/);
+});
+
+test('EBTST7: the miso-soup answers stay within the pack text (a sip of miso soup while moving around the tray)', () => {
+  const concepts = [
+    { ja: /味噌汁一口/, en: /sip of miso soup/i, zh: /一口味噌汤/, ko: /된장국 한 모금/ },
+    { ja: /盆の上を回る/, en: /around the tray/i, zh: /托盘上轮流/, ko: /쟁반 위를 돌/ },
+  ];
+  const forbid = [
+    { ja: /最後にまとめて/, en: /all at the end/i, zh: /留到最后/, ko: /마지막에 한꺼번에/ },
+    { ja: /一皿ずつ/, en: /one dish at a time/i, zh: /一碟吃完/, ko: /한 접시씩/ },
+  ];
+  ['この定食は、どんな順番で食べるのですか？', '味噌汁は、いつ飲むのですか？'].forEach((question) => {
+    const row = checkAnswerAgainstPack({ file: 'demo-tempura-01.json', qr: 'EBTST7', question, subject: 'teishoku', facility: 'demo-tempura-01', concepts, forbid });
+    // ja のパックに無い言い方は、4言語とも言わない（言語で内容を揃える）
+    LANGS.forEach((lang) => forbid.forEach((c) => assert.doesNotMatch(row[ANSWER_KEY[lang]], c[lang], lang + ' ' + question)));
   });
 });

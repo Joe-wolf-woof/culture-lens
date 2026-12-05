@@ -42,6 +42,13 @@
       zh: '可以用语音或文字，询问相机画面里的东西。',
       ko: '카메라 화면 속의 것에 대해 음성이나 글자로 질문할 수 있습니다.',
     },
+    demo_sample_note: {
+      ja: '見本の料理で質問を試せます。',
+      en: 'You can try asking questions with the sample dishes.',
+      zh: '可以用示例料理来试着提问。',
+      ko: '예시 요리로 질문을 체험해 볼 수 있습니다.',
+    },
+    demo_sample_try: { ja: '見本の料理で試す', en: 'Try with a sample dish', zh: '用示例料理试试', ko: '예시 요리로 해보기' },
     suggest_what: { ja: 'これは何ですか？', en: 'What is this?', zh: '这是什么？', ko: '이것은 무엇인가요?' },
     suggest_use: { ja: 'これは何に使うものですか？', en: 'What is this used for?', zh: '这是用来做什么的？', ko: '이것은 무엇에 쓰는 물건인가요?' },
     placeholder: { ja: '続けて聞く…', en: 'Ask a follow-up…', zh: '继续提问…', ko: '이어서 묻기…' },

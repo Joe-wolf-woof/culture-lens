@@ -343,12 +343,15 @@
   /* 見本の話題。最初の問いと、そこから辿る用意した質問ごとに別の例示回答を持つ。
      用意していない質問は、別の回答の使い回しをしない。 */
   function LQ(ja, en, zh, ko) { return { ja: ja, en: en, zh: zh, ko: ko }; }
+  /* row[9]（任意）: 施設（パックの facility_id）ごとの回答。同じ質問が別のパックの hook から辿れ、
+     パックの本文が違うときに使う。無い施設は row[4..7] の回答。 */
   function packSubject(hooks, rows) {
     var replies = rows.map(function (row) {
       return {
         q: LQ(row[0], row[1], row[2], row[3]),
         a: LQ(row[4], row[5], row[6], row[7]),
         next: row[8] || [],
+        byFacility: row[9] || null,
       };
     });
     return { hooks: hooks, replies: replies };
@@ -868,7 +871,15 @@
         'タレは、醤油・みりん・出汁を合わせて甘辛くする、と説明されます。配合は店ごとに違い、継ぎ足して使い続ける店もあるとされます。',
         'The sauce is explained as soy sauce, mirin and dashi combined into a sweet-savory blend. The blend differs by shop, and some shops are said to keep topping up the same sauce.',
         '酱汁被解释为把酱油、味醂和高汤调在一起，做成甜咸味。配方每家店不同，据说也有店会不断添加、一直沿用。',
-        '소스는 간장, 미림, 다시를 섞어 달콤짭짤하게 만든다고 설명됩니다. 배합은 가게마다 다르고, 계속 덧부어 쓰는 가게도 있다고 합니다.', [3, 4]],
+        '소스는 간장, 미림, 다시를 섞어 달콤짭짤하게 만든다고 설명됩니다. 배합은 가게마다 다르고, 계속 덧부어 쓰는 가게도 있다고 합니다.', [3, 4], {
+          /* TENPRA のパックのタレは「天つゆベース」。材料と継ぎ足しは書かれていない。 */
+          'sample-tempura-01': LQ(
+            'この例示の天丼のタレは、天つゆをもとにした甘辛いタレと説明されています。何を合わせて甘辛くしているかは、この例示には書かれていません。',
+            'In this example, the tendon sauce is described as a sweet-savory sauce based on tentsuyu. What goes into it to make it sweet and savory is not written in this example.',
+            '这个示例把天丼的酱汁说明为以天汁为基底的甜咸酱汁。具体用什么调成甜咸味，这个示例里没有写。',
+            '이 예시에서 덴돈의 소스는 덴쓰유를 바탕으로 한 달콤짭짤한 소스라고 설명합니다. 무엇을 섞어 달콤짭짤하게 만드는지는 이 예시에 적혀 있지 않습니다.'
+          ),
+        }],
       ['天ぷらと天丼は、どう違うのですか？', 'How is tempura different from tendon?', '天妇罗和天丼有什么不同？', '덴푸라와 덴돈은 어떻게 다른가요?',
         '天ぷらは揚げたもの、天丼はそれをご飯にのせた丼、と区別されます。',
         'Tempura is said to be the fried food, and tendon the bowl of rice with that food on it.',
@@ -883,7 +894,15 @@
         'この例示の天丼は、甘辛いタレを「かけた」丼と説明されています。店で先にかけて出すか、別に添えて自分でかけるかは店ごとに違い、この例示では決めていません。',
         'This example describes tendon as a bowl with a sweet-savory sauce on it. Whether the shop pours the sauce before serving or puts it on the side for you differs by shop, and this example does not decide it.',
         '这个示例把天丼说明为“淋上”甜咸酱汁的一碗。是店里先浇好再端上来，还是另外附上由自己浇，每家店不同，这个示例没有定下来。',
-        '이 예시의 덴돈은 달콤짭짤한 소스를 ‘끼얹은’ 덮밥이라고 설명합니다. 가게에서 먼저 끼얹어 내는지, 따로 곁들여 직접 끼얹는지는 가게마다 다르고, 이 예시에서는 정하지 않았습니다.', []],
+        '이 예시의 덴돈은 달콤짭짤한 소스를 ‘끼얹은’ 덮밥이라고 설명합니다. 가게에서 먼저 끼얹어 내는지, 따로 곁들여 직접 끼얹는지는 가게마다 다르고, 이 예시에서는 정하지 않았습니다.', [], {
+          /* TENDN5 のパック: 「温かい甘辛ダレを回しかけた一杯」「poured over the top」 */
+          'demo-tempura-01': LQ(
+            'この天丼は、温かい甘辛いタレを回しかけた一杯と説明されています。タレは、ご飯にのせた天ぷらの上から回しかけてあります。',
+            'This tendon is described as a bowl glazed with a warm sweet-savory sauce. The sauce is poured over the top of the tempura on the rice.',
+            '这碗天丼被说明为浇了一圈温热甜咸酱汁的一碗。酱汁是从米饭上的天妇罗上面浇了一圈。',
+            '이 덴돈은 따뜻한 달콤짭짤한 소스를 둘러 끼얹은 한 그릇이라고 설명합니다. 소스는 밥 위에 올린 덴푸라 위로 둘러 끼얹어 있습니다.'
+          ),
+        }],
       ['天丼は、いつ頃の食べ物だとされますか？', 'When is tendon said to date from?', '天丼一般被认为是什么时候的食物？', '덴돈은 언제쯤의 음식이라고 하나요?',
         '江戸の町で手早く食べる形として広まった、と説明されます。正確な一年をこの例示では決めません。',
         'It is explained as having spread as a quick meal in the city of Edo. This example does not fix one year.',
@@ -893,7 +912,15 @@
         'この例示には海老がのることだけが書かれていて、何尾かは書かれていません。何尾のせるかは店ごとの決めごとです。',
         'This example only says that shrimp go on it; it does not say how many. How many shrimp to put on is each shop’s own choice.',
         '这个示例只写了上面有虾，没有写几只。放几只虾是每家店自己定的。',
-        '이 예시에는 새우가 올라간다는 것만 적혀 있고, 몇 마리인지는 적혀 있지 않습니다. 몇 마리를 올릴지는 가게마다 정합니다.', []],
+        '이 예시에는 새우가 올라간다는 것만 적혀 있고, 몇 마리인지는 적혀 있지 않습니다. 몇 마리를 올릴지는 가게마다 정합니다.', [], {
+          /* TENDN5 のパック: 「海老2本と季節野菜3種」「Two shrimp and three seasonal vegetables」 */
+          'demo-tempura-01': LQ(
+            'この天丼には、海老2本と季節野菜3種の天ぷらがのっています。',
+            'This tendon has two shrimp and three kinds of seasonal vegetables on it, as tempura.',
+            '这碗天丼上放着两只虾和三种时令蔬菜的天妇罗。',
+            '이 덴돈에는 새우 두 마리와 제철 채소 세 가지의 덴푸라가 올라가 있습니다.'
+          ),
+        }],
       /* [7] TENDN5（demo-tempura-01/tendon）の hook。答えはパックの extended_translation だけで書く。 */
       ['この天丼の上には、何がのっていますか？', 'What is on top of this tendon?', '这碗天丼上面放着什么？', '이 덴돈 위에는 무엇이 올라가 있나요?',
         '海老2本と季節野菜3種の天ぷらが、ご飯の上にのっています。その上から、温かい甘辛いタレが回しかけてあります。江戸時代に、働く人々の手早い食事として生まれた丼とされます。',
@@ -925,10 +952,10 @@
         '这是以主菜为中心，把米饭、味噌汤和腌菜配成一套的形式。一般认为，它的想法是每样少一点、品种多一些，让一顿饭完整。',
         '주요리를 중심으로 밥, 된장국, 절임 반찬을 한 벌로 갖춘 형식입니다. 여러 가지를 조금씩 갖추어 식사를 완결시키는 생각이라고 합니다.', [3, 4]],
       ['この定食は、どんな順番で食べるのですか？', 'In what order is this teishoku eaten?', '这份定食按什么顺序吃？', '이 정식은 어떤 순서로 먹나요?',
-        '天ぷら一口、ご飯少し、味噌汁一口と、盆の上を回るように食べるのが一般的とされます。厳密な決まりはありません。一皿ずつ食べ終えていく形ではない、と説明されます。',
-        'A common rhythm is said to be a bite of tempura, a little rice, then a sip of miso soup, moving around the tray. There is no strict rule. It is explained as not finishing one dish at a time.',
-        '一般认为，常见的吃法是一口天妇罗、一点米饭、一口味噌汤，在托盘上轮流着吃。并没有严格的规定。它被解释为不是一碟吃完再吃下一碟。',
-        '덴푸라 한 입, 밥 조금, 된장국 한 모금처럼 쟁반 위를 돌듯이 먹는 것이 일반적이라고 합니다. 엄격한 규칙은 없습니다. 한 접시씩 다 먹고 넘어가는 방식은 아니라고 설명됩니다.', [5, 6]],
+        '天ぷら一口、ご飯少し、味噌汁一口と、盆の上を回るように食べるのが一般的とされます。厳密な決まりはありません。',
+        'A common rhythm is said to be a bite of tempura, a little rice, then a sip of miso soup, moving around the tray. There is no strict rule.',
+        '一般认为，常见的吃法是一口天妇罗、一点米饭、一口味噌汤，在托盘上轮流着吃。并没有严格的规定。',
+        '덴푸라 한 입, 밥 조금, 된장국 한 모금처럼 쟁반 위를 돌듯이 먹는 것이 일반적이라고 합니다. 엄격한 규칙은 없습니다.', [5, 6]],
       ['なぜ味噌汁と漬物までついているのですか？', 'Why does it include miso soup and pickles?', '为什么还配有味噌汤和腌菜？', '왜 된장국과 절임 반찬까지 함께 나오나요?',
         '汁物と漬物も、定食という一つの構成の一部だからとされます。おまけではなく、盆の上で食事を完結させるための品と説明されます。',
         'The soup and pickles are said to be part of the teishoku as one composition. They are explained as pieces that complete the meal on the tray, not extras.',
@@ -945,10 +972,10 @@
         '一般认为，米饭的作用是在吃炸物的间隙让口中清爽。白米饭被解释为每口天妇罗之间的调整。',
         '튀김 사이사이에 입안을 정리하는 역할이 있기 때문이라고 합니다. 덴푸라 한 입마다 흰밥으로 입안을 한 번 정리한다고 설명됩니다.', []],
       ['味噌汁は、いつ飲むのですか？', 'When is the miso soup sipped?', '味噌汤在什么时候喝？', '된장국은 언제 마시나요?',
-        '天ぷらの合間に、一口ずつ飲むのが一般的とされます。最後にまとめて飲むものではなく、食事の流れの中で少しずつ飲む汁物です。決まった時機はありません。',
-        'It is commonly said to be sipped a little at a time between bites of tempura. It is a soup taken along the way, not saved to drink all at the end. There is no fixed moment for it.',
-        '一般认为，常见的是在吃天妇罗的间隙一口一口地喝。它是在用餐过程中慢慢喝的汤，而不是留到最后一口气喝完。没有固定的时机。',
-        '덴푸라 사이사이에 한 모금씩 마시는 것이 일반적이라고 합니다. 마지막에 한꺼번에 마시는 것이 아니라, 식사 흐름 속에서 조금씩 마시는 국입니다. 정해진 때는 없습니다.', []],
+        '厳密な決まりはありませんが、天ぷら一口、ご飯少し、味噌汁一口と、盆の上を回るように食べるのが一般的とされます。味噌汁も、その流れの中で一口ずつ飲みます。',
+        'There is no strict rule, but a common rhythm is said to be a bite of tempura, a little rice, then a sip of miso soup, moving around the tray. The miso soup is sipped as part of that rhythm.',
+        '没有严格的规定，但一般认为，常见的吃法是一口天妇罗、一点米饭、一口味噌汤，在托盘上轮流着吃。味噌汤也是在这个节奏里一口一口地喝。',
+        '엄격한 규칙은 없지만, 덴푸라 한 입, 밥 조금, 된장국 한 모금처럼 쟁반 위를 돌듯이 먹는 것이 일반적이라고 합니다. 된장국도 그 흐름 속에서 한 모금씩 마십니다.', []],
     ]),
   };
   /* パックの hook 用の見本（DEMO_SAMPLES の入口を持たない）。SAMPLE_IDS はそれ以外。 */
@@ -1062,7 +1089,8 @@
     };
   }
 
-  function demoAnswer(question, depth, sampleId) {
+  /* facilityId: 表示中のパックの施設。施設ごとの回答（byFacility）があればそちらを返す。 */
+  function demoAnswer(question, depth, sampleId, facilityId) {
     var id = subjectFor(question, sampleId);
     var row = id && SAMPLE_SUBJECTS[id];
     var reply = row && findReply(row, question);
@@ -1071,11 +1099,12 @@
     (reply.next || []).forEach(function (index) {
       if (row.replies[index]) chips.push(chipOf(row.replies[index]));
     });
+    var a = (facilityId && reply.byFacility && reply.byFacility[facilityId]) || reply.a;
     return {
-      answer: reply.a.en,
-      answer_ja: reply.a.ja,
-      answer_zh: reply.a.zh,
-      answer_ko: reply.a.ko,
+      answer: a.en,
+      answer_ja: a.ja,
+      answer_zh: a.zh,
+      answer_ko: a.ko,
       next_questions: chips,
       grounding: 'ai',
       scene_note: id,
@@ -1149,7 +1178,7 @@
     }
     var built = buildAskParts(opts);
     if (opts.demo) {
-      var sample = demoAnswer(opts.question || '', depth, opts.sampleId);
+      var sample = demoAnswer(opts.question || '', depth, opts.sampleId, opts.facilityId);
       // 定型文（demo_miss）は登録情報を使っていないので、出典を「登録情報」にしない
       if (built.hadRegistered && !sample.demo_miss && sample.grounding === 'ai' &&/天丼|tendon|丼/.test(opts.question || '')) sample.grounding = 'both';
       return normalizeAskResult(sample, { hadRegistered: built.hadRegistered, source: 'demo', objectName: opts.objectName, lang: opts.lang });
