@@ -6,13 +6,15 @@
   --c-ivory: #fffaf0;       /* Ivory: ボタン面・表示中の行の面・ギャップ欄 */
   --c-border: #e5d9c3;      /* Sand Border */
   --c-border-soft: #efe6d2; /* Sand Hairline（カード内の破線区切り） */
+  --c-field-border: #94886f; /* 入力欄・選択欄の枠（2026-12-06、WCAG 1.4.11）: 枠だけで欄と分かるよう、card・sunken の両方に 3:1 以上 */
   --c-ink: #33302a;         /* Greige Ink（主要テキスト） */
   --c-ink-2: #5a5347;       /* Greige Body（本文） */
   --c-muted: #766c58;       /* Greige Muted（ラベル・補足） */
   --c-gold: #d29922;        /* Culture Gold（線・点・バッジ面） */
   --c-gold-ink: #8f6420;    /* Gold Ink（金の文字） */
   --c-blue: #1f6feb;        /* Action Blue */
-  --c-blue-ink: #1f6feb;    /* 青の文字・フォーカスの輪・チェックボックス（ライトは blue と同じ。ダークで明るくする、DESIGN.md 2.1） */
+  --c-blue-ink: #1d6ae0;    /* 青の文字・フォーカスの輪・チェックボックス（ダークで明るくする、DESIGN.md 2.1）。
+                               2026-12-06: blue（#1f6feb）のままではクリーム地で 4.27:1 だったため、わずかに暗くして 4.5:1 以上に（bg 4.61／ivory 4.82） */
   --c-green: #238636;       /* Action Green */
   --c-success: #1a7f5a;     /* Success Green */
   --c-alert: #b3261e;       /* Alert Red（明るい面用に暗くした） */
@@ -72,6 +74,7 @@
   --c-ivory: #332e27;
   --c-border: #4a4339;
   --c-border-soft: #3d372e;
+  --c-field-border: #857b69;
   --c-ink: #efe9dd;
   --c-ink-2: #d6cec0;
   --c-muted: #ada493;
@@ -114,6 +117,11 @@ body { font-family: var(--font-ja); background: var(--c-bg); color: var(--c-ink)
 .title { font-family: var(--font-sv-sans); font-weight: 600; font-size: 15px; }
 .topbar .badge { display: none; }
 body.spot-view .topbar { background: var(--c-sv-bg); border-bottom-color: var(--c-sv-border); }
+/* ライト／ダークの切り替え（2026-12-06）: 題字の右、設定の左。設定と同じ ghost ボタン（44px）。
+   見せるのは押した先のテーマの絵と文言だけ（ライト中は 月＋ダーク、ダーク中は 太陽＋ライト） */
+#btn-theme { margin-inline-start: auto; margin-inline-end: 6px; display: inline-flex; align-items: center; white-space: nowrap; }
+#btn-theme > span { display: inline-flex; align-items: center; }
+:root[data-theme="dark"] #btn-theme .theme-to-dark, :root:not([data-theme="dark"]) #btn-theme .theme-to-light { display: none; }
 .badge { background: var(--c-gold); color: var(--c-ink); font-size: 12px; padding: 2px 7px; border-radius: 9px; vertical-align: middle; }
 /* 既定（en・ja）は日本語の字形。zh / ko の表示中と、その言語の要素だけ切り替える */
 :lang(ja) { font-family: var(--font-ja); }
@@ -179,8 +187,8 @@ button.ghost { background: transparent; }
 .row.small { font-size: 13px; align-items: center; }
 .lbl { display: block; font-size: 12px; color: var(--c-muted); margin: 12px 0 6px; }
 textarea::placeholder, input::placeholder { color: var(--c-muted); opacity: 1; } /* 既定のプレースホルダー色はクリーム地で 4.2:1 のため（検品） */
-textarea, input[type="password"] { width: 100%; background: var(--c-sunken); color: var(--c-ink); border: 1px solid var(--c-border); border-radius: 8px; padding: 9px; font-size: 16px; }
-select { width: 100%; background: var(--c-sunken); color: var(--c-ink); border: 1px solid var(--c-border); border-radius: 8px; padding: 9px; font-size: 16px; }
+textarea, input[type="password"] { width: 100%; background: var(--c-sunken); color: var(--c-ink); border: 1px solid var(--c-field-border); border-radius: 8px; padding: 9px; font-size: 16px; }
+select { width: 100%; background: var(--c-sunken); color: var(--c-ink); border: 1px solid var(--c-field-border); border-radius: 8px; padding: 9px; font-size: 16px; }
 .row.small label { display: inline-flex; align-items: center; min-height: 44px; gap: 6px; flex-wrap: nowrap; white-space: nowrap; }
 input[type="checkbox"] { width: 18px; height: 18px; flex: none; accent-color: var(--c-blue-ink); }
 .muted { color: var(--c-muted); font-size: 16px; line-height: 1.7; }

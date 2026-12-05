@@ -13,6 +13,8 @@
   var SHORT = { en: 'EN', zh: '中文', ko: '한국어', ja: 'あ' };
   var STRINGS = {
     settings_open: { en: 'Settings', zh: '设置', ko: '설정', ja: '設定' },
+    theme_to_dark: { en: 'Dark', zh: '深色', ko: '다크', ja: 'ダーク' },
+    theme_to_light: { en: 'Light', zh: '浅色', ko: '라이트', ja: 'ライト' },
     status_idle: { en: 'Camera not started', zh: '摄像头未启动', ko: '카메라 시작 전', ja: 'カメラ未起動' },
     photo_toggle_visible: { en: 'Show or hide the translation', zh: '显示或隐藏翻译', ko: '번역 표시/숨기기', ja: '翻訳を表示/非表示にする' },
     photo_toggle_title: { en: 'Show or hide the translation', zh: '显示或隐藏翻译结果', ko: '번역 결과 표시/숨기기', ja: '翻訳結果の表示/非表示' },
@@ -229,6 +231,8 @@
     var langBtn = doc.getElementById('btn-lang');
     if (langBtn) langBtn.title = line(lang, 'lang_switch_title');
     setText('settings-label', line(lang, 'settings_open'));
+    setText('theme-label-to-dark', line(lang, 'theme_to_dark'));
+    setText('theme-label-to-light', line(lang, 'theme_to_light'));
     var chip = doc.getElementById('status-chip');
     if (chip && !chip.getAttribute('data-status-key')) chip.textContent = line(lang, 'status_idle');
     setText('toggle-label', line(lang, 'photo_toggle_visible'));
