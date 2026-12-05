@@ -51,7 +51,10 @@
   function lang() {
     if (previewMode) return previewLang;
     var p = page();
-    var value = p && p.getLang ? p.getLang() : 'en';
+    // main.js が未読込のときも、初回描画と同じ言語決定（ui-boot: ?lang → 保存値 → 端末の言語）に従う
+    var boot = global.CultureLensUiBoot;
+    var value = p && p.getLang ? p.getLang()
+      : (boot && boot.currentUiLang ? boot.currentUiLang() : 'en');
     return value === 'ja' || value === 'en' || value === 'zh' || value === 'ko' ? value : 'en';
   }
 
@@ -1376,7 +1379,7 @@
     else if (p && p.hasStream && p.hasStream() && p.captureLive) frame = p.captureLive();
     var prompt = transcript;
     try {
-      var mod = await import('./engine/translate-engine.js?v=20261205-6');
+      var mod = await import('./engine/translate-engine.js?v=20261205-7');
       if (mod && mod.buildPrompt) prompt = mod.buildPrompt(transcript, lang());
     } catch (e) { /* プロンプトが取れなければ質問文だけを送る */ }
     var parts = [{ text: prompt }];
