@@ -34,12 +34,14 @@
     return mode === VIEW_MODE_DEMO_COMPARE;
   }
 
-  // lang が 'ja' のときだけ _ja 側を優先するフィールド取得（main.js pick と同義）
+  // ja は _ja、zh は _zh、ko は _ko を優先し、無ければ主フィールド（main.js fieldText と同義）。
+  // 登録コンテンツと AI 結果は主フィールドか _ja だけなので、従来の見え方は変わらない。
   function fieldOf(result, name, lang) {
     if (!result) return '';
-    if (lang === 'ja') {
-      var ja = result[name + '_ja'];
-      if (ja !== undefined && ja !== null && ja !== '') return ja;
+    var suffix = lang === 'ja' ? '_ja' : (lang === 'zh' ? '_zh' : (lang === 'ko' ? '_ko' : ''));
+    if (suffix) {
+      var localized = result[name + suffix];
+      if (localized !== undefined && localized !== null && localized !== '') return localized;
     }
     var v = result[name];
     return v === undefined || v === null ? '' : v;
