@@ -258,7 +258,7 @@ const NOT_WRITTEN = { ja: /書かれていません|決めていません/, en: 
 
 test('TENDN5: the shrimp-count answer says two shrimp, as the pack does (not "not written")', () => {
   const row = checkAnswerAgainstPack({
-    file: 'demo-tempura-01.json', qr: 'TENDN5', question: '海老は、何尾のることが多いですか？', subject: 'tendon', facility: 'demo-tempura-01',
+    file: 'demo-tempura-01.json', qr: 'TENDN5', question: '海老は、何本のることが多いですか？', subject: 'tendon', facility: 'demo-tempura-01',
     concepts: [{ ja: /海老2本/, en: /\btwo shrimp\b/i, zh: /两只虾/, ko: /새우 두 마리/ }],
   });
   LANGS.forEach((lang) => assert.doesNotMatch(row[ANSWER_KEY[lang]], NOT_WRITTEN[lang], lang));
@@ -267,11 +267,27 @@ test('TENDN5: the shrimp-count answer says two shrimp, as the pack does (not "no
 test('TENPRA: the shrimp-count answer stays "not written" and does not borrow TENDN5\'s two shrimp', () => {
   const { spot } = spotOf('sample-tempura-01.json', 'TENPRA');
   Object.keys(spot.content).forEach((lang) => assert.doesNotMatch(spotText(spot, lang), /[0-9０-９]本|\btwo\b|两只|두 마리/i, 'TENPRA pack has no shrimp count ' + lang));
-  const row = engine.demoAnswer('海老は、何尾のることが多いですか？', 2, 'tendon', 'sample-tempura-01');
+  const row = engine.demoAnswer('海老は、何本のることが多いですか？', 2, 'tendon', 'sample-tempura-01');
   LANGS.forEach((lang) => {
     const answer = assertAnswer(row, lang, 'TENPRA shrimp ' + lang);
     assert.match(answer, NOT_WRITTEN[lang], lang + ' ' + answer);
     assert.doesNotMatch(answer, /2本|\btwo\b|两只|두 마리/i, lang + ' ' + answer);
+  });
+});
+
+/* 質問の数え方（助数詞）と、TENDN5・TENPRA の両方の回答の数え方が揃っていること */
+test('shrimp-count question uses the same counter as both TENDN5 and TENPRA answers', () => {
+  const COUNTER = { ja: /本/, en: /\bshrimp\b/i, zh: /只/, ko: /마리/ };
+  const Q = { ja: '海老は、何本のることが多いですか？', en: 'How many shrimp are often on it?', zh: '上面通常有几只虾？', ko: '새우는 몇 마리가 자주 올라가나요?' };
+  ['demo-tempura-01', 'sample-tempura-01'].forEach((facility) => {
+    LANGS.forEach((lang) => {
+      const label = facility + ' ' + lang;
+      const row = engine.demoAnswer(Q[lang], 2, 'tendon', facility);
+      const answer = assertAnswer(row, lang, label);
+      assert.match(Q[lang], COUNTER[lang], label + ' question: ' + Q[lang]);
+      assert.match(answer, COUNTER[lang], label + ' answer: ' + answer);
+      if (lang === 'ja') assert.doesNotMatch(Q.ja + answer, /尾/, label);
+    });
   });
 });
 

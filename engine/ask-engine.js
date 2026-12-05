@@ -908,8 +908,8 @@
         'It is explained as having spread as a quick meal in the city of Edo. This example does not fix one year.',
         '它被解释为在江户城里作为一种吃得快的形式传开。这个示例不确定具体的年份。',
         '에도의 거리에서 빨리 먹는 형태로 퍼졌다고 설명됩니다. 이 예시에서는 정확한 한 해를 정하지 않습니다.', []],
-      ['海老は、何尾のることが多いですか？', 'How many shrimp are often on it?', '上面通常有几只虾？', '새우는 몇 마리가 자주 올라가나요?',
-        'この例示には海老がのることだけが書かれていて、何尾かは書かれていません。何尾のせるかは店ごとの決めごとです。',
+      ['海老は、何本のることが多いですか？', 'How many shrimp are often on it?', '上面通常有几只虾？', '새우는 몇 마리가 자주 올라가나요?',
+        'この例示には海老がのることだけが書かれていて、何本かは書かれていません。何本のせるかは店ごとの決めごとです。',
         'This example only says that shrimp go on it; it does not say how many. How many shrimp to put on is each shop’s own choice.',
         '这个示例只写了上面有虾，没有写几只。放几只虾是每家店自己定的。',
         '이 예시에는 새우가 올라간다는 것만 적혀 있고, 몇 마리인지는 적혀 있지 않습니다. 몇 마리를 올릴지는 가게마다 정합니다.', [], {
