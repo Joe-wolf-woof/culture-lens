@@ -32,6 +32,7 @@
    */
   function classifyAiError(err) {
     if (!err) return 'unknown';
+    if (err.code === 'GLOBAL_DAILY_CAP') return 'global-cap';
     if (err.code === 'API_KEY_REQUIRED') return 'key-required';
     if (err.timeout === true || err.name === 'AbortError') return 'timeout';
     var status = typeof err.status === 'number' ? err.status : null;
@@ -55,6 +56,12 @@
       ja: { title: 'AI生成にはAPIキーが必要です', text: '登録スポットはキーなしで表示できます。AIによる拡張翻訳は追加機能で、Gemini APIキーが必要です（右上の「設定」から登録できます）。', showRetry: false },
       zh: { title: 'AI 翻译需要 API 密钥', text: '登记景点无需密钥即可显示。AI 扩展翻译是附加功能，需要 Gemini API 密钥（可在“设置”中添加）。', showRetry: false },
       ko: { title: 'AI 생성에는 API 키가 필요합니다', text: '등록 스팟은 키 없이 표시할 수 있습니다. AI 확장 번역은 추가 기능으로 Gemini API 키가 필요합니다(오른쪽 위 “설정”에서 등록할 수 있습니다).', showRetry: false },
+    },
+    'global-cap': {
+      en: { title: "Today's overall AI limit has been reached", text: "This is not just this venue being busy. Please try again tomorrow. Registered spot information, and any translation already on screen, stays available.", showRetry: false },
+      ja: { title: '本日のAIサービスの全体の上限に達しました', text: 'このお店だけの混雑ではありません。明日またお試しください。登録スポットと、表示中の翻訳はそのまま残ります。', showRetry: false },
+      zh: { title: '今天的 AI 服务已达到整体上限', text: '这不是本店单独繁忙。请明天再试。登记景点信息和已经显示的翻译都会保留。', showRetry: false },
+      ko: { title: '오늘 AI 서비스의 전체 한도에 도달했습니다', text: '이 가게만의 혼잡이 아닙니다. 내일 다시 시도해 주세요. 등록 스팟과 표시 중인 번역은 그대로 남습니다.', showRetry: false },
     },
     'rate-limit': {
       en: { title: 'The AI service is busy right now', text: 'Too many requests at the moment. Please wait a little and try again. Registered spot information stays available in the meantime.', showRetry: true },

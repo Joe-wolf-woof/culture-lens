@@ -867,6 +867,20 @@ function animate(t) {
 requestAnimationFrame(animate);
 resizeGL();
 
+/* 直接呼び出しとプロキシ呼び出しで、撮影時点のフレームと追跡用グレーを揃える。 */
+function captureTranslateFrame(useDemo) {
+  captureGray = null;
+  if (!useDemo) {
+    if (photoMode && currentPhoto) return currentPhoto.frame;
+    if (stream) {
+      const live = captureFrame();
+      captureGray = grabGray();
+      return live;
+    }
+  }
+  return { mimeType: 'image/jpeg', data: '', bytes: 0 };
+}
+
 /* ---------- 拡張翻訳の実行 ---------- */
 async function runTranslate() {
   const useDemo = $('chk-demo').checked;
@@ -880,18 +894,7 @@ async function runTranslate() {
   $('btn-translate').disabled = true;
   $('btn-photo-translate').disabled = true;
   $('status-chip').textContent = '拡張翻訳中…';
-  let frame = { mimeType: 'image/jpeg', data: '', bytes: 0 };
-  captureGray = null;
-  if (!useDemo) {
-    if (photoMode && currentPhoto) {
-      // 写真モード: 選択中の静止画をそのまま翻訳する（追跡用の控えは作らない）
-      frame = currentPhoto.frame;
-    } else if (stream) {
-      frame = captureFrame();
-      // 追跡用に、撮影時点の映像を作業解像度グレースケールで控える
-      captureGray = grabGray();
-    }
-  }
+  const frame = captureTranslateFrame(useDemo);
 
   try {
     // デモは入力に近い見本を出す。見本は入力の翻訳ではないので、表示側でその旨をラベルする。
@@ -2199,3 +2202,69 @@ $('btn-photo-save').addEventListener('click', () => {
 applyDemoUrlMode();
 updateTranslateEnabled();
 initPackContext();
+
+// 質問シート（ask-sheet.js）が読む状態。翻訳の処理そのものは変えない。
+window.CultureLensPage = {
+  getLang: () => resultLang,
+  getResult: () => lastResult,
+  getSpot: () => currentSpot,
+  facilityId: () => (currentPack && currentPack.facility_id) || (facilityContext && facilityContext.facilityId) || '',
+  hasStream: () => !!stream,
+  photoMode: () => !!photoMode,
+  captureLive: () => captureFrame(),
+  currentPhotoFrame: () => (photoMode && currentPhoto) ? currentPhoto.frame : null,
+  isDemo: () => !!($('chk-demo') && $('chk-demo').checked),
+  hasKey: () => hasApiKey(),
+  showResult: (result) => renderResult(result),
+  captureTranslateFrame: () => captureTranslateFrame(false),
+  noteTranslateSuccess: (result) => { trackAiGenerate(result); },
+  noteTranslateFailure: (err) => { handleAiError(err); },
+};
+
+/* ピンのラベルと「見たものを聞く」を同じ配置で揃える。
+   labelOffset / relayoutPlacedTags は PR #4 にある。無いビルドでは何もしない。
+   先にボタンを写真矩形へ置き、その世界座標を避けてラベルを左へずらす。 */
+if (typeof labelOffset === 'function') {
+  const originalLabelOffset = labelOffset;
+  // モジュール内の関数宣言は再代入できる。以降の syncAnchorLayout はこの包みを呼ぶ。
+  labelOffset = function (place, halfW, halfH) {
+    const off = originalLabelOffset(place, halfW, halfH);
+    const btn = document.getElementById('btn-ask-scene');
+    const stage = document.getElementById('stage');
+    if (!btn || btn.hidden || !stage || !window.CultureLensAskEngine) return off;
+    const b = btn.getBoundingClientRect();
+    const s = stage.getBoundingClientRect();
+    if (b.width < 1 || s.width < 1) return off;
+    const dist = 5;
+    const halfStageH = dist * Math.tan(THREE.MathUtils.degToRad(cam3d.fov / 2));
+    const halfStageW = halfStageH * (cam3d.aspect || 1);
+    const xOf = (px) => ((px / s.width) - 0.5) * 2 * halfStageW;
+    const yOf = (py) => (0.5 - py / s.height) * 2 * halfStageH;
+    const box = {
+      minX: xOf(b.left - s.left),
+      maxX: xOf(b.right - s.left),
+      minY: yOf(b.bottom - s.top),
+      maxY: yOf(b.top - s.top),
+    };
+    const shift = window.CultureLensAskEngine.shiftLabelOffButton({
+      cx: place.ax + off.labelX,
+      cy: place.ay + off.labelDy,
+      hw: halfW,
+      hh: halfH,
+    }, box);
+    let labelX = off.labelX + shift.dx;
+    let labelDy = off.labelDy + shift.dy;
+    if (place.photoLeft != null && place.ax + labelX - halfW < place.photoLeft) {
+      labelX = off.labelX;
+      labelDy = (box.maxY + 0.06 + halfH) - place.ay;
+    }
+    return { labelX: labelX, labelDy: labelDy };
+  };
+}
+if (typeof relayoutPlacedTags === 'function') {
+  const originalRelayout = relayoutPlacedTags;
+  relayoutPlacedTags = function () {
+    if (window.CultureLensAsk && window.CultureLensAsk.placeButton) window.CultureLensAsk.placeButton();
+    originalRelayout();
+  };
+}
