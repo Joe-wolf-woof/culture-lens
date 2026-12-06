@@ -16,7 +16,7 @@
   background: var(--c-ivory);
   color: var(--c-ink);
   border: 1px solid var(--c-border);
-  box-shadow: 0 1px 4px rgba(28, 39, 51, .18);
+  box-shadow: var(--shadow-float);
   font-size: 14px;
   font-weight: 600;
   line-height: 1.3;
@@ -67,7 +67,7 @@ body[data-ask-preview] #status-chip { z-index: 6; }
   background: var(--c-bg);
   color: var(--c-ink);
   border-radius: 18px 18px 0 0;
-  box-shadow: 0 -8px 28px rgba(28, 39, 51, .16);
+  box-shadow: var(--shadow-sheet);
 }
 .ask-sheet[hidden] { display: none !important; }
 
@@ -199,8 +199,8 @@ body[data-ask-preview] #status-chip { z-index: 6; }
   margin: 0;
   padding: 10px 14px;
   border-radius: 16px;
-  background: #33302a;
-  color: #fff;
+  background: var(--c-ink);
+  color: var(--c-card); /* ライト 13.15:1、ダーク 12.76:1（面 --c-ink に対して） */
   font-size: 15px;
   line-height: 1.6;
   overflow-wrap: anywhere;
@@ -345,6 +345,8 @@ body[data-ask-preview] #status-chip { z-index: 6; }
 .ask-error h3 { font-weight: 700; }
 .ask-error-actions, .ask-limit-actions { display: flex; flex-wrap: wrap; gap: 8px; }
 .ask-error-actions button, .ask-limit-actions button { flex: 1 1 140px; min-height: 44px; }
+/* 見本の料理で試す: 案内文と同じ 16px。枠は Gold Ink で、面（--c-ivory）とシート地（--c-bg）の両方に 3:1 以上（ライト 5.03/4.82、ダーク 7.97/10.27） */
+#ask-try-sample { font-size: 16px; border-color: var(--c-gold-ink); }
 .ask-staff-card {
   margin-top: 12px;
   padding: 20px 12px;

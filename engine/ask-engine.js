@@ -981,6 +981,20 @@
   /* パックの hook 用の見本（DEMO_SAMPLES の入口を持たない）。SAMPLE_IDS はそれ以外。 */
   var PACK_SUBJECT_IDS = ['tendon', 'teishoku'];
   var SAMPLE_IDS = Object.keys(SAMPLE_SUBJECTS).filter(function (id) { return PACK_SUBJECT_IDS.indexOf(id) === -1; });
+  /* 施設のパックの curiosity_hook（タグの「問い」）からそのまま辿る行。答えはそのパックの本文だけで書いてある。
+     施設 id → [見本 id, replies の添字]。出典の「登録情報」は、この行と byFacility の回答にだけ付ける。 */
+  var PACK_HOOK_ROWS = {
+    'demo-tempura-01': [['tendon', 7], ['teishoku', 0]], // TENDN5, EBTST7
+    'sample-tempura-01': [['tendon', 8]], // TENPRA
+  };
+
+  function isPackHookReply(id, row, reply, facilityId) {
+    var list = facilityId && Object.prototype.hasOwnProperty.call(PACK_HOOK_ROWS, facilityId) ? PACK_HOOK_ROWS[facilityId] : [];
+    for (var i = 0; i < list.length; i++) {
+      if (list[i][0] === id && row.replies[list[i][1]] === reply) return true;
+    }
+    return false;
+  }
 
   function normQ(s) {
     return String(s || '').replace(/\s+/g, ' ').trim();
@@ -1099,8 +1113,9 @@
     (reply.next || []).forEach(function (index) {
       if (row.replies[index]) chips.push(chipOf(row.replies[index]));
     });
-    var a = (facilityId && reply.byFacility && reply.byFacility[facilityId]) || reply.a;
-    return {
+    var own = (facilityId && reply.byFacility && reply.byFacility[facilityId]) || null;
+    var a = own || reply.a;
+    var out = {
       answer: a.en,
       answer_ja: a.ja,
       answer_zh: a.zh,
@@ -1110,6 +1125,10 @@
       scene_note: id,
       source: 'demo',
     };
+    // 店ごとの回答（byFacility）か、その施設の hook の行なら、パックの本文から書いた回答（出典「登録情報」の対象）
+    if (own) out.from_pack = 'facility';
+    else if (isPackHookReply(id, row, reply, facilityId)) out.from_pack = 'hook';
+    return out;
   }
 
   function thinkingConfigFor(model) {
@@ -1179,8 +1198,9 @@
     var built = buildAskParts(opts);
     if (opts.demo) {
       var sample = demoAnswer(opts.question || '', depth, opts.sampleId, opts.facilityId);
+      // 出典の「登録情報」は、パックの本文から書いた回答（byFacility・施設の hook の行）にだけ付ける。質問文の文字にはよらない。
       // 定型文（demo_miss）は登録情報を使っていないので、出典を「登録情報」にしない
-      if (built.hadRegistered && !sample.demo_miss && sample.grounding === 'ai' &&/天丼|tendon|丼/.test(opts.question || '')) sample.grounding = 'both';
+      if (built.hadRegistered && !sample.demo_miss && sample.from_pack && sample.grounding === 'ai') sample.grounding = 'both';
       return normalizeAskResult(sample, { hadRegistered: built.hadRegistered, source: 'demo', objectName: opts.objectName, lang: opts.lang });
     }
     var transport = global.CultureLensTransport;
