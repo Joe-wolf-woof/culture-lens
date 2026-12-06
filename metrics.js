@@ -243,6 +243,43 @@
     return out;
   }
 
+  /**
+   * 質問シートの「この回答を報告」。
+   * 送るのは質問文・回答文・出典ラベル・スポットID（あれば）・段数・言語・
+   * 呼び出し方（direct / proxy / demo）と kind:'ask_answer' だけ。
+   * 画像・フレーム・inline_data は載せない。受け口（culturelens-endpoint の
+   * POST /report）が kind を受理する必要がある。このリポジトリはその Worker を持たない。
+   */
+  function clipReportText(v, max) {
+    if (typeof v !== 'string') return '';
+    var text = v.replace(/data:image\/[a-zA-Z0-9.+-]+;base64,[A-Za-z0-9+/=]+/g, '').replace(/inline_data/gi, '').trim();
+    return Array.from(text).slice(0, max).join('');
+  }
+
+  function buildAskReport(input) {
+    input = input || {};
+    var question = clipReportText(input.question, 500);
+    var answer = clipReportText(input.answer, 2000);
+    if (!question || !answer) return null;
+    var depth = Number(input.depth);
+    if (!Number.isInteger(depth) || depth < 1 || depth > 3) depth = 1;
+    var mode = input.mode === 'proxy' || input.mode === 'demo' ? input.mode : 'direct';
+    var out = {
+      pv: PV,
+      ts: isoTs(input.now),
+      kind: 'ask_answer',
+      question: question,
+      answer: answer,
+      source_label: clipReportText(input.sourceLabel, 80) || 'AI',
+      depth: depth,
+      lang: cleanLang(input.lang),
+      mode: mode,
+    };
+    var spotId = cleanSpotId(input.spotId);
+    if (spotId) out.spot_id = spotId;
+    return out;
+  }
+
   /* ---------- 送信 ----------
      env: { baseUrl, beacon, fetchFn, isOnline, isSuppressed }
      すべて任意で、ブラウザでは実物に倒れる。isSuppressed は計測イベント
@@ -350,6 +387,7 @@
     buildAiGenerate: buildAiGenerate,
     buildAiFailure: buildAiFailure,
     buildReport: buildReport,
+    buildAskReport: buildAskReport,
     createSender: createSender,
   };
 

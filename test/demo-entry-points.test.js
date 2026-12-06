@@ -1,0 +1,306 @@
+import assert from 'node:assert/strict';
+import { createRequire } from 'node:module';
+import { test } from 'node:test';
+
+const require = createRequire(import.meta.url);
+const engine = require('../engine/ask-engine.js');
+require('../ask-copy.js');
+const sheet = require('../ask-sheet.js');
+const { pickDemoSample } = await import('../engine/translate-engine.js');
+
+const LANGS = ['ja', 'en', 'zh', 'ko'];
+const ENTRIES = ['hook', 'scene', 'tag0', 'tag1'];
+const ANSWER_KEY = { ja: 'answer_ja', en: 'answer', zh: 'answer_zh', ko: 'answer_ko' };
+const QUESTION_KEY = { ja: 'q_ja', en: 'q', zh: 'q_zh', ko: 'q_ko' };
+const MISS = [
+  'デモでは、用意した質問にだけ答えられます。',
+  'In the demo, only the prepared questions can be answered.',
+  '演示里只能回答准备好的问题。',
+  '데모에서는 준비한 질문에만 답할 수 있습니다.',
+];
+const KEYWORD = { bear: '熊', tea: '抹茶', sushi: '寿司', shrine: '鳥居', wagashi: '和菓子', izakaya: '居酒屋' };
+
+const KANA = /[぀-ヿ]/;
+const HAN = /[一-鿿]/;
+const HANGUL = /[가-힣]/;
+
+function sample(id) {
+  const picked = pickDemoSample(KEYWORD[id]);
+  assert.equal(picked.id, id);
+  return picked.result;
+}
+
+function assertLang(text, lang, where) {
+  if (lang === 'ja') assert.ok(KANA.test(text), where + ' ja needs kana: ' + text);
+  if (lang === 'en') assert.ok(!KANA.test(text) && !HAN.test(text) && !HANGUL.test(text), where + ' en has CJK: ' + text);
+  if (lang === 'zh') assert.ok(HAN.test(text) && !KANA.test(text) && !HANGUL.test(text), where + ' zh mixed: ' + text);
+  if (lang === 'ko') assert.ok(HANGUL.test(text), where + ' ko needs hangul: ' + text);
+}
+
+function sentenceCount(text, lang) {
+  const re = lang === 'en' ? /[.!?]/g : lang === 'ko' ? /\./g : /。/g;
+  return (text.match(re) || []).length;
+}
+
+function entryQuestions(id, entry) {
+  if (entry === 'hook') {
+    const h = engine.sampleHooks(id);
+    return [{ q: h.en, q_ja: h.ja, q_zh: h.zh, q_ko: h.ko }];
+  }
+  if (entry === 'scene') return engine.demoEntryChips(id, 'scene');
+  return engine.demoEntryChips(id, 'tag', entry === 'tag0' ? 0 : 1);
+}
+
+/* 入口用の返答（replies 7〜14）の質問文の集合 */
+function entryReplyQuestions(id) {
+  const set = new Set();
+  engine.demoEntryChips(id, 'scene').concat(engine.demoEntryChips(id, 'tag', 0), engine.demoEntryChips(id, 'tag', 1))
+    .forEach((chip) => LANGS.forEach((l) => set.add(chip[QUESTION_KEY[l]])));
+  return set;
+}
+
+test('every demo entry: each shown question to depth 3 has its own prepared answer in each language', () => {
+  let visited = 0;
+  engine.SAMPLE_IDS.forEach((id) => {
+    const entryQs = entryReplyQuestions(id);
+    ENTRIES.forEach((entry) => {
+      LANGS.forEach((lang) => {
+        const firsts = entryQuestions(id, entry);
+        assert.ok(firsts.length >= 1, id + ' ' + entry + ' has first questions');
+        const where0 = id + ' ' + entry + ' ' + lang;
+        function step(question, depth, path) {
+          const where = where0 + ' d' + depth + ' ' + question;
+          assertLang(question, lang, where + ' (question)');
+          assert.equal(engine.isVisitorDirected(question), false, where);
+          const row = engine.demoAnswer(question, depth, id);
+          assert.notEqual(row.demo_miss, true, where);
+          const text = row[ANSWER_KEY[lang]];
+          assert.equal(typeof text, 'string');
+          assert.ok(text.length > 0, where);
+          assert.equal(MISS.indexOf(text), -1, where);
+          assert.equal(path.indexOf(text), -1, where + ' repeats an answer on the same path');
+          assertLang(text, lang, where);
+          assert.ok(!/[？?]$/.test(text.trim()), where + ' ends with a question');
+          assert.ok(!/アイヌ|Ainu|阿伊努|아이누/.test(text), where);
+          assert.equal(engine.isVisitorDirected(text), false, where);
+          if (entryQs.has(question)) {
+            const n = sentenceCount(text, lang);
+            assert.ok(n >= 2 && n <= 4, where + ' has ' + n + ' sentences');
+          }
+          visited++;
+          if (depth >= 3) return;
+          const chips = row.next_questions.map((chip) => chip[QUESTION_KEY[lang]]);
+          assert.ok(chips.length >= 1, where + ' has no next question');
+          const siblingAnswers = chips.map((q) => engine.demoAnswer(q, depth + 1, id)[ANSWER_KEY[lang]]);
+          assert.equal(new Set(siblingAnswers).size, siblingAnswers.length, where + ' siblings share an answer');
+          chips.forEach((q) => step(q, depth + 1, path.concat([text])));
+        }
+        const firstQs = firsts.map((chip) => chip[QUESTION_KEY[lang]]);
+        const firstAnswers = firstQs.map((q) => engine.demoAnswer(q, 1, id)[ANSWER_KEY[lang]]);
+        assert.equal(new Set(firstAnswers).size, firstAnswers.length, where0 + ' first answers repeat');
+        firstQs.forEach((q) => step(q, 1, []));
+      });
+    });
+  });
+  assert.ok(visited > 0);
+});
+
+/* 見本には実際の写真が無いので、入口用の返答は「写っている・置いてある」と見えている体で書かない */
+const SEEN = {
+  ja: /写っています|並んでいます|載っています|置いてあります|敷いて|敷かれ/,
+  en: /\b(pictured|is shown|are shown|is visible|are visible|sits on|rests on|are lined up|laid)\b/i,
+  zh: /拍到|摆着|放着|铺着|画面中/,
+  ko: /찍혀|놓여 있|깔려|보입니다/,
+};
+
+test('entry replies do not describe what the sample picture shows', () => {
+  let checked = 0;
+  engine.SAMPLE_IDS.forEach((id) => {
+    entryReplyQuestions(id).forEach((q) => {
+      const row = engine.demoAnswer(q, 1, id);
+      LANGS.forEach((lang) => {
+        const text = row[ANSWER_KEY[lang]];
+        assert.ok(!SEEN[lang].test(text), id + ' ' + lang + ' ' + q + ': ' + text);
+        checked++;
+      });
+    });
+  });
+  assert.ok(checked > 0);
+});
+
+test('entry rows always lead to depth 2 rows (replies 1 or 2)', () => {
+  engine.SAMPLE_IDS.forEach((id) => {
+    const depth2 = [1, 2].map((i) => engine.demoAnswer(engine.sampleHooks(id).ja, 1, id).next_questions[i - 1].q_ja);
+    entryReplyQuestions(id).forEach((q) => {
+      const row = engine.demoAnswer(q, 1, id);
+      assert.ok(row.next_questions.length >= 1, id + ' ' + q);
+      row.next_questions.forEach((chip) => assert.ok(depth2.includes(chip.q_ja), id + ' ' + q + ' → ' + chip.q_ja));
+    });
+  });
+});
+
+test('entry questions match each sample’s tags and are not shared between samples', () => {
+  const owner = new Map();
+  engine.SAMPLE_IDS.forEach((id) => {
+    const result = sample(id);
+    assert.equal(engine.demoTagCount(id), result.tags.length, id);
+    assert.equal(engine.demoEntryChips(id, 'scene').length, 2, id);
+    result.tags.forEach((tag, index) => {
+      const chips = engine.demoEntryChips(id, 'tag', index);
+      assert.equal(chips.length, 3, id + ' tag ' + index);
+      const enName = tag.title.replace(/^the /i, '').toLowerCase();
+      assert.ok(chips[0].q_ja.includes(tag.title_ja), id + ' ' + chips[0].q_ja);
+      assert.ok(chips[0].q.toLowerCase().includes(enName), id + ' ' + chips[0].q);
+      if (tag.title_zh) chips.forEach((chip) => assert.ok(chip.q_zh.includes(tag.title_zh), chip.q_zh));
+      if (tag.title_ko) chips.forEach((chip) => assert.ok(chip.q_ko.includes(tag.title_ko), chip.q_ko));
+    });
+    assert.deepEqual(engine.demoEntryChips(id, 'tag', result.tags.length), []);
+    entryReplyQuestions(id).forEach((q) => {
+      assert.ok(!owner.has(q) || owner.get(q) === id, q + ' is shared by ' + owner.get(q) + ' and ' + id);
+      owner.set(q, id);
+      assert.equal(engine.subjectFor(q, ''), id, q);
+    });
+  });
+  assert.deepEqual(engine.demoEntryChips('tendon', 'scene'), []);
+  assert.deepEqual(engine.demoEntryChips('tendon', 'tag', 0), []);
+  assert.deepEqual(engine.demoEntryChips('nope', 'scene'), []);
+  assert.deepEqual(engine.demoEntryChips('bear', 'tag', -1), []);
+  assert.deepEqual(engine.demoEntryChips('bear', 'tag'), []);
+  assert.deepEqual(engine.demoEntryChips('bear', 'hook', 0), []);
+  assert.equal(engine.demoTagCount('tendon'), 0);
+});
+
+test('each sample’s hook is its first prepared question', () => {
+  engine.SAMPLE_IDS.forEach((id) => {
+    const result = sample(id);
+    const hooks = engine.sampleHooks(id);
+    assert.equal(hooks.ja, result.curiosity_hook_ja, id);
+    assert.equal(hooks.en, result.curiosity_hook, id);
+    if (result.curiosity_hook_zh) assert.equal(hooks.zh, result.curiosity_hook_zh, id);
+    if (result.curiosity_hook_ko) assert.equal(hooks.ko, result.curiosity_hook_ko, id);
+    [result.curiosity_hook_ja, result.curiosity_hook].forEach((q) => assert.equal(engine.subjectFor(q, id), id));
+  });
+});
+
+test('the fixed demo reply comes only for free text that matches no prepared question', () => {
+  engine.SAMPLE_IDS.forEach((id) => {
+    const miss = engine.demoAnswer('これは用意していない自由入力です', 2, id);
+    assert.equal(miss.demo_miss, true);
+    assert.equal(miss.answer_ja, MISS[0]);
+  });
+  engine.SAMPLE_IDS.concat(['tendon']).forEach((id) => {
+    const hook = engine.demoAnswer(engine.sampleHooks(id).ja, 1, id);
+    const all = new Set([engine.sampleHooks(id).ja]);
+    hook.next_questions.forEach((chip) => {
+      all.add(chip.q_ja);
+      engine.demoAnswer(chip.q_ja, 2, id).next_questions.forEach((c) => all.add(c.q_ja));
+    });
+    if (id !== 'tendon') entryReplyQuestions(id).forEach((q) => all.add(q));
+    all.forEach((q) => {
+      const row = engine.demoAnswer(q, 1, id);
+      assert.notEqual(row.demo_miss, true, id + ' ' + q);
+      LANGS.forEach((lang) => {
+        assert.equal(engine.isVisitorDirected(row[ANSWER_KEY[lang]]), false, id + ' ' + q);
+      });
+      row.next_questions.forEach((chip) => LANGS.forEach((lang) => {
+        assert.equal(engine.isVisitorDirected(chip[QUESTION_KEY[lang]]), false, chip[QUESTION_KEY[lang]]);
+      }));
+    });
+  });
+});
+
+test('ask sheet seeds: demo entries use the prepared questions, normal tags ask about the object', () => {
+  LANGS.forEach((lang) => {
+    const pick = (chip) => chip[QUESTION_KEY[lang]];
+    engine.SAMPLE_IDS.forEach((id) => {
+      [0, 1].forEach((index) => {
+        const seeds = sheet.seedChipsFor({ demo: true, origin: 'tag', demoSubject: id, tagIndex: index, tagTitle: 'x', tagBody: 'body' }, lang);
+        assert.deepEqual(seeds.map((s) => s.question), engine.demoEntryChips(id, 'tag', index).map(pick));
+        seeds.forEach((s) => assert.equal(s.label, s.question));
+        // 見本 id があるデモは、registered が立っていても用意した質問のまま
+        assert.deepEqual(sheet.seedChipsFor({ demo: true, registered: true, origin: 'tag', demoSubject: id, tagIndex: index, tagTitle: 'x' }, lang), seeds);
+      });
+      const scene = sheet.seedChipsFor({ demo: true, origin: 'scene', demoSubject: id }, lang);
+      assert.deepEqual(scene.map((s) => s.question), engine.demoEntryChips(id, 'scene').map(pick));
+    });
+    /* 登録スポット（TENDN5 など。見本 id なし）のデモでは、定型文しか返らない質問を出さない（0件）。
+       代わりに空状態で見本の料理へ案内する（demoSampleGuideFor）。 */
+    assert.deepEqual(sheet.seedChipsFor({ demo: true, registered: true, origin: 'tag', demoSubject: '', tagIndex: 0, tagTitle: '天丼', tagBody: '本文' }, lang), []);
+    assert.deepEqual(sheet.seedChipsFor({ demo: true, registered: true, origin: 'scene', demoSubject: '' }, lang), []);
+    /* 見本 id も登録スポットも無い（結果なし・スポット未選択）デモでも、出さない */
+    assert.deepEqual(sheet.seedChipsFor({ demo: true, origin: 'tag', demoSubject: '', tagIndex: 0, tagTitle: '天丼', tagBody: '本文' }, lang), []);
+    assert.deepEqual(sheet.seedChipsFor({ demo: true, origin: 'scene', demoSubject: '' }, lang), []);
+    /* 'tendon' は hook 用の見本で SAMPLE_IDS に無い（入口の質問を持たない）ので、見本 id が特定できないのと同じ扱い。 */
+    assert.deepEqual(sheet.seedChipsFor({ demo: true, origin: 'scene', demoSubject: 'tendon' }, lang), []);
+    assert.deepEqual(sheet.seedChipsFor({ demo: true, registered: true, origin: 'scene', demoSubject: 'tendon' }, lang), []);
+    assert.deepEqual(sheet.seedChipsFor({ demo: true, registered: true, origin: 'tag', demoSubject: 'tendon', tagIndex: 0, tagTitle: '天丼' }, lang), []);
+  });
+  const body = 'カウンターに挿した赤い葉。季節の飾りとして置かれる。';
+  const ja = sheet.seedChipsFor({ demo: false, origin: 'tag', tagTitle: '紅葉の枝', tagBody: body }, 'ja').map((s) => s.question);
+  assert.deepEqual(ja, [
+    '「紅葉の枝」は、どういうものですか？',
+    '「紅葉の枝」は、どうやって作られ、使われるのですか？',
+    '「紅葉の枝」は、なぜこの形をしているのですか？',
+  ]);
+  const en = sheet.seedChipsFor({ demo: false, origin: 'tag', tagTitle: 'Maple branch', tagBody: body }, 'en').map((s) => s.question);
+  assert.deepEqual(en, [
+    'What is “Maple branch”?',
+    'How is “Maple branch” made or used?',
+    'Why does “Maple branch” look the way it does?',
+  ]);
+  assert.deepEqual(sheet.seedChipsFor({ demo: false, origin: 'tag', tagTitle: 'Maple branch', tagBody: body }, 'zh').map((s) => s.question), [
+    '“Maple branch”是什么？',
+    '“Maple branch”是怎么做的，又是怎么用的？',
+    '“Maple branch”为什么是这个样子？',
+  ]);
+  ja.concat(en).forEach((q) => {
+    assert.ok(!q.includes('もう少し') && !q.includes('Tell me more') && !q.includes('赤い葉'), q);
+    assert.equal(engine.isVisitorDirected(q), false);
+  });
+});
+
+/* デモの登録スポット（見本 id なし）だけ、空状態に「見本の料理で試す」を出す。
+   行き先は、入力欄に書いて翻訳するデモの既存の入口（pickDemoSample）で、SAMPLE_IDS の見本になる。 */
+test('demo sample guide: only for a registered spot in the demo without a sample id, and it leads to an existing sample', () => {
+  assert.equal(sheet.demoSampleGuideFor({ demo: true, registered: true, demoSubject: '' }), true);
+  assert.equal(sheet.demoSampleGuideFor({ demo: true, registered: true, demoSubject: 'tendon' }), true);
+  engine.SAMPLE_IDS.forEach((id) => {
+    assert.equal(sheet.demoSampleGuideFor({ demo: true, registered: true, demoSubject: id }), false, id);
+    assert.equal(sheet.demoSampleGuideFor({ demo: true, demoSubject: id }), false, id);
+  });
+  assert.equal(sheet.demoSampleGuideFor({ demo: true, registered: false, demoSubject: '' }), false);
+  assert.equal(sheet.demoSampleGuideFor({ demo: false, registered: true, demoSubject: '' }), false);
+  const dish = sheet.DEMO_SAMPLE_DISH;
+  assert.ok(engine.SAMPLE_IDS.includes(dish.id), dish.id);
+  assert.equal(pickDemoSample(dish.input).id, dish.id);
+  assert.ok(engine.demoEntryChips(dish.id, 'scene').length > 0, 'the sample has prepared questions');
+});
+
+/* 入口用の返答は最初の1文で質問に答える。最初の文を「この例示では決めません」のような保留にしない */
+const HEDGE = {
+  ja: /決めません|扱いません|分かりません/,
+  en: /\b(does not decide|doesn.t decide|does not settle|not decided|not covered|does not cover|leaves? .* open)\b/i,
+  zh: /不作决定|不在此决定|不涉及|不决定/,
+  ko: /정하지 않|다루지 않|정해 두지 않/,
+};
+
+function firstSentence(text, lang) {
+  const re = lang === 'en' ? /^[^.!?]*[.!?]?/ : lang === 'ko' ? /^[^.]*\.?/ : /^[^。]*。?/;
+  return text.match(re)[0];
+}
+
+test('entry replies answer the question in their first sentence, not with a hedge', () => {
+  let checked = 0;
+  engine.SAMPLE_IDS.forEach((id) => {
+    entryReplyQuestions(id).forEach((q) => {
+      const row = engine.demoAnswer(q, 1, id);
+      LANGS.forEach((lang) => {
+        const first = firstSentence(row[ANSWER_KEY[lang]], lang);
+        assert.ok(first.length > 0, id + ' ' + lang + ' ' + q);
+        assert.ok(!HEDGE[lang].test(first), id + ' ' + lang + ' ' + q + ': ' + first);
+        checked++;
+      });
+    });
+  });
+  assert.ok(checked > 0);
+});
