@@ -706,9 +706,12 @@ function placeTags(tags) {
 }
 // ピン（ラベルか点）をタップしたら、全文を載せたタグカードへ移す。
 // キャンバスは pointer-events: none のままなので、ページのスクロールは奪わない。
+// pointerup ではなく click で受ける。タッチでは pointerup の時点でカードへスクロールすると、
+// 同じタップの click がスクロール後に指の下へ来た別の要素（品目リストの行など）に当たるため。
+// click はヒットテストが済んでから届くので、ここでスクロールしてもタップ先は変わらない。
 const tagRaycaster = new THREE.Raycaster();
 const tagPointer = new THREE.Vector2();
-$('stage').addEventListener('pointerup', (ev) => {
+function pickTagAt(ev) {
   if (!placedTags.length || (ev.target && ev.target.closest && ev.target.closest('button'))) return;
   const rect = canvas.getBoundingClientRect();
   if (!rect.width || !rect.height) return;
@@ -729,7 +732,8 @@ $('stage').addEventListener('pointerup', (ev) => {
   const title = tagTitle(item.tag);
   if (title) card.title = title;
   try { card.focus({ preventScroll: false }); } catch (e) { card.scrollIntoView({ block: 'nearest' }); }
-});
+}
+$('stage').addEventListener('click', pickTagAt);
 
 /* ---------- 視覚トラッキング（テンプレートマッチング） ----------
    撮影フレームから各タグ位置の画像パッチを切り出し、現在の映像の中で
