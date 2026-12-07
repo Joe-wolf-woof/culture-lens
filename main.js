@@ -104,6 +104,63 @@ function demoParamOn() {
     return false;
   }
 }
+// スクリーンショットと確認用。Gemini は呼ばない。?mock=1（demo でも s= でもない）で、
+// 写真から拡張翻訳したあとの通常画面を、手元の文面で出す。出典バッジは AI生成。
+function mockParamOn() {
+  try {
+    const q = new URLSearchParams(location.search);
+    if (q.get('mock') !== '1') return false;
+    if (q.get('demo') === '1' || q.get('demo') === 'true') return false;
+    if ((q.get('s') || '').trim()) return false;
+    return true;
+  } catch (e) {
+    return false;
+  }
+}
+function mockAiResult() {
+  return {
+    source: 'gemini-fixture',
+    literal_translation: 'Tempura rice bowl',
+    literal_translation_ja: '天丼',
+    extended_translation: 'Crisp shrimp and vegetables over rice, finished with a warm sweet-savory sauce. It began as a quick meal for workers in old Tokyo, a whole lunch in one bowl.',
+    extended_translation_ja: '海老と野菜の天ぷらをご飯にのせ、温かい甘辛いタレを回しかけた一杯。江戸時代の働く人のための手早い食事で、丼ひとつで昼食が完結します。',
+    tags: [
+      {
+        title: 'Tendon', title_ja: '天丼',
+        x: 0.48, y: 0.34,
+        description: 'Shrimp and seasonal vegetables fried crisp and set over rice.',
+        description_ja: '海老と季節の野菜を揚げ、ご飯の上にのせた丼。',
+        why_it_matters: 'A weekday lunch, not a ceremony. The bowl is the whole meal.',
+        why_it_matters_ja: '儀式ではなく、平日の昼食。丼だけで食事が揃う。',
+      },
+      {
+        title: 'Tare sauce', title_ja: 'タレ',
+        x: 0.54, y: 0.62,
+        description: 'A sweet-savory sauce of soy, mirin and dashi, poured over the bowl.',
+        description_ja: '醤油・みりん・出汁の甘辛いタレを、丼の上から回しかける。',
+        why_it_matters: 'Regulars pick a shop by this sauce. Each pot is topped up, not replaced.',
+        why_it_matters_ja: '常連はタレで店を選ぶ。鍋は替えず、継ぎ足して使う。',
+      },
+    ],
+    cultural_gap: 'The coating softening a little in the sauce is part of the dish, not a mistake.',
+    cultural_gap_ja: '衣がタレで少ししんなりするのも、失敗ではなく、この料理の味のうちです。',
+    curiosity_hook: 'What is on top of this tendon?',
+    curiosity_hook_ja: 'この天丼の上には、何がのっていますか？',
+  };
+}
+function applyMockFixture() {
+  if (!mockParamOn()) return;
+  const speak = $('chk-speak');
+  if (speak) speak.checked = false;
+  photoMode = true;
+  const img = $('photo');
+  img.src = 'packs/media/demo-tempura-01/tendon.jpg';
+  img.classList.remove('hidden');
+  video.classList.add('hidden');
+  $('photo-bar').classList.remove('hidden');
+  renderResult(mockAiResult());
+  setStatus('status_translated');
+}
 function applyDemoUrlMode() {
   if (!demoParamOn()) return;
   const box = $('chk-demo');
@@ -537,7 +594,7 @@ function fitLabelLines(widthOf, text, maxWidth) {
   return line2 ? [line1, line2] : [line1];
 }
 function makeLabelTexture(title, idx, hot) {
-  const spot = document.body.classList.contains('spot-view');
+  const spot = document.body.classList.contains('spot-view') || document.body.classList.contains('ai-result');
   const fontPx = spot ? 48 : 28;
   const font = 'bold ' + fontPx + 'px sans-serif';
   const textX = spot ? 112 : 80;
@@ -602,7 +659,7 @@ function syncAnchorLayout(item) {
   const aspect = item.labelAspect || (512 / 120);
   const photoW = Math.max(0.4, photoRight - photoLeft);
   let w = Math.min(1.36, Math.max(0.72, halfW * 0.72), photoW * 0.78);
-  if (document.body.classList.contains('spot-view') && place.stageH) {
+  if ((document.body.classList.contains('spot-view') || document.body.classList.contains('ai-result')) && place.stageH) {
     const wantPx = Math.min((place.stageW || 320) * 0.48, 188);
     w = Math.min((wantPx / place.stageH) * 2 * halfH, photoW * 0.7);
   }
@@ -643,28 +700,14 @@ function pinWorldRadius(place, px) {
   const stageH = place.stageH || 1;
   return (px / stageH) * 2 * place.halfH;
 }
-// パックに x/y が無い登録スポットは、左上 (0,0) に重ねず料理の中央付近へ番号順に置く
-function pinAnchorUV(tag, index, total) {
-  const has = (v) => v !== undefined && v !== null && v !== '' && Number.isFinite(Number(v));
-  const x = tag && tag.x;
-  const y = tag && tag.y;
-  if (has(x) || has(y)) {
-    return {
-      u: Math.min(1, Math.max(0, has(x) ? Number(x) : 0.5)),
-      v: Math.min(1, Math.max(0, has(y) ? Number(y) : 0.45)),
-    };
-  }
-  const presets = [
-    [0.46, 0.34],
-    [0.56, 0.62],
-    [0.30, 0.48],
-    [0.72, 0.44],
-    [0.40, 0.70],
-    [0.64, 0.30],
-  ];
-  if (index >= 0 && index < presets.length) return { u: presets[index][0], v: presets[index][1] };
-  const n = Math.max(total || 1, 1);
-  return { u: (index + 1) / (n + 1), v: 0.48 };
+// 写真の中の座標が両方あるときだけピンを立てる。片方だけ・未設定は、指す先が無いので仮の位置に置かない。
+function pinAnchorUV(tag) {
+  const ok = (v) => v !== null && v !== undefined && v !== '' && Number.isFinite(Number(v));
+  if (!tag || !ok(tag.x) || !ok(tag.y)) return null;
+  return {
+    u: Math.min(1, Math.max(0, Number(tag.x))),
+    v: Math.min(1, Math.max(0, Number(tag.y))),
+  };
 }
 function refreshLabelLine(item) {
   const labelDy = item.label.position.y;
@@ -711,7 +754,46 @@ function relayoutPlacedTags() {
   for (const item of list) syncAnchorLayout(item);
   separatePlacedLabels(list);
 }
+// 座標の無いタグは、写真の下端に番号つきチップを並べる。押すと、そのタグカードへ移る。
+function pickTagCardFromChip(idx) {
+  document.querySelectorAll('#tag-cards .tag-card').forEach((c) => c.classList.remove('is-picked'));
+  document.querySelectorAll('#photo-pins .photo-pin').forEach((b) => {
+    b.setAttribute('aria-pressed', b.dataset.tagIndex === String(idx) ? 'true' : 'false');
+  });
+  const card = document.querySelector('#tag-cards .tag-card[data-tag-index="' + idx + '"]');
+  if (!card) return;
+  card.classList.add('is-picked');
+  card.tabIndex = -1;
+  try { card.focus({ preventScroll: true }); } catch (e) { /* スクロールは下で行う */ }
+  const bar = document.querySelector('.topbar');
+  const barH = bar ? bar.getBoundingClientRect().height : 0;
+  const top = card.getBoundingClientRect().top + window.scrollY - barH - 12;
+  window.scrollTo({ top: Math.max(0, top), behavior: prefersReducedMotion() ? 'auto' : 'smooth' });
+}
+function renderPhotoPins(tags) {
+  const box = $('photo-pins');
+  if (!box) return;
+  box.innerHTML = '';
+  const list = (tags || []).map((tag, i) => ({ tag, i })).filter((p) => !pinAnchorUV(p.tag) && tagTitle(p.tag));
+  box.classList.toggle('hidden', !list.length);
+  if (!list.length) return;
+  box.setAttribute('aria-label', tr('demo_compare_tags'));
+  box.lang = DOC_LANG[resultLang] || 'en';
+  list.forEach(({ tag, i }, n) => {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'photo-pin';
+    b.dataset.tagIndex = String(i);
+    b.setAttribute('aria-pressed', 'false');
+    b.style.setProperty('--pin-i', String(n));
+    b.innerHTML = '<span class="photo-pin-num" aria-hidden="true">' + (i + 1) + '</span><span class="photo-pin-name"></span>';
+    b.querySelector('.photo-pin-name').textContent = tagTitle(tag);
+    b.addEventListener('click', () => pickTagCardFromChip(i));
+    box.appendChild(b);
+  });
+}
 function placeTags(tags) {
+  renderPhotoPins(tags);
   stopTracking(false);
   gyroGroup.remove(tagGroup);
   tagGroup = new THREE.Group();
@@ -719,6 +801,8 @@ function placeTags(tags) {
   const placed = [];
   const list = tags || [];
   list.forEach((tag, i) => {
+    const uv = pinAnchorUV(tag);
+    if (!uv) return;
     const anchor = new THREE.Group();
     const halo = new THREE.Mesh(
       new THREE.CircleGeometry(1, 28),
@@ -751,7 +835,6 @@ function placeTags(tags) {
     anchor.userData.floatGroup = floatGroup;
     anchor.add(floatGroup);
     tagGroup.add(anchor);
-    const uv = pinAnchorUV(tag, i, list.length);
     // u,v は画像内の座標のまま持つ。ステージ上の位置は表示矩形から毎回計算する
     const item = {
       anchor, label, dot, halo, hit, line, labelX: 0, lineTopY: 0,
@@ -820,6 +903,9 @@ function syncPinsFromCards() {
     }
     applyLabelTexture(p);
   }
+  document.querySelectorAll('#photo-pins .photo-pin').forEach((b) => {
+    b.setAttribute('aria-pressed', raw !== '' && b.dataset.tagIndex === String(idx) ? 'true' : 'false');
+  });
   if (changed) relayoutPlacedTags();
 }
 const tagCardBox = $('tag-cards');
@@ -1151,6 +1237,7 @@ let hasResult = false;
 function applyResultVisibility() {
   $('subtitle-bar').classList.toggle('hidden', !(resultVisible && hasResult));
   tagGroup.visible = resultVisible;
+  document.body.classList.toggle('result-off', hasResult && !resultVisible);
   if (placedTags.length) relayoutPlacedTags();
 }
 $('btn-toggle-result').onclick = () => {
@@ -1435,6 +1522,7 @@ function renderPractical(spot) {
 // 写真カード化・字幕の移設などの見た目は CSS（body.spot-view）側で行う
 function setSpotView(on) {
   document.body.classList.toggle('spot-view', !!on);
+  document.body.classList.remove('ai-result');
   placeTagsPanel(!!on);
 }
 // 文化タグパネルの位置: スポット表示中は拡張翻訳の直後（アレルゲン・施設・メニューより前）。
@@ -1990,7 +2078,7 @@ function setResultLang(lang) {
     if (currentSpot) displaySpot(currentSpot, currentPack);
     showFacilityPanel(currentPack);
   }
-  else if (lastResult) { renderTexts(); refreshTagLabels(); }
+  else if (lastResult) { renderTexts(); refreshTagLabels(); renderPhotoPins(lastResult.tags); }
   // キーレス案内と出典バッジも、表示中のものは新しい言語で出し直す
   updateKeylessNotice();
   if (lastResult) updateSourceBadge(lastResult);
@@ -2076,7 +2164,13 @@ function renderTexts() {
   const ext = fieldText(r, 'extended_translation') || '';
   $('spot-extended').textContent = ext;
   $('spot-extended').classList.toggle('hidden', !ext);
-  // 拡張翻訳文は品名の直後。ラベルは表示言語（料理の背景）
+  const literal = fieldText(r, 'literal_translation') || '';
+  const literalEl = $('spot-literal');
+  if (literalEl) {
+    literalEl.textContent = literal;
+    literalEl.classList.toggle('hidden', !literal || document.body.classList.contains('spot-view'));
+  }
+  // 拡張翻訳文は品名の直後（登録）または写真の直後（AI生成）。ラベルは表示言語（料理の背景）
   $('spot-extended-label').textContent = tr('sv_ext_label');
   $('spot-extended-wrap').classList.toggle('hidden', !ext);
   renderTagsPanelTexts();
@@ -2147,8 +2241,15 @@ function renderResult(r) {
   // 登録表示（source='registered'）はこの後 displaySpot が renderPractical で
   // 出し直すため、登録フローには影響しない（BUG-20261126-01）。
   if (!r || r.source !== 'registered') $('practical-box').classList.add('hidden');
-  // スポット表示レイアウト（DESIGN.md 5.1）は登録表示の間だけ。AI生成・デモ結果では通常のステージに戻す
-  setSpotView(!!r && r.source === 'registered');
+  const registered = !!(r && r.source === 'registered');
+  // 登録スポットはスポット表示。AI生成・デモの結果は、同じ読み順（写真 → 拡張翻訳 → タグ）の ai-result
+  setSpotView(registered);
+  document.body.classList.toggle('ai-result', !!(r && !registered));
+  if (r && !registered) {
+    const panel = $('tags-panel');
+    const anchor = $('keyless-notice');
+    if (panel && anchor && panel.nextSibling !== anchor) anchor.parentNode.insertBefore(panel, anchor);
+  }
   updateSourceBadge(r);
   renderTexts();
   const speakText = fieldText(r, 'extended_translation');
@@ -2483,6 +2584,7 @@ $('btn-photo-save').addEventListener('click', () => {
   setStatus('status_photo_saved');
 });
 applyDemoUrlMode();
+applyMockFixture();
 updateTranslateEnabled();
 initPackContext();
 

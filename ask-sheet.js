@@ -475,6 +475,28 @@
     return text;
   }
 
+  /* ?mock=1 の確認用。ネットワークもAPIキーも使わない。出典は AI。 */
+  function mockAskOn() {
+    try { return new URLSearchParams(location.search).get('mock') === '1'; } catch (e) { return false; }
+  }
+  function mockAskTurn(text, depth) {
+    return {
+      role: 'assistant',
+      depth: depth,
+      answer: 'Two shrimp and seasonal vegetables sit on the rice, with a warm sweet-savory sauce poured over the top.',
+      answer_ja: 'ご飯の上に海老と季節の野菜の天ぷらがのり、温かい甘辛いタレが回しかけてあります。',
+      answer_zh: '米饭上放着虾和时令蔬菜天妇罗，再浇上温热的甜咸酱汁。',
+      answer_ko: '밥 위에 새우와 제철 채소 튀김이 올라 있고, 따뜻하고 달콤짭짤한 소스가 둘러 부어져 있습니다.',
+      chips: depth >= 3 ? [] : [{
+        q: 'Why is the sauce sweet and savory?',
+        q_ja: 'タレはなぜ甘辛いのですか？',
+        q_zh: '酱汁为什么是甜咸的？',
+        q_ko: '소스는 왜 달콤짭짤한가요?',
+      }],
+      grounding: 'ai',
+    };
+  }
+
   function askMode() {
     if (state.demo) return 'demo';
     var p = page();
@@ -1177,6 +1199,15 @@
     var transport = global.CultureLensTransport;
     var proxy = transport && transport.mode && transport.mode() === 'proxy';
     if (!previewMode && !demo && !proxy && p && p.hasKey && !p.hasKey()) {
+      if (mockAskOn()) {
+        if (!retry) state.turns.push({ role: 'user', text: text, depth: depth });
+        state.turns.push(mockAskTurn(text, depth));
+        state.status = 'idle';
+        state.error = null;
+        if (nodes) nodes.input.value = '';
+        paintChrome();
+        return;
+      }
       if (!retry) state.turns.push({ role: 'user', text: text, depth: depth });
       state.status = 'error';
       state.error = { code: 'API_KEY_REQUIRED' };

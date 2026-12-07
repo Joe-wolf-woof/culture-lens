@@ -384,18 +384,18 @@ setTimeout(function () {
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@400;500;600&family=Noto+Serif+JP:wght@500;600&display=swap" media="print" onload="this.media='all'">
 <noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@400;500;600&family=Noto+Serif+JP:wght@500;600&display=swap"></noscript>
-<link rel="stylesheet" href="css/style.css?v=20261208-2">
+<link rel="stylesheet" href="css/style.css?v=20261208-4">
 <script type="importmap">
 { "imports": { "three": "https://unpkg.com/three@0.160.0/build/three.module.js" } }
 </script>
 </head>
 <body>
-<link rel="stylesheet" href="css/ask-sheet.css?v=20261208-1">
+<link rel="stylesheet" href="css/ask-sheet.css?v=20261208-3">
 <script src="./ai-config.js?v=20261205-8"></script>
 <script src="./ai-transport.js?v=20261205-8"></script>
 <script src="./ask-copy.js?v=20261208-1"></script>
 <script src="./engine/ask-engine.js?v=20261208-1"></script>
-<script src="./ask-sheet.js?v=20261208-1"></script>
+<script src="./ask-sheet.js?v=20261208-3"></script>
 <!-- ピクトグラムのスプライト（DESIGN.md 4.2）。UI の絵文字はすべてこれに置き換えた -->
 <svg xmlns="http://www.w3.org/2000/svg" width="0" height="0" style="position:absolute;width:0;height:0;overflow:hidden" aria-hidden="true" focusable="false">
   <!-- CultureLens ピクトグラム（DESIGN.md 4.2）: 24×24 の格子、塗りのシルエット1色（currentColor）。
@@ -542,6 +542,8 @@ setTimeout(function () {
     <div id="subtitle-original" class="sub-original"></div>
     <div id="subtitle-extended" class="sub-extended"></div>
   </div>
+  <!-- 座標の無いタグは、仮のピンを立てず、写真の下端に番号つきチップを並べる -->
+  <div id="photo-pins" class="hidden" role="group"></div>
   <div id="status-chip" class="i18n-boot">カメラ未起動</div>
   <!-- Lottie ステータス表示（改善⑭）: 拡張翻訳の処理中スピナー／完了チェック。制御は lottie-status.js -->
   <div id="lottie-status" class="hidden" aria-hidden="true"></div>
@@ -575,6 +577,7 @@ setTimeout(function () {
 <!-- 拡張翻訳文: スポット表示中は品名の直後。文化の補足を、アレルゲンや店の情報より先に読む -->
 <section id="spot-extended-wrap" class="hidden">
   <h2 id="spot-extended-label" class="sv-label"></h2>
+  <p id="spot-literal" class="hidden"></p>
   <p id="spot-extended" class="hidden"></p>
 </section>
 
@@ -792,6 +795,6 @@ setTimeout(function () {
 <script src="./qr-scanner.js?v=20261126-1"></script>
 <script src="https://cdn.jsdelivr.net/npm/lottie-web@5.12.2/build/player/lottie.min.js"></script>
 <script src="./lottie-status.js?v=20261205-8"></script>
-<script type="module" src="./main.js?v=20261208-2"></script>
+<script type="module" src="./main.js?v=20261208-3"></script>
 </body>
 </html>

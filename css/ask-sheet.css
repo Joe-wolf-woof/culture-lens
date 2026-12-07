@@ -47,6 +47,9 @@ body[data-ask-preview] #status-chip { z-index: 6; }
   background: var(--c-green);
   border-color: var(--c-green);
   color: #fff;
+  min-height: 48px;
+  border-radius: 12px;
+  font-size: 16px;
 }
 .ask-icon { width: 18px; height: 18px; flex: none; }
 
@@ -64,6 +67,7 @@ body[data-ask-preview] #status-chip { z-index: 6; }
   background: var(--c-bg);
   color: var(--c-ink);
   border-radius: 18px 18px 0 0;
+  border-top: 3px solid var(--c-sv-gold);
   box-shadow: var(--shadow-sheet);
 }
 .ask-sheet[hidden] { display: none !important; }
@@ -252,7 +256,7 @@ body[data-ask-preview] #status-chip { z-index: 6; }
   font-size: 12px;
   font-weight: 700;
 }
-.ask-answer-body { margin: 0; font-size: 16px; line-height: 1.7; color: var(--c-ink); overflow-wrap: anywhere; }
+.ask-answer-body { margin: 0; font-size: 17px; line-height: 1.75; color: var(--c-ink); overflow-wrap: anywhere; }
 .ask-chips-label {
   margin: 12px 0 6px;
   font-size: 13px;

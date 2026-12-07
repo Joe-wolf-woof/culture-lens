@@ -451,7 +451,7 @@ body.spot-view #btn-toggle-result .pict { margin-inline-end: 0; } /* スポッ�
    通常画面（カメラ・AI生成）の規則は変えない。 ===== */
 html { scroll-padding-top: 56px; }
 body.spot-view #photo-card { margin-bottom: 8px; }
-body.spot-view #stage { aspect-ratio: 3 / 2; max-height: 200px; }
+body.spot-view #stage, body.ai-result #stage { aspect-ratio: 3 / 2; max-height: 220px; overflow: hidden; }
 body.spot-view #dish-card { padding: 12px 16px 10px; margin-bottom: 8px; }
 body.spot-view #spot-extended-wrap:not(.hidden) {
   display: block;
@@ -605,4 +605,207 @@ body.spot-view .ask-entry-hook {
   body.spot-view #tags-panel .tag-card { transition: none; }
   body.spot-view #tags-panel .tag-card:active { transform: none; }
 }
+
+/* ===== 全画面（2026-12-08）。トップと同じ余白・文字・金の線・緑のボタンを、結果・カメラ・設定・エラーにも使う ===== */
+body { background: var(--c-sv-bg); }
+.topbar { background: var(--c-sv-bg); }
+.panel { border-radius: 16px; padding: 16px; }
+section.controls { border-top: 3px solid var(--c-sv-gold); }
+section.controls h2 { font-size: 18px; font-weight: 700; }
+.controls-hint { font-size: 13px; line-height: 1.6; }
+button.accent, #photo-bar button.accent { border-radius: 12px; }
+.modal-box { border-radius: 16px; border-top: 3px solid var(--c-sv-gold); }
+#keyless-notice, #camera-error, #ai-failure, #spot-guidance { border-radius: 16px; }
+#ai-failure, #spot-guidance { border-top: 3px solid var(--c-gold); }
+#camera-error p, #ai-failure p, #spot-guidance p, .facility-state { font-size: 16px; line-height: 1.7; }
+#btn-facility-retry, #photo-bar button { min-height: 44px; border-radius: 12px; }
+body:not(.spot-view):not(.ai-result) #status-chip { max-width: calc(100% - 210px); }
+body:not(.spot-view):not(.ai-result) #photo-card { margin: 12px 16px 0; }
+body:not(.spot-view):not(.ai-result) #stage { border-radius: 16px; }
+#photo-bar { margin: 0 16px; padding-left: 0; padding-right: 0; }
+
+/* 言語メニューは写真の中でスクロールし、下の価格にはみ出さない */
+body.spot-view #lang-menu,
+body.ai-result #lang-menu {
+  top: 8px;
+  right: 78px;
+  max-height: calc(100% - 16px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  background: rgba(16, 14, 12, 0.94);
+}
+body.ai-result #status-chip:not([data-notice]) { display: none; }
+body.ai-result #btn-toggle-result .btn-label { display: none; }
+body.ai-result #btn-toggle-result,
+body.ai-result #btn-lang {
+  top: 12px;
+  height: 32px;
+  min-width: 44px;
+  padding: 0 10px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--c-sv-camera-overlay);
+  border-color: transparent;
+  border-radius: 999px;
+  color: #fff;
+}
+body.ai-result #btn-lang { right: 12px; width: 64px; }
+body.ai-result #btn-lang b { color: #fff; }
+body.ai-result #btn-toggle-result { right: 84px; width: 44px; padding: 0; }
+body.ai-result #btn-toggle-result .pict { margin-inline-end: 0; }
+body.spot-view #lang-menu button,
+body.ai-result #lang-menu button { min-height: 44px; font-size: 15px; }
+
+/* 座標の無いタグのチップ（写真の下端） */
+#photo-pins { display: none; }
+#photo-pins:not(.hidden) {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  position: absolute;
+  z-index: 6;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  margin: 0;
+  padding: 28px 12px 10px;
+  background: linear-gradient(to top, rgba(16, 14, 12, 0.72), rgba(16, 14, 12, 0));
+  pointer-events: none;
+}
+.photo-pin {
+  pointer-events: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  padding: 0 14px 0 6px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.35);
+  background: rgba(16, 14, 12, 0.82);
+  color: #fff;
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 1.2;
+}
+.photo-pin-num {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  background: var(--c-sv-gold);
+  color: #1e1e1e;
+  font-size: 15px;
+  font-weight: 700;
+}
+.photo-pin[aria-pressed="true"] { border-color: var(--c-sv-gold); background: rgba(16, 14, 12, 0.94); }
+body.result-off #photo-pins { display: none !important; }
+@media (prefers-reduced-motion: no-preference) {
+  .photo-pin { transition: transform var(--dur-press) var(--ease-out), border-color var(--dur-color) ease; }
+  .photo-pin:active { transform: scale(0.97); }
+}
+
+/* 通常版の拡張翻訳結果（登録スポットではない）。写真 → 料理の背景 → タグ → 深掘り */
+body.ai-result { background: var(--c-sv-bg); }
+body.ai-result .topbar { background: var(--c-sv-bg); border-bottom-color: var(--c-sv-border); }
+body.ai-result #photo-card { margin: 16px 16px 8px; background: var(--c-sv-surface); border-radius: 16px; box-shadow: var(--shadow-sv-tile); }
+body.ai-result #photo { object-fit: cover; border-radius: 16px; }
+body.ai-result #subtitle-bar { display: none !important; }
+body.ai-result #spot-extended-wrap:not(.hidden) {
+  display: block;
+  margin: 0 16px 8px;
+  padding: 14px 16px 16px;
+  background: var(--c-sv-surface);
+  border: none;
+  border-top: 3px solid var(--c-sv-gold);
+  border-radius: 16px;
+  box-shadow: var(--shadow-sv-tile);
+}
+body.ai-result #spot-extended-label {
+  color: var(--c-sv-gold-ink);
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  margin: 0 0 8px;
+}
+body.ai-result #spot-literal {
+  display: block;
+  margin: 0 0 8px;
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--c-sv-muted);
+}
+body.ai-result #spot-literal.hidden { display: none !important; }
+body.ai-result #spot-extended {
+  display: block;
+  margin: 0;
+  font-size: 18px;
+  font-weight: 500;
+  line-height: 1.75;
+  color: var(--c-sv-ink);
+}
+body.ai-result #tags-panel {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  column-gap: 8px;
+  align-items: center;
+  margin: 0 16px 12px;
+  padding: 0;
+  background: transparent;
+  border: none;
+}
+body.ai-result #tags-title { grid-column: 1; margin: 0 0 8px; font-size: 12px; font-weight: 700; letter-spacing: 0.06em; color: var(--c-sv-muted); }
+body.ai-result #source-badge:not(.hidden) {
+  grid-column: 2;
+  margin: 0;
+  padding: 4px 10px;
+  border: 1px solid var(--c-sv-border);
+  border-radius: 999px;
+  background: var(--c-sv-surface);
+}
+body.ai-result #tags-panel #gap-box { order: 2; grid-column: 1 / -1; margin-top: 8px; padding: 12px 14px; background: var(--c-sv-surface); border: 1px solid var(--c-sv-border); border-radius: 16px; }
+body.ai-result #tags-panel #tag-cards { order: 3; grid-column: 1 / -1; }
+body.ai-result #tags-panel .compare-actions,
+body.ai-result #tags-panel > .row { order: 4; grid-column: 1 / -1; }
+body.ai-result #gap-box h3 { font-size: 12px; font-weight: 700; letter-spacing: 0.06em; color: var(--c-sv-gold-ink); }
+body.ai-result #gap-text, body.ai-result #hook-text { font-size: 17px; line-height: 1.7; color: var(--c-sv-ink); }
+body.ai-result #hook-text { font-size: 18px; font-weight: 600; }
+body.ai-result #tags-panel .tag-card {
+  position: relative;
+  min-height: 44px;
+  margin: 8px 0;
+  padding: 12px 14px 12px 52px;
+  border: 1px solid var(--c-sv-border);
+  border-left: 4px solid var(--c-sv-gold);
+  border-radius: 12px;
+  background: var(--c-sv-surface);
+}
+body.ai-result #tag-cards { counter-reset: cl-pin; }
+body.ai-result #tags-panel .tag-card::before {
+  counter-increment: cl-pin;
+  content: counter(cl-pin);
+  position: absolute;
+  left: 12px;
+  top: 14px;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  background: var(--c-sv-gold);
+  color: #1e1e1e;
+  font-size: 14px;
+  font-weight: 700;
+  line-height: 28px;
+  text-align: center;
+}
+body.ai-result #tags-panel .tag-card h3 { font-size: 17px; color: var(--c-sv-ink); }
+body.ai-result #tags-panel .tag-card.is-picked { background: var(--c-sv-gold-tint); border-color: var(--c-sv-gold); }
+:root[data-theme="dark"] body.ai-result #photo-card,
+:root[data-theme="dark"] body.ai-result #spot-extended-wrap,
+:root[data-theme="dark"] body.ai-result #gap-box,
+:root[data-theme="dark"] body.ai-result #source-badge:not(.hidden) { border: 1px solid var(--c-sv-subtle); }
+:root[data-theme="dark"] body.ai-result #spot-extended-wrap { border-top: 3px solid var(--c-sv-gold); }
+:root[data-theme="dark"] .modal-box,
+:root[data-theme="dark"] section.controls { border-top-color: var(--c-sv-gold); }
 
