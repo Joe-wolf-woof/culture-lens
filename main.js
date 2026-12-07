@@ -113,7 +113,8 @@ function applyDemoUrlMode() {
   updateTranslateEnabled();
   const field = $('transcript');
   if (field) {
-    try { field.focus(); } catch (err) { /* 案内だけ残す */ }
+    // スポットのデモは、開いた画面が天丼（写真と拡張翻訳）のままになるよう、入力欄へスクロールしない
+    try { field.focus({ preventScroll: true }); } catch (err) { /* 案内だけ残す */ }
   }
 }
 
@@ -535,39 +536,49 @@ function fitLabelLines(widthOf, text, maxWidth) {
   }
   return line2 ? [line1, line2] : [line1];
 }
-function makeLabelTexture(title, idx) {
+function makeLabelTexture(title, idx, hot) {
+  const spot = document.body.classList.contains('spot-view');
+  const fontPx = spot ? 48 : 28;
+  const font = 'bold ' + fontPx + 'px sans-serif';
+  const textX = spot ? 112 : 80;
+  const maxText = spot ? 512 - textX - 28 : LABEL_TEXT_MAX;
   const scratch = document.createElement('canvas').getContext('2d');
-  scratch.font = LABEL_FONT;
-  const lines = fitLabelLines((s) => scratch.measureText(s).width, title, LABEL_TEXT_MAX);
+  scratch.font = font;
+  const lines = fitLabelLines((s) => scratch.measureText(s).width, title, maxText);
   const two = lines.length > 1 && lines[1];
   const c = document.createElement('canvas');
   c.width = 512;
-  c.height = two ? 168 : 120;
+  c.height = two ? (spot ? 220 : 168) : (spot ? 156 : 120);
   const g = c.getContext('2d');
   g.clearRect(0, 0, c.width, c.height);
-  g.fillStyle = 'rgba(10,12,16,0.82)';
+  g.fillStyle = 'rgba(10,12,16,0.88)';
   g.beginPath();
   g.roundRect(4, 6, 504, c.height - 12, 22);
   g.fill();
+  g.lineWidth = hot ? 10 : 6;
+  g.strokeStyle = hot ? '#e3c565' : 'rgba(255,248,236,0.96)';
+  g.stroke();
   const cy = c.height / 2;
+  const circleX = spot ? 56 : 46;
+  const circleR = spot ? 32 : 22;
   g.fillStyle = '#d29922';
   g.beginPath();
-  g.arc(46, cy, 22, 0, Math.PI * 2);
+  g.arc(circleX, cy, circleR, 0, Math.PI * 2);
   g.fill();
   g.fillStyle = '#111';
-  g.font = 'bold 30px sans-serif';
+  g.font = 'bold ' + (spot ? 36 : 30) + 'px sans-serif';
   g.textAlign = 'center';
   g.textBaseline = 'middle';
-  g.fillText(String(idx + 1), 46, cy + 1);
+  g.fillText(String(idx + 1), circleX, cy + 1);
   g.fillStyle = '#fff';
-  g.font = LABEL_FONT;
+  g.font = font;
   g.textAlign = 'left';
   g.textBaseline = 'middle';
   if (two) {
-    g.fillText(lines[0], 80, cy - 18);
-    g.fillText(lines[1], 80, cy + 18);
+    g.fillText(lines[0], textX, cy - (spot ? 28 : 18));
+    g.fillText(lines[1], textX, cy + (spot ? 28 : 18));
   } else {
-    g.fillText(lines[0] || '', 80, cy + 1);
+    g.fillText(lines[0] || '', textX, cy + 1);
   }
   const tex = new THREE.CanvasTexture(c);
   tex.colorSpace = THREE.SRGBColorSpace;
@@ -590,7 +601,11 @@ function syncAnchorLayout(item) {
   item.anchor.position.set(ax, ay, 0);
   const aspect = item.labelAspect || (512 / 120);
   const photoW = Math.max(0.4, photoRight - photoLeft);
-  const w = Math.min(1.36, Math.max(0.72, halfW * 0.72), photoW * 0.78);
+  let w = Math.min(1.36, Math.max(0.72, halfW * 0.72), photoW * 0.78);
+  if (document.body.classList.contains('spot-view') && place.stageH) {
+    const wantPx = Math.min((place.stageW || 320) * 0.48, 188);
+    w = Math.min((wantPx / place.stageH) * 2 * halfH, photoW * 0.7);
+  }
   const h = w / aspect;
   if (!item.labelW || Math.abs(item.labelW - w) > 0.02 || Math.abs((item.labelH || 0) - h) > 0.02) {
     item.label.geometry.dispose();
@@ -608,6 +623,48 @@ function syncAnchorLayout(item) {
     new THREE.Vector3(0, 0.07, 0),
     new THREE.Vector3(labelX, lineY, 0),
   ]);
+  // ピンの見た目と当たり判定は、ステージの高さに対する px で揃える（当たりは直径 44px）
+  if (item.halo && item.dot) {
+    const ring = pinWorldRadius(shifted, 11);
+    const core = pinWorldRadius(shifted, 6.5);
+    item.haloScale = ring;
+    item.dotScale = core;
+    const pin = item.anchor && item.anchor.userData && item.anchor.userData.pin;
+    if (pin && pin !== item) {
+      pin.haloScale = ring;
+      pin.dotScale = core;
+    }
+    item.halo.scale.setScalar(ring);
+    item.dot.scale.setScalar(core);
+    if (item.hit) item.hit.scale.setScalar(pinWorldRadius(shifted, 22));
+  }
+}
+function pinWorldRadius(place, px) {
+  const stageH = place.stageH || 1;
+  return (px / stageH) * 2 * place.halfH;
+}
+// パックに x/y が無い登録スポットは、左上 (0,0) に重ねず料理の中央付近へ番号順に置く
+function pinAnchorUV(tag, index, total) {
+  const has = (v) => v !== undefined && v !== null && v !== '' && Number.isFinite(Number(v));
+  const x = tag && tag.x;
+  const y = tag && tag.y;
+  if (has(x) || has(y)) {
+    return {
+      u: Math.min(1, Math.max(0, has(x) ? Number(x) : 0.5)),
+      v: Math.min(1, Math.max(0, has(y) ? Number(y) : 0.45)),
+    };
+  }
+  const presets = [
+    [0.46, 0.34],
+    [0.56, 0.62],
+    [0.30, 0.48],
+    [0.72, 0.44],
+    [0.40, 0.70],
+    [0.64, 0.30],
+  ];
+  if (index >= 0 && index < presets.length) return { u: presets[index][0], v: presets[index][1] };
+  const n = Math.max(total || 1, 1);
+  return { u: (index + 1) / (n + 1), v: 0.48 };
 }
 function refreshLabelLine(item) {
   const labelDy = item.label.position.y;
@@ -660,17 +717,24 @@ function placeTags(tags) {
   tagGroup = new THREE.Group();
   tagGroup.position.z = -5;
   const placed = [];
-  (tags || []).forEach((tag, i) => {
+  const list = tags || [];
+  list.forEach((tag, i) => {
     const anchor = new THREE.Group();
     const halo = new THREE.Mesh(
-      new THREE.CircleGeometry(0.085, 24),
-      new THREE.MeshBasicMaterial({ color: 0xd29922, transparent: true, opacity: 0.35 })
+      new THREE.CircleGeometry(1, 28),
+      new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.96, depthWrite: false })
     );
     const dot = new THREE.Mesh(
-      new THREE.CircleGeometry(0.045, 24),
-      new THREE.MeshBasicMaterial({ color: 0xd29922, transparent: true, opacity: 0.95 })
+      new THREE.CircleGeometry(1, 24),
+      new THREE.MeshBasicMaterial({ color: 0xd4af37, transparent: true, opacity: 1, depthWrite: false })
     );
-    anchor.add(halo, dot);
+    dot.position.z = 0.01;
+    const hit = new THREE.Mesh(
+      new THREE.CircleGeometry(1, 20),
+      new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false, colorWrite: false })
+    );
+    hit.position.z = 0.02;
+    anchor.add(halo, dot, hit);
     const made = makeLabelTexture(tagTitle(tag), i);
     const label = new THREE.Mesh(
       new THREE.PlaneGeometry(1, 1),
@@ -680,21 +744,23 @@ function placeTags(tags) {
     const floatGroup = new THREE.Group();
     const line = new THREE.Line(
       new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(0, 0.07, 0), new THREE.Vector3(0, 0.3, 0)]),
-      new THREE.LineBasicMaterial({ color: 0xd29922, transparent: true, opacity: 0.8 })
+      new THREE.LineBasicMaterial({ color: 0xfff6dc, transparent: true, opacity: 0.95 })
     );
     floatGroup.add(line, label);
     floatGroup.userData.phase = i * 1.3;
     anchor.userData.floatGroup = floatGroup;
     anchor.add(floatGroup);
     tagGroup.add(anchor);
+    const uv = pinAnchorUV(tag, i, list.length);
     // u,v は画像内の座標のまま持つ。ステージ上の位置は表示矩形から毎回計算する
-    placed.push({
-      anchor, label, dot, line, labelX: 0, lineTopY: 0,
+    const item = {
+      anchor, label, dot, halo, hit, line, labelX: 0, lineTopY: 0,
       labelAspect: made.aspect, labelW: 0, labelH: 0,
-      u: Math.min(1, Math.max(0, Number(tag.x) || 0)),
-      v: Math.min(1, Math.max(0, Number(tag.y) || 0)),
+      u: uv.u, v: uv.v, hot: false,
       tag, idx: i,
-    });
+    };
+    anchor.userData.pin = item;
+    placed.push(item);
   });
   gyroGroup.add(tagGroup);
   placedTags = placed;
@@ -720,9 +786,9 @@ function pickTagAt(ev) {
     -((ev.clientY - rect.top) / rect.height) * 2 + 1
   );
   tagRaycaster.setFromCamera(tagPointer, cam3d);
-  const hits = tagRaycaster.intersectObjects(placedTags.flatMap((p) => [p.label, p.dot]), false);
+  const hits = tagRaycaster.intersectObjects(placedTags.flatMap((p) => [p.label, p.dot].concat(p.hit ? [p.hit] : [])), false);
   if (!hits.length) return;
-  const item = placedTags.find((p) => p.label === hits[0].object || p.dot === hits[0].object);
+  const item = placedTags.find((p) => p.label === hits[0].object || p.dot === hits[0].object || p.hit === hits[0].object);
   if (!item) return;
   document.querySelectorAll('#tag-cards .tag-card').forEach((c) => c.classList.remove('is-picked'));
   const card = document.querySelector('#tag-cards .tag-card[data-tag-index="' + item.idx + '"]');
@@ -734,6 +800,37 @@ function pickTagAt(ev) {
   try { card.focus({ preventScroll: false }); } catch (e) { card.scrollIntoView({ block: 'nearest' }); }
 }
 $('stage').addEventListener('click', pickTagAt);
+
+// タグカードの選択（ピンのタップも、カードのタップも）に合わせて、写真のピンを点ける
+function syncPinsFromCards() {
+  const picked = document.querySelector('#tag-cards .tag-card.is-picked');
+  const raw = picked && picked.dataset ? picked.dataset.tagIndex : '';
+  const idx = raw === '' || raw == null ? -1 : Number(raw);
+  let changed = false;
+  for (const p of placedTags) {
+    const on = p.idx === idx;
+    if (!!p.hot === on) continue;
+    p.hot = on;
+    changed = true;
+    if (p.halo && p.halo.material) {
+      p.halo.material.color.setHex(on ? 0xd4af37 : 0xffffff);
+    }
+    if (p.dot && p.dot.material) {
+      p.dot.material.color.setHex(on ? 0x1e1e1e : 0xd4af37);
+    }
+    applyLabelTexture(p);
+  }
+  if (changed) relayoutPlacedTags();
+}
+const tagCardBox = $('tag-cards');
+if (tagCardBox && window.MutationObserver) {
+  new MutationObserver(syncPinsFromCards).observe(tagCardBox, {
+    subtree: true,
+    childList: true,
+    attributes: true,
+    attributeFilter: ['class'],
+  });
+}
 
 /* ---------- 視覚トラッキング（テンプレートマッチング） ----------
    撮影フレームから各タグ位置の画像パッチを切り出し、現在の映像の中で
@@ -984,9 +1081,15 @@ function initTrackers(placed) {
 
 function animate(t) {
   requestAnimationFrame(animate);
+  const reduce = prefersReducedMotion();
   tagGroup.children.forEach((a) => {
     const f = a.userData.floatGroup;
-    if (f) f.position.y = Math.sin(t / 900 + f.userData.phase) * 0.04;
+    const pin = a.userData.pin;
+    if (f) f.position.y = (reduce || (pin && pin.hot)) ? 0 : Math.sin(t / 900 + (f.userData.phase || 0)) * 0.04;
+    if (pin && pin.halo && pin.haloScale) {
+      const pulse = (!reduce && pin.hot) ? 1 + Math.sin(t / 320) * 0.16 : 1;
+      pin.halo.scale.setScalar(pin.haloScale * pulse);
+    }
   });
   renderer.render(scene, cam3d);
 }
@@ -1334,11 +1437,11 @@ function setSpotView(on) {
   document.body.classList.toggle('spot-view', !!on);
   placeTagsPanel(!!on);
 }
-// 文化タグパネルの位置（R23、DESIGN.md 5.1、2026-12-02 JOE 決定）: スポット表示中は来訪者が読む本体として
-// キーレス案内・操作パネルより上（スポットリストの直後）へ。通常画面では元の位置（AI 障害案内の直後）に戻す
+// 文化タグパネルの位置: スポット表示中は拡張翻訳の直後（アレルゲン・施設・メニューより前）。
+// 通常画面では元の位置（AI 障害案内の直後）に戻す。
 function placeTagsPanel(spotView) {
   const panel = $('tags-panel');
-  const anchor = spotView ? $('keyless-notice') : $('ai-failure').nextSibling;
+  const anchor = spotView ? $('allergen-card') : $('ai-failure').nextSibling;
   if (anchor && panel.nextSibling !== anchor && panel !== anchor) anchor.parentNode.insertBefore(panel, anchor);
 }
 // 品名末尾の半角括弧（英語名の説明書き。例 "Tendon (tempura rice bowl)"）を品名から外し、
@@ -1469,6 +1572,8 @@ function playSpotSwitchMotion() {
   const timing = { duration: motionMs('--dur-swap', '220ms'), easing: motionToken('--ease-out', 'ease-out'), fill: 'backwards' };
   const enter = reduce ? [{ opacity: 0 }, { opacity: 1 }] : [{ opacity: 0, transform: 'translateY(8px)' }, { opacity: 1, transform: 'none' }];
   const parts = Array.from($('dish-card').children);
+  const ext = $('spot-extended');
+  if (ext && !ext.classList.contains('hidden')) parts.push(ext);
   if ($('photo-card').dataset.state === 'photo') parts.push($('spot-photo'));
   parts.forEach((el) => {
     if (!el.animate) return;
@@ -1924,7 +2029,7 @@ updateLangChip();
 
 // 空間タグのラベルだけを現在の言語で描き直す（配置とトラッキングは維持する）
 function applyLabelTexture(item) {
-  const made = makeLabelTexture(tagTitle(item.tag), item.idx);
+  const made = makeLabelTexture(tagTitle(item.tag), item.idx, !!item.hot);
   if (item.label.material.map) item.label.material.map.dispose();
   item.label.material.map = made.texture;
   item.label.material.needsUpdate = true;
@@ -1971,7 +2076,7 @@ function renderTexts() {
   const ext = fieldText(r, 'extended_translation') || '';
   $('spot-extended').textContent = ext;
   $('spot-extended').classList.toggle('hidden', !ext);
-  // D23（DESIGN.md 0.4）: 拡張翻訳文はアレルゲンの直後の金の線つきの塊。ラベルは表示言語
+  // 拡張翻訳文は品名の直後。ラベルは表示言語（料理の背景）
   $('spot-extended-label').textContent = tr('sv_ext_label');
   $('spot-extended-wrap').classList.toggle('hidden', !ext);
   renderTagsPanelTexts();
