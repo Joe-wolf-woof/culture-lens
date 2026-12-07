@@ -1,0 +1,45 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>見たものを聞く — 表示確認</title>
+<link rel="stylesheet" href="css/style.css?v=20261208-1">
+<link rel="stylesheet" href="css/ask-sheet.css?v=20261208-1">
+</head>
+<!-- 本番の index.html からはリンクしない。レイアウト確認用。?s=entry|answer|drill|empty|loading|error|shop -->
+<body data-ask-preview="1">
+<header class="topbar">
+  <div class="title">CultureLens</div>
+  <button type="button" class="ghost" lang="ja">設定</button>
+</header>
+<div id="photo-card" data-state="photo">
+  <section id="stage">
+    <img id="photo" alt="天丼の例" src="packs/media/demo-tempura-01/tendon.jpg">
+    <div id="status-chip">拡張翻訳を表示中</div>
+    <div id="subtitle-bar">
+      <div id="subtitle-original" class="sub-original">Tempura rice bowl</div>
+      <div id="subtitle-extended" class="sub-extended">Two shrimp and three seasonal vegetables, fried and set over rice with a sweet-savory sauce.</div>
+    </div>
+  </section>
+</div>
+<section id="tags-panel" class="panel">
+  <h2 id="tags-title">文化背景タグ</h2>
+  <div id="tag-cards"></div>
+  <div id="gap-box">
+    <h3 id="hook-title">もっと知りたくなる好奇心フック</h3>
+    <p id="hook-text"></p>
+  </div>
+</section>
+<script src="./ai-config.js?v=20261205-6"></script>
+<script src="./ai-transport.js?v=20261205-2"></script>
+<script src="./ask-copy.js?v=20261208-1"></script>
+<script src="./engine/ask-engine.js?v=20261208-1"></script>
+<script src="./ask-sheet.js?v=20261208-1"></script>
+<script>
+  var name = 'entry';
+  try { name = new URLSearchParams(location.search).get('s') || 'entry'; } catch (e) {}
+  CultureLensAsk.preview(name);
+</script>
+</body>
+</html>

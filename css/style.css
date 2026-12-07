@@ -23,6 +23,8 @@
   --c-preview-ink: #8250df; /* Preview Purple 文字 */
   --c-scrim: rgba(28,39,51,.45); /* Scrim：モーダルの背景幕（影と同じ色相） */
   --shadow-card: 0 1px 4px rgba(28,39,51,.10); /* A型カード（写真・品名価格）の影 */
+  --shadow-float: 0 1px 4px rgba(28,39,51,.18); /* カメラの上に浮くボタン（この場面を質問）の影。写真の上でも縁が見えるよう card より濃い */
+  --shadow-sheet: 0 -8px 28px rgba(28,39,51,.16); /* 下から出るシート（質問シート）の上向きの影 */
   /* DESIGN.md 3 の書体スタック。漢字の字形は言語で変わるため、html と要素の lang で切り替える */
   --font-ja: "Hiragino Sans", "Hiragino Kaku Gothic ProN", "Yu Gothic", YuGothic, "Noto Sans JP", "Noto Sans CJK JP", -apple-system, BlinkMacSystemFont, sans-serif;
   --font-zh: "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans SC", "Noto Sans CJK SC", -apple-system, BlinkMacSystemFont, sans-serif;
@@ -89,6 +91,8 @@
   --c-preview-ink: #a37ee7;
   --c-scrim: rgba(0,0,0,.6);
   --shadow-card: 0 1px 4px rgba(0,0,0,.5);
+  --shadow-float: 0 1px 4px rgba(0,0,0,.5);
+  --shadow-sheet: 0 -8px 28px rgba(0,0,0,.5);
   --c-sv-bg: #1d1a16;
   --c-sv-surface: #28241e;
   --c-sv-subtle: #332e27;
@@ -219,7 +223,7 @@ input[type="checkbox"] { width: 18px; height: 18px; flex: none; accent-color: va
 #ai-failure p { font-size: 16px; line-height: 1.7; color: var(--c-ink-2); }
 
 /* 出典バッジ（R18）: 写真カードの店舗確認バッジと同じ扱い（Success Green の 12px 太字、枠なし） */
-#source-badge { display: inline-block; font-size: 12px; font-weight: 700; color: var(--c-success); margin-bottom: 6px; }
+#source-badge { display: inline-flex; align-items: center; max-width: 100%; font-size: 14px; line-height: 1.5; font-weight: 700; color: var(--c-success); margin-bottom: 6px; overflow-wrap: anywhere; } /* 14px（本文16pxより小さく、ラベル12pxより大きい段）。確認済みのピクト16pxと中心で揃える */
 /* デモの見本ラベル（入力の翻訳ではないことを、結果のたびに出す） */
 .demo-sample-label { font-size: 12px; font-weight: 700; line-height: 1.5; color: var(--c-preview-ink); background: var(--c-preview-bg); border: 1px solid var(--c-preview); border-radius: 8px; padding: 6px 10px; margin: 0 0 6px; }
 #subtitle-bar .demo-sample-label { color: #fff; background: rgba(163,113,247,.35); border-color: rgba(255,255,255,.45); }
@@ -442,3 +446,63 @@ body.spot-view { --c-pict-accent: var(--c-sv-gold-ink); }
 .lbl-picts .pict { vertical-align: -0.3em; }
 body.spot-view #btn-toggle-result .pict { margin-inline-end: 0; } /* スポット表示中は文字なしの 💬 の位置（aria-label で伝える） */
 
+
+/* ===== スポット表示 1画面目の見直し（2026-12-08）。すべて body.spot-view の中だけに効かせる =====
+   ・写真: 高さの下限を取り、言語メニューが写真の中で開き切る（品名・価格に重ならない）
+   ・写真の見どころチップ: 座標の無いタグは仮の点を立てず、写真の下端に番号つきで並べる（押すとタグカードへ）
+   ・品名価格＋アレルギーを1枚につなげ、拡張翻訳文（料理の背景）を主役のカードにする
+   ・入場の動きは prefers-reduced-motion: no-preference のときだけ */
+body.spot-view #stage { min-height: 272px; }
+/* 言語メニュー: 写真の内側に収める（ボタンの下 50px から写真の下端 8px 手前まで）。項目は 44px のまま */
+body.spot-view #lang-menu { max-height: calc(100% - 58px); overflow-y: auto; overscroll-behavior: contain; background: rgba(20,18,15,.94); border-color: rgba(255,255,255,.22); box-shadow: 0 8px 24px rgba(0,0,0,.28); }
+body.spot-view #lang-menu button { font-family: var(--font-sv-sans); font-size: 15px; min-width: 128px; }
+body.spot-view #lang-menu button.active { color: var(--c-sv-gold); }
+/* 写真の見どころチップ */
+#photo-pins { display: none; }
+body.spot-view #photo-card[data-state="photo"] #photo-pins:not(.hidden) { display: flex; flex-wrap: wrap; gap: var(--sv-half); position: absolute; z-index: var(--z-stage-float); left: 0; right: 0; bottom: 0; padding: 40px var(--sv-tile-gap) var(--sv-tile-gap); background: linear-gradient(to top, rgba(18,16,13,.62), rgba(18,16,13,0)); border-radius: 0 0 var(--sv-r-tile) var(--sv-r-tile); pointer-events: none; }
+body.spot-view .photo-pin { pointer-events: auto; display: inline-flex; align-items: center; gap: var(--sv-half); min-height: 44px; padding: 0 14px 0 6px; border-radius: var(--sv-r-pill); border: 1px solid rgba(255,255,255,.28); background: rgba(20,18,15,.78); color: #fff; font-family: var(--font-sv-sans); font-size: 15px; font-weight: 600; line-height: 1.2; -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px); transition: transform var(--dur-press) var(--ease-out), background-color var(--dur-color) ease, border-color var(--dur-color) ease; }
+body.spot-view .photo-pin-num { display: inline-flex; align-items: center; justify-content: center; width: 30px; height: 30px; border-radius: 50%; background: var(--c-sv-gold); color: #1e1e1e; font-size: 15px; font-weight: 700; position: relative; }
+body.spot-view .photo-pin[aria-pressed="true"] { background: rgba(20,18,15,.92); border-color: var(--c-sv-gold); }
+@media (hover: hover) { body.spot-view .photo-pin:hover { background: rgba(20,18,15,.9); border-color: rgba(255,255,255,.5); } }
+/* 品名価格とアレルギーを1枚に（間の境目は 1px の線） */
+body.spot-view #dish-card:has(+ #allergen-card:not(.hidden)) { margin-bottom: 0; border-bottom-left-radius: 0; border-bottom-right-radius: 0; box-shadow: none; }
+body.spot-view #dish-card + #allergen-card:not(.hidden) { border-top: 1px solid var(--c-sv-border); border-top-left-radius: 0; border-top-right-radius: 0; padding-top: var(--sv-tile-gap); display: flex; align-items: center; flex-wrap: wrap; gap: var(--sv-half) var(--sv-tile-gap); }
+body.spot-view #dish-card + #allergen-card:not(.hidden) #allergen-label { margin: 0; }
+body.spot-view #dish-card .dish-price { color: var(--c-sv-ink); }
+body.spot-view #dish-card .dish-note { font-size: 13px; }
+/* 拡張翻訳文（料理の背景）: 主役のカード。金の帯＋淡い金の面、本文 18px・Ink */
+body.spot-view #spot-extended-wrap:not(.hidden) { position: relative; margin: var(--sv-tile-gap) var(--sv-gutter) calc(var(--sv-tile-gap) * 2); padding: 20px 20px 22px; border: none; border-radius: var(--sv-r-tile); background: linear-gradient(160deg, var(--c-sv-gold-tint) 0%, var(--c-sv-surface) 70%); box-shadow: var(--shadow-sv-tile), inset 0 0 0 1px var(--c-sv-border); overflow: hidden; }
+body.spot-view #spot-extended-wrap:not(.hidden)::before { content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: 4px; background: var(--c-sv-gold); }
+body.spot-view #spot-extended-label { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; font-weight: 700; letter-spacing: .08em; color: var(--c-sv-gold-ink); margin-bottom: 10px; }
+body.spot-view #spot-extended-label::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: var(--c-sv-gold); flex: none; }
+body.spot-view #spot-extended { font-size: 18px; line-height: 1.8; font-weight: 500; color: var(--c-sv-ink); }
+/* 文化タグパネル（背景のすぐ下）: 見出しを少し大きく、カードは白い面＋金の帯。選んだカードは金の面と輪 */
+body.spot-view #tags-panel { margin: 0 var(--sv-gutter) calc(var(--sv-tile-gap) * 2); }
+body.spot-view #tags-title { font-family: var(--font-sv-sans); font-size: 18px; font-weight: 700; color: var(--c-sv-ink); margin: 0 0 var(--sv-half); }
+body.spot-view #tags-panel .tag-card { border: none; border-left: 4px solid var(--c-sv-gold); border-radius: var(--sv-r-part) var(--sv-r-tile) var(--sv-r-tile) var(--sv-r-part); padding: var(--sv-tile); margin: 0 0 var(--sv-tile-gap); box-shadow: var(--shadow-sv-tile), inset 0 0 0 1px var(--c-sv-border); transition: background-color var(--dur-color) ease, box-shadow var(--dur-color) ease; scroll-margin-top: 64px; }
+body.spot-view #tags-panel .tag-card h3 { font-size: 17px; color: var(--c-sv-ink); }
+body.spot-view #tags-panel .tag-card p { color: var(--c-sv-ink-2); }
+body.spot-view #tags-panel .tag-card .why-label { color: var(--c-sv-gold-ink); }
+body.spot-view #tags-panel .tag-card.is-picked { outline: none; background: var(--c-sv-gold-tint); box-shadow: var(--shadow-sv-tile), inset 0 0 0 2px var(--c-sv-gold); }
+body.spot-view #gap-box { border: none; border-radius: var(--sv-r-tile); padding: var(--sv-tile); background: var(--c-sv-surface); box-shadow: var(--shadow-sv-tile), inset 0 0 0 1px var(--c-sv-border); }
+body.spot-view #gap-box h3 { font-size: 14px; letter-spacing: .04em; color: var(--c-sv-gold-ink); }
+body.spot-view #hook-text { font-size: 18px; font-weight: 700; line-height: 1.6; color: var(--c-sv-ink); }
+/* 施設・メニューは読む本体の下（間を少し空けて区切る） */
+body.spot-view #facility-panel { margin-top: var(--sv-tile-gap); }
+:root[data-theme="dark"] body.spot-view #spot-extended-wrap:not(.hidden) { box-shadow: inset 0 0 0 1px var(--c-sv-subtle); }
+:root[data-theme="dark"] body.spot-view #allergen-card:not(.hidden) { border-top-color: var(--c-sv-border); }
+/* 動き: 入場（写真 → 品名 → 背景 → タグの順に 60ms ずつ）、チップの段差入場と番号の輪、カードを選んだときの光 */
+@keyframes sv-rise { from { opacity: 0; transform: translateY(12px); } to { opacity: 1; transform: none; } }
+@keyframes sv-pin-in { from { opacity: 0; transform: translateY(8px) scale(.96); } to { opacity: 1; transform: none; } }
+@keyframes sv-ring { 0% { box-shadow: 0 0 0 0 rgba(212,175,55,.65); } 100% { box-shadow: 0 0 0 10px rgba(212,175,55,0); } }
+@keyframes sv-glow { 0% { background-color: var(--c-sv-gold-tint); box-shadow: var(--shadow-sv-tile), inset 0 0 0 2px var(--c-sv-gold), 0 0 0 6px rgba(212,175,55,.28); } 100% { box-shadow: var(--shadow-sv-tile), inset 0 0 0 2px var(--c-sv-gold), 0 0 0 0 rgba(212,175,55,0); } }
+@media (prefers-reduced-motion: no-preference) {
+  body.spot-view #photo-card, body.spot-view #dish-card, body.spot-view #allergen-card:not(.hidden), body.spot-view #spot-extended-wrap:not(.hidden), body.spot-view #tags-panel { animation: sv-rise 520ms var(--ease-out) both; }
+  body.spot-view #dish-card, body.spot-view #allergen-card:not(.hidden) { animation-delay: 60ms; }
+  body.spot-view #spot-extended-wrap:not(.hidden) { animation-delay: 140ms; }
+  body.spot-view #tags-panel { animation-delay: 220ms; }
+  body.spot-view .photo-pin { animation: sv-pin-in 420ms var(--ease-out) both; animation-delay: calc(360ms + var(--pin-i, 0) * 90ms); }
+  body.spot-view .photo-pin-num { animation: sv-ring 1.4s ease-out 2; animation-delay: calc(700ms + var(--pin-i, 0) * 90ms); }
+  body.spot-view .photo-pin:active { transform: scale(.96); }
+  body.spot-view #tags-panel .tag-card.is-picked { animation: sv-glow 900ms var(--ease-out) both; }
+}

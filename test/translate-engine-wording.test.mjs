@@ -31,7 +31,7 @@ test('caption prompts keep the JSON fields and state the visible-object rules', 
     '隠れ家',
     '一般的に',
     '〜とされる',
-    '東西',
+    '国や地域を主語にしない。誤解されやすい点を、日本の側から説明する。',
     '来訪者自身の国や地域',
     '大げさな比喩',
   ];

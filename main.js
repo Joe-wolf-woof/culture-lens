@@ -5,7 +5,7 @@
  * 出力: 字幕 + Three.js 空間タグピン
  */
 import * as THREE from 'three';
-import { extendedTranslate, getApiKey, setApiKey, hasApiKey, pickDemoSample } from './engine/translate-engine.js?v=20261205-7';
+import { extendedTranslate, getApiKey, setApiKey, hasApiKey, pickDemoSample } from './engine/translate-engine.js?v=20261205-11';
 
 const $ = (id) => document.getElementById(id);
 const video = $('camera');
@@ -156,12 +156,14 @@ function setStatus(key) {
   const chip = $('status-chip');
   if (!chip) return;
   chip.dataset.statusKey = key;
+  delete chip.dataset.aiPhase;
   chip.textContent = tr(key);
 }
 function setStatusText(text) {
   const chip = $('status-chip');
   if (!chip) return;
   delete chip.dataset.statusKey;
+  delete chip.dataset.aiPhase;
   chip.textContent = text;
 }
 function renderControlsTexts() {
@@ -313,14 +315,24 @@ function loadPhotoFile(file) {
   const url = URL.createObjectURL(file);
   const img = new Image();
   img.onload = () => {
-    const scale = Math.min(1, 1280 / (img.naturalWidth || 1280));
+    const edge = 1024;
+    const w = img.naturalWidth || edge;
+    const h = img.naturalHeight || edge;
+    const scale = Math.min(1, edge / Math.max(w, h));
     const c = document.createElement('canvas');
-    c.width = Math.max(1, Math.round(img.naturalWidth * scale));
-    c.height = Math.max(1, Math.round(img.naturalHeight * scale));
+    c.width = Math.max(1, Math.round(w * scale));
+    c.height = Math.max(1, Math.round(h * scale));
     c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
     URL.revokeObjectURL(url);
-    const dataUrl = c.toDataURL('image/jpeg', 0.85);
-    const frame = { mimeType: 'image/jpeg', data: dataUrl.split(',')[1], bytes: Math.floor(dataUrl.length * 0.75) };
+    const encode = (quality) => {
+      const dataUrl = c.toDataURL('image/jpeg', quality);
+      const data = dataUrl.split(',')[1] || '';
+      return { dataUrl, frame: { mimeType: 'image/jpeg', data, bytes: Math.floor(data.length * 3 / 4) } };
+    };
+    let packed = encode(0.72);
+    if (packed.frame.bytes > 450000) packed = encode(0.55);
+    const dataUrl = packed.dataUrl;
+    const frame = packed.frame;
     const entry = { dataUrl, frame };
     addPhotoHistory(entry);
     showPhoto(entry);
@@ -642,13 +654,57 @@ function relayoutPlacedTags() {
   for (const item of list) syncAnchorLayout(item);
   separatePlacedLabels(list);
 }
+// スポット表示（登録写真）では、写真内の座標（x・y）が登録されていないタグに仮の位置のピンを立てない
+// （指す先が無い点は誤読になる）。代わりに写真の下端へ番号つきの見出しチップを並べ、押すとタグカードへ移る。
+function tagHasPhotoPoint(tag) {
+  const ok = (v) => v !== null && v !== undefined && v !== '' && Number.isFinite(Number(v));
+  return !!tag && ok(tag.x) && ok(tag.y);
+}
+function pickTagCardFromChip(idx) {
+  document.querySelectorAll('#tag-cards .tag-card').forEach((c) => c.classList.remove('is-picked'));
+  document.querySelectorAll('#photo-pins .photo-pin').forEach((b) => b.setAttribute('aria-pressed', b.dataset.tagIndex === String(idx) ? 'true' : 'false'));
+  const card = document.querySelector('#tag-cards .tag-card[data-tag-index="' + idx + '"]');
+  if (!card) return;
+  card.classList.add('is-picked');
+  card.tabIndex = -1;
+  try { card.focus({ preventScroll: true }); } catch (e) { /* フォーカスできなくてもスクロールはする */ }
+  const bar = document.querySelector('.topbar');
+  const barH = bar ? bar.getBoundingClientRect().height : 0;
+  const top = card.getBoundingClientRect().top + window.scrollY - barH - 12;
+  window.scrollTo({ top: Math.max(0, top), behavior: prefersReducedMotion() ? 'auto' : 'smooth' });
+}
+function renderPhotoPins(tags, spotView) {
+  const box = $('photo-pins');
+  if (!box) return;
+  box.innerHTML = '';
+  const list = spotView ? (tags || []).map((tag, i) => ({ tag, i })).filter((p) => !tagHasPhotoPoint(p.tag) && tagTitle(p.tag)) : [];
+  box.classList.toggle('hidden', !list.length);
+  if (!list.length) return;
+  box.setAttribute('aria-label', tr('demo_compare_tags'));
+  box.lang = DOC_LANG[resultLang] || 'en';
+  list.forEach(({ tag, i }, n) => {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'photo-pin';
+    b.dataset.tagIndex = String(i);
+    b.setAttribute('aria-pressed', 'false');
+    b.style.setProperty('--pin-i', String(n));
+    b.innerHTML = '<span class="photo-pin-num" aria-hidden="true">' + (i + 1) + '</span><span class="photo-pin-name"></span>';
+    b.querySelector('.photo-pin-name').textContent = tagTitle(tag);
+    b.addEventListener('click', () => pickTagCardFromChip(i));
+    box.appendChild(b);
+  });
+}
 function placeTags(tags) {
+  const spotView = document.body.classList.contains('spot-view');
+  renderPhotoPins(tags, spotView);
   stopTracking(false);
   gyroGroup.remove(tagGroup);
   tagGroup = new THREE.Group();
   tagGroup.position.z = -5;
   const placed = [];
   (tags || []).forEach((tag, i) => {
+    if (spotView && !tagHasPhotoPoint(tag)) return;
     const anchor = new THREE.Group();
     const halo = new THREE.Mesh(
       new THREE.CircleGeometry(0.085, 24),
@@ -694,9 +750,12 @@ function placeTags(tags) {
 }
 // ピン（ラベルか点）をタップしたら、全文を載せたタグカードへ移す。
 // キャンバスは pointer-events: none のままなので、ページのスクロールは奪わない。
+// pointerup ではなく click で受ける。タッチでは pointerup の時点でカードへスクロールすると、
+// 同じタップの click がスクロール後に指の下へ来た別の要素（品目リストの行など）に当たるため。
+// click はヒットテストが済んでから届くので、ここでスクロールしてもタップ先は変わらない。
 const tagRaycaster = new THREE.Raycaster();
 const tagPointer = new THREE.Vector2();
-$('stage').addEventListener('pointerup', (ev) => {
+function pickTagAt(ev) {
   if (!placedTags.length || (ev.target && ev.target.closest && ev.target.closest('button'))) return;
   const rect = canvas.getBoundingClientRect();
   if (!rect.width || !rect.height) return;
@@ -717,7 +776,8 @@ $('stage').addEventListener('pointerup', (ev) => {
   const title = tagTitle(item.tag);
   if (title) card.title = title;
   try { card.focus({ preventScroll: false }); } catch (e) { card.scrollIntoView({ block: 'nearest' }); }
-});
+}
+$('stage').addEventListener('click', pickTagAt);
 
 /* ---------- 視覚トラッキング（テンプレートマッチング） ----------
    撮影フレームから各タグ位置の画像パッチを切り出し、現在の映像の中で
@@ -977,6 +1037,20 @@ function animate(t) {
 requestAnimationFrame(animate);
 resizeGL();
 
+/* 直接呼び出しとプロキシ呼び出しで、撮影時点のフレームと追跡用グレーを揃える。 */
+function captureTranslateFrame(useDemo) {
+  captureGray = null;
+  if (!useDemo) {
+    if (photoMode && currentPhoto) return currentPhoto.frame;
+    if (stream) {
+      const live = captureFrame();
+      captureGray = grabGray();
+      return live;
+    }
+  }
+  return { mimeType: 'image/jpeg', data: '', bytes: 0 };
+}
+
 /* ---------- 拡張翻訳の実行 ---------- */
 async function runTranslate() {
   const useDemo = $('chk-demo').checked;
@@ -990,18 +1064,7 @@ async function runTranslate() {
   $('btn-translate').disabled = true;
   $('btn-photo-translate').disabled = true;
   setStatus('status_translating');
-  let frame = { mimeType: 'image/jpeg', data: '', bytes: 0 };
-  captureGray = null;
-  if (!useDemo) {
-    if (photoMode && currentPhoto) {
-      // 写真モード: 選択中の静止画をそのまま翻訳する（追跡用の控えは作らない）
-      frame = currentPhoto.frame;
-    } else if (stream) {
-      frame = captureFrame();
-      // 追跡用に、撮影時点の映像を作業解像度グレースケールで控える
-      captureGray = grabGray();
-    }
-  }
+  const frame = captureTranslateFrame(useDemo);
 
   try {
     // デモは入力に近い見本を出す。見本は入力の翻訳ではないので、表示側でその旨をラベルする。
@@ -1303,7 +1366,7 @@ function renderPractical(spot) {
     notes: [pr.price ? pick(pr.price.note) : null, pick(pr.portion_note)],
     allergens: pr.allergens,
     dietary: pr.dietary,
-    confirmed: pr.last_confirmed_at || (spot.supervision && spot.supervision.last_confirmed_at) || null,
+    confirmed: spotConfirmedDate(spot),
   });
   if (!html) { box.classList.add('hidden'); return; }
   body.innerHTML = html;
@@ -1319,7 +1382,9 @@ function setSpotView(on) {
 // キーレス案内・操作パネルより上（スポットリストの直後）へ。通常画面では元の位置（AI 障害案内の直後）に戻す
 function placeTagsPanel(spotView) {
   const panel = $('tags-panel');
-  const anchor = spotView ? $('keyless-notice') : $('ai-failure').nextSibling;
+  // 2026-12-08: スポット表示中は拡張翻訳文（料理の背景）の直後へ。背景 → タグ → ギャップ／フックを続けて読めるようにし、
+  // 施設・メニューはその下に置く
+  const anchor = spotView ? $('facility-panel') : $('ai-failure').nextSibling;
   if (anchor && panel.nextSibling !== anchor && panel !== anchor) anchor.parentNode.insertBefore(panel, anchor);
 }
 // 品名末尾の半角括弧（英語名の説明書き。例 "Tendon (tempura rice bowl)"）を品名から外し、
@@ -1373,6 +1438,20 @@ function renderDishCard(spot, defLang) {
   $('allergen-card').classList.toggle('hidden', !tags.length);
   card.classList.remove('hidden');
 }
+// 確認済み（監修済み）は、confirmed_pack_version がいまのパックの pack_version と同じときだけ（pack-loader の isSupervised）
+function packVersionOf(pack) {
+  return pack && typeof pack.pack_version === 'number' ? pack.pack_version : null;
+}
+function spotSupervised(spot) {
+  const P = window.CultureLensPacks;
+  return !!(spot && P && P.isSupervised && P.isSupervised(spot, packVersionOf(currentPack)));
+}
+// 確認日: 実務情報（価格など）の確認日を優先。監修の確認日は、確認済みが有効なときだけ使う
+function spotConfirmedDate(spot) {
+  if (!spot) return null;
+  if (spot.practical && spot.practical.last_confirmed_at) return spot.practical.last_confirmed_at;
+  return spotSupervised(spot) && spot.supervision.last_confirmed_at ? spot.supervision.last_confirmed_at : null;
+}
 function displaySpot(spot, pack, route) {
   const prevSpotId = currentSpot && currentSpot.spot_id;
   currentSpot = spot;
@@ -1382,19 +1461,20 @@ function displaySpot(spot, pack, route) {
   hideAiFailureGuidance(); // スポットが替わったら、前のAI失敗案内は引き継がない
   const P = window.CultureLensPacks;
   const defLang = (I18n && pack && pack.facility && I18n.normalizeLang(pack.facility.default_lang)) || 'en';
+  const packVersion = packVersionOf(pack || currentPack);
   const d = (previewAuthorized && P.decidePreviewDisplay)
-    ? P.decidePreviewDisplay({ spot: spot, lang: resultLang, defaultLang: defLang })
-    : P.decideDisplay({ spot: spot, lang: resultLang, defaultLang: defLang });
+    ? P.decidePreviewDisplay({ spot: spot, lang: resultLang, defaultLang: defLang, packVersion: packVersion })
+    : P.decideDisplay({ spot: spot, lang: resultLang, defaultLang: defLang, packVersion: packVersion });
   hideSpotGuidance();
   $('practical-box').classList.add('hidden');
   updatePreviewBadge(d.kind === 'preview');
   if (d.kind === 'preview') {
-    renderRegisteredResult(P.contentToResult(d.content, spot));
+    renderRegisteredResult(P.contentToResult(d.content, spot, packVersion));
     renderPractical(spot);
     renderDishCard(spot, defLang);
     setStatus('status_preview');
   } else if (d.kind === 'registered' || d.kind === 'registered-fallback-lang') {
-    renderRegisteredResult(P.contentToResult(d.content, spot));
+    renderRegisteredResult(P.contentToResult(d.content, spot, packVersion));
     renderPractical(spot);
     renderDishCard(spot, defLang);
     setStatus(d.kind === 'registered-fallback-lang' ? 'status_fallback_lang' : 'status_registered');
@@ -1487,7 +1567,7 @@ function renderPhotoCard() {
   if (img && ph.getAttribute('src') !== img) ph.src = img;
   if (!img) ph.removeAttribute('src');
   $('photo-caption-text').textContent = tr(PHOTO_CAPTION_KEYS[state]);
-  const verified = !!(currentSpot && currentSpot.supervision && currentSpot.supervision.supervised);
+  const verified = spotSupervised(currentSpot);
   $('photo-badge').innerHTML = verified ? pict('p-verified') + escapeHtml(tr('photo_badge_verified')) : '';
   $('photo-badge').classList.toggle('hidden', !verified);
   // D23（DESIGN.md 0.4）: 登録写真の表示中は、確認済みバッジを写真の左上の pill に（✓ は濃い金）
@@ -1546,8 +1626,7 @@ function renderFacilityInfo(pack) {
 }
 // 情報の確認日: 表示中スポットの確認日。未選択時は公開スポットのうち最新の日付
 function facilityConfirmedDate(pack) {
-  const dateOf = (sp) => (sp && ((sp.practical && sp.practical.last_confirmed_at)
-    || (sp.supervision && sp.supervision.last_confirmed_at))) || null;
+  const dateOf = spotConfirmedDate;
   if (currentSpot && dateOf(currentSpot)) return dateOf(currentSpot);
   const dates = (pack.spots || []).filter((sp) => sp.status === 'published').map(dateOf).filter(Boolean).sort();
   return dates.length ? dates[dates.length - 1] : null;
@@ -1951,7 +2030,10 @@ function renderTexts() {
     div.className = 'tag-card';
     div.dataset.tagIndex = String(i);
     const fullTitle = tagTitle(tag);
-    if (fullTitle) div.title = fullTitle; // ピン側で省略した全文
+    if (fullTitle) {
+      div.title = fullTitle; // ピン側で省略した全文
+      div.dataset.objectName = fullTitle;
+    }
     const why = tagWhy(tag);
     div.innerHTML = `<h3>${escapeHtml(fullTitle)}</h3><p>${escapeHtml(tagDesc(tag))}</p>` +
       (why ? `<p class="why-label" lang="${DOC_LANG[resultLang] || 'en'}">${escapeHtml(tr('demo_compare_why'))}</p><p class="why">${escapeHtml(why)}</p>` : '');
@@ -1960,8 +2042,23 @@ function renderTexts() {
   if (r.cultural_gap || r.curiosity_hook) {
     $('gap-box').classList.remove('hidden');
     $('gap-text').textContent = fieldText(r, 'cultural_gap');
-    $('hook-text').textContent = fieldText(r, 'curiosity_hook');
+    $('hook-text').textContent = guardedHook(r);
   }
+}
+
+// AIが来訪者への問い返しや地域まとめの問いを返したときは、最初のタグの対象についての問いに置き換える。
+// en/ja/zh/ko の hook をそれぞれの言語で判定する（ask-engine の guardHooks）。本文・見比べシート・
+// デモ比較は、どれもこの差し替え後の写しを使う。質問ボタン（ask-sheet.js）は hook-text の表示を読み、
+// 【文脈】も同じ guardHooks を通すので、送る質問・文脈もこの文に揃う
+function guardedResult(r) {
+  const guard = window.CultureLensAskEngine;
+  if (!r || !guard || !guard.guardHooks) return r;
+  const first = (r.tags || [])[0];
+  const name = first ? tagTitle(first) : '';
+  return guard.guardHooks(r, name);
+}
+function guardedHook(r) {
+  return fieldText(guardedResult(r), 'curiosity_hook');
 }
 
 // 文化タグパネルの見出し・空状態・ギャップ／フックの見出し（R24、V3）: 以前は日本語固定。既存の4言語キーで出す
@@ -2044,7 +2141,7 @@ function renderCompareTexts() {
 // AI 生成・デモの結果は従来どおり結果の *_ja を使う
 function compareSource() {
   const r = lastResult;
-  if (!r || r.source !== 'registered' || !currentSpot || !currentSpot.content) return r;
+  if (!r || r.source !== 'registered' || !currentSpot || !currentSpot.content) return guardedResult(r);
   const en = currentSpot.content.en || {};
   const ja = currentSpot.content.ja || {};
   const tagsEn = Array.isArray(en.tags) ? en.tags : [];
@@ -2056,13 +2153,13 @@ function compareSource() {
     tags.push({ title: a.title, description: a.description, why_it_matters: a.why_it_matters,
       title_ja: b.title, description_ja: b.description, why_it_matters_ja: b.why_it_matters });
   }
-  return {
+  return guardedResult({
     literal_translation: en.literal_translation, literal_translation_ja: ja.literal_translation,
     extended_translation: en.extended_translation, extended_translation_ja: ja.extended_translation,
     tags: tags,
     cultural_gap: en.cultural_gap, cultural_gap_ja: ja.cultural_gap,
     curiosity_hook: en.curiosity_hook, curiosity_hook_ja: ja.curiosity_hook,
-  };
+  });
 }
 function openCompare() {
   const r = compareSource();
@@ -2124,7 +2221,7 @@ function demoPracticalLines(summary) {
 }
 function renderDemoCompare() {
   if (!DC || !lastResult) return;
-  const cmp = DC.buildComparison(lastResult, { lang: resultLang, practical: demoComparePractical(), pickText: demoPickText });
+  const cmp = DC.buildComparison(guardedResult(lastResult), { lang: resultLang, practical: demoComparePractical(), pickText: demoPickText });
   if (!cmp) return;
   $('demo-compare-banner').textContent = tr('demo_compare_banner');
   $('demo-compare-title').textContent = tr('demo_compare_title');
@@ -2329,3 +2426,70 @@ $('btn-photo-save').addEventListener('click', () => {
 applyDemoUrlMode();
 updateTranslateEnabled();
 initPackContext();
+
+// 質問シート（ask-sheet.js）が読む状態。翻訳の処理そのものは変えない。
+window.CultureLensPage = {
+  getLang: () => resultLang,
+  getResult: () => lastResult,
+  getSpot: () => currentSpot,
+  facilityId: () => (currentPack && currentPack.facility_id) || (facilityContext && facilityContext.facilityId) || '',
+  hasStream: () => !!stream,
+  photoMode: () => !!photoMode,
+  captureLive: () => captureFrame(),
+  currentPhotoFrame: () => (photoMode && currentPhoto) ? currentPhoto.frame : null,
+  isDemo: () => !!($('chk-demo') && $('chk-demo').checked),
+  hasKey: () => hasApiKey(),
+  showResult: (result) => renderResult(result),
+  captureTranslateFrame: () => captureTranslateFrame(false),
+  noteTranslateSuccess: (result) => { hideAiFailureGuidance(); trackAiGenerate(result); },
+  noteTranslateFailure: (err) => { handleAiError(err); },
+  hideAiFailure: () => { hideAiFailureGuidance(); },
+};
+
+/* ピンのラベルと「見たものを聞く」を同じ配置で揃える。
+   labelOffset / relayoutPlacedTags は PR #4 にある。無いビルドでは何もしない。
+   先にボタンを写真矩形へ置き、その世界座標を避けてラベルを左へずらす。 */
+if (typeof labelOffset === 'function') {
+  const originalLabelOffset = labelOffset;
+  // モジュール内の関数宣言は再代入できる。以降の syncAnchorLayout はこの包みを呼ぶ。
+  labelOffset = function (place, halfW, halfH) {
+    const off = originalLabelOffset(place, halfW, halfH);
+    const btn = document.getElementById('btn-ask-scene');
+    const stage = document.getElementById('stage');
+    if (!btn || btn.hidden || !stage || !window.CultureLensAskEngine) return off;
+    const b = btn.getBoundingClientRect();
+    const s = stage.getBoundingClientRect();
+    if (b.width < 1 || s.width < 1) return off;
+    const dist = 5;
+    const halfStageH = dist * Math.tan(THREE.MathUtils.degToRad(cam3d.fov / 2));
+    const halfStageW = halfStageH * (cam3d.aspect || 1);
+    const xOf = (px) => ((px / s.width) - 0.5) * 2 * halfStageW;
+    const yOf = (py) => (0.5 - py / s.height) * 2 * halfStageH;
+    const box = {
+      minX: xOf(b.left - s.left),
+      maxX: xOf(b.right - s.left),
+      minY: yOf(b.bottom - s.top),
+      maxY: yOf(b.top - s.top),
+    };
+    const shift = window.CultureLensAskEngine.shiftLabelOffButton({
+      cx: place.ax + off.labelX,
+      cy: place.ay + off.labelDy,
+      hw: halfW,
+      hh: halfH,
+    }, box);
+    let labelX = off.labelX + shift.dx;
+    let labelDy = off.labelDy + shift.dy;
+    if (place.photoLeft != null && place.ax + labelX - halfW < place.photoLeft) {
+      labelX = off.labelX;
+      labelDy = (box.maxY + 0.06 + halfH) - place.ay;
+    }
+    return { labelX: labelX, labelDy: labelDy };
+  };
+}
+if (typeof relayoutPlacedTags === 'function') {
+  const originalRelayout = relayoutPlacedTags;
+  relayoutPlacedTags = function () {
+    if (window.CultureLensAsk && window.CultureLensAsk.placeButton) window.CultureLensAsk.placeButton();
+    originalRelayout();
+  };
+}

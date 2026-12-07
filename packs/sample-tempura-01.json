@@ -1,9 +1,9 @@
 {
   "pack_format_version": 1,
   "facility_id": "sample-tempura-01",
-  "pack_version": 2,
+  "pack_version": 4,
   "published_at": "2026-11-26T00:00:00+09:00",
-  "updated_at": "2026-11-26T00:00:00+09:00",
+  "updated_at": "2026-12-06T03:30:00+09:00",
   "facility": {
     "name": {
       "ja": "サンプル天ぷら店（デモ用）",
@@ -46,8 +46,8 @@
               "why_it_matters": "It began as quick stand-up food for working people in Edo-period Tokyo, and is still a lunch staple."
             }
           ],
-          "cultural_gap": "In Japan, a rice bowl topped with fried food is everyday comfort food, not a special-occasion dish.",
-          "curiosity_hook": "Which tempura topping would you pick first?"
+          "cultural_gap": "A rice bowl topped with fried food is everyday comfort food, not a special-occasion dish.",
+          "curiosity_hook": "What kind of dish is this tendon?"
         },
         "zh": {
           "title": "天丼（什锦天妇罗盖饭）",
@@ -63,8 +63,8 @@
               "why_it_matters": "它起源于江户时代，是劳动者站着吃的快捷食物，如今仍是午餐的经典选择。"
             }
           ],
-          "cultural_gap": "在日本，把油炸食物放在米饭上的盖饭是日常的家常美味，而不是特殊场合的菜肴。",
-          "curiosity_hook": "您最先想吃哪一种天妇罗配料？"
+          "cultural_gap": "把油炸食物放在米饭上的盖饭，不是特殊场合的菜肴，而是日常的家常美味。",
+          "curiosity_hook": "这碗天丼是什么样的料理？"
         },
         "ja": {
           "title": "天丼",
@@ -80,8 +80,8 @@
               "why_it_matters": "江戸時代に働く人々の立ち食いとして生まれ、今も昼食の定番である。"
             }
           ],
-          "cultural_gap": "日本では、揚げ物をご飯にのせた丼は特別な料理ではなく日常の comfort food である。",
-          "curiosity_hook": "最初に食べたい天ぷらの具は何ですか？"
+          "cultural_gap": "揚げ物をご飯にのせた丼は、特別な日の料理ではなく、ふだんの食事である。",
+          "curiosity_hook": "この天丼は、どういう料理ですか？"
         }
       },
       "practical": {
