@@ -642,6 +642,18 @@ function relayoutPlacedTags() {
   for (const item of list) syncAnchorLayout(item);
   separatePlacedLabels(list);
 }
+// タグの写真上の位置（0–1）。x と y がどちらも有限の数のときだけ {u,v} を返し、
+// それ以外（無い・null・片方だけ・文字列・NaN）は null（ピンを出さない）。
+// 以前は x/y を Number() で数にして `|| 0` で埋めていたため、位置の無いタグが左上 (0,0) に集まっていた。
+// THREE に依存しない純関数（test/pin-position.test.js がソースから取り出して検査する）。
+function tagPinPosition(tag) {
+  if (!tag || typeof tag !== 'object') return null;
+  const x = tag.x;
+  const y = tag.y;
+  if (typeof x !== 'number' || typeof y !== 'number') return null;
+  if (!Number.isFinite(x) || !Number.isFinite(y)) return null;
+  return { u: Math.min(1, Math.max(0, x)), v: Math.min(1, Math.max(0, y)) };
+}
 function placeTags(tags) {
   stopTracking(false);
   gyroGroup.remove(tagGroup);
@@ -649,6 +661,10 @@ function placeTags(tags) {
   tagGroup.position.z = -5;
   const placed = [];
   (tags || []).forEach((tag, i) => {
+    // 位置の無いタグはピンを作らない（説明カードは renderTexts 側で全件出す）。
+    // i はタグ配列の元の添字のまま使い、カードの data-tag-index と一致させる
+    const pos = tagPinPosition(tag);
+    if (!pos) return;
     const anchor = new THREE.Group();
     const halo = new THREE.Mesh(
       new THREE.CircleGeometry(0.085, 24),
@@ -679,8 +695,8 @@ function placeTags(tags) {
     placed.push({
       anchor, label, dot, line, labelX: 0, lineTopY: 0,
       labelAspect: made.aspect, labelW: 0, labelH: 0,
-      u: Math.min(1, Math.max(0, Number(tag.x) || 0)),
-      v: Math.min(1, Math.max(0, Number(tag.y) || 0)),
+      u: pos.u,
+      v: pos.v,
       tag, idx: i,
     });
   });

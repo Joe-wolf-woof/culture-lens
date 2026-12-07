@@ -13,7 +13,7 @@
   },
   "facility_id": "demo-tempura-01",
   "pack_format_version": 1,
-  "pack_version": 11,
+  "pack_version": 12,
   "published_at": "2026-11-26T00:00:00+09:00",
   "spots": [
     {
@@ -39,12 +39,16 @@
             {
               "title": "Tendon",
               "description": "Shrimp and seasonal vegetable tempura served over rice, finished with a soy-based sweet-savory sauce (tare) poured over the top.",
-              "why_it_matters": "It began as stand-up fast food for laborers in Edo-period Tokyo and is still a lunch staple today — everyday comfort food, not a special-occasion dish."
+              "why_it_matters": "It began as stand-up fast food for laborers in Edo-period Tokyo and is still a lunch staple today — everyday comfort food, not a special-occasion dish.",
+              "x": 0.52,
+              "y": 0.48
             },
             {
               "title": "Tare sauce",
               "description": "A warm sauce of soy sauce, mirin and dashi. Each shop guards its own blend, some kept going for decades.",
-              "why_it_matters": "The sauce is what makes one shop's tendon taste different from another's — regulars often choose a shop by its tare."
+              "why_it_matters": "The sauce is what makes one shop's tendon taste different from another's — regulars often choose a shop by its tare.",
+              "x": 0.50,
+              "y": 0.70
             }
           ],
           "cultural_gap": "In Japan, a rice bowl topped with fried food is everyday comfort food. The crisp coating softening slightly in the sauce is part of the pleasure, not a flaw.",
@@ -59,12 +63,16 @@
             {
               "title": "天丼",
               "description": "海老と季節野菜の天ぷらをご飯にのせ、醤油ベースの甘辛いタレをかけたもの。",
-              "why_it_matters": "江戸時代に労働者の立ち食いとして生まれ、今も昼食の定番。特別な料理ではなく日常の comfort food である。"
+              "why_it_matters": "江戸時代に労働者の立ち食いとして生まれ、今も昼食の定番。特別な料理ではなく日常の comfort food である。",
+              "x": 0.52,
+              "y": 0.48
             },
             {
               "title": "タレ",
               "description": "醤油・みりん・出汁を合わせた温かいタレ。配合は店ごとの秘伝で、継ぎ足して使い続ける店もある。",
-              "why_it_matters": "天丼の味の決め手はタレであり、常連はタレで店を選ぶことも多い。"
+              "why_it_matters": "天丼の味の決め手はタレであり、常連はタレで店を選ぶことも多い。",
+              "x": 0.50,
+              "y": 0.70
             }
           ],
           "cultural_gap": "日本では揚げ物をご飯にのせた丼は日常食。衣がタレで少ししんなりするのも味のうちとされる。",
@@ -283,5 +291,5 @@
       }
     }
   ],
-  "updated_at": "2026-12-01T16:10:22.030Z"
+  "updated_at": "2026-12-07T23:44:20+09:00"
 }
