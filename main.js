@@ -654,13 +654,57 @@ function relayoutPlacedTags() {
   for (const item of list) syncAnchorLayout(item);
   separatePlacedLabels(list);
 }
+// スポット表示（登録写真）では、写真内の座標（x・y）が登録されていないタグに仮の位置のピンを立てない
+// （指す先が無い点は誤読になる）。代わりに写真の下端へ番号つきの見出しチップを並べ、押すとタグカードへ移る。
+function tagHasPhotoPoint(tag) {
+  const ok = (v) => v !== null && v !== undefined && v !== '' && Number.isFinite(Number(v));
+  return !!tag && ok(tag.x) && ok(tag.y);
+}
+function pickTagCardFromChip(idx) {
+  document.querySelectorAll('#tag-cards .tag-card').forEach((c) => c.classList.remove('is-picked'));
+  document.querySelectorAll('#photo-pins .photo-pin').forEach((b) => b.setAttribute('aria-pressed', b.dataset.tagIndex === String(idx) ? 'true' : 'false'));
+  const card = document.querySelector('#tag-cards .tag-card[data-tag-index="' + idx + '"]');
+  if (!card) return;
+  card.classList.add('is-picked');
+  card.tabIndex = -1;
+  try { card.focus({ preventScroll: true }); } catch (e) { /* フォーカスできなくてもスクロールはする */ }
+  const bar = document.querySelector('.topbar');
+  const barH = bar ? bar.getBoundingClientRect().height : 0;
+  const top = card.getBoundingClientRect().top + window.scrollY - barH - 12;
+  window.scrollTo({ top: Math.max(0, top), behavior: prefersReducedMotion() ? 'auto' : 'smooth' });
+}
+function renderPhotoPins(tags, spotView) {
+  const box = $('photo-pins');
+  if (!box) return;
+  box.innerHTML = '';
+  const list = spotView ? (tags || []).map((tag, i) => ({ tag, i })).filter((p) => !tagHasPhotoPoint(p.tag) && tagTitle(p.tag)) : [];
+  box.classList.toggle('hidden', !list.length);
+  if (!list.length) return;
+  box.setAttribute('aria-label', tr('demo_compare_tags'));
+  box.lang = DOC_LANG[resultLang] || 'en';
+  list.forEach(({ tag, i }, n) => {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'photo-pin';
+    b.dataset.tagIndex = String(i);
+    b.setAttribute('aria-pressed', 'false');
+    b.style.setProperty('--pin-i', String(n));
+    b.innerHTML = '<span class="photo-pin-num" aria-hidden="true">' + (i + 1) + '</span><span class="photo-pin-name"></span>';
+    b.querySelector('.photo-pin-name').textContent = tagTitle(tag);
+    b.addEventListener('click', () => pickTagCardFromChip(i));
+    box.appendChild(b);
+  });
+}
 function placeTags(tags) {
+  const spotView = document.body.classList.contains('spot-view');
+  renderPhotoPins(tags, spotView);
   stopTracking(false);
   gyroGroup.remove(tagGroup);
   tagGroup = new THREE.Group();
   tagGroup.position.z = -5;
   const placed = [];
   (tags || []).forEach((tag, i) => {
+    if (spotView && !tagHasPhotoPoint(tag)) return;
     const anchor = new THREE.Group();
     const halo = new THREE.Mesh(
       new THREE.CircleGeometry(0.085, 24),
@@ -1338,7 +1382,9 @@ function setSpotView(on) {
 // キーレス案内・操作パネルより上（スポットリストの直後）へ。通常画面では元の位置（AI 障害案内の直後）に戻す
 function placeTagsPanel(spotView) {
   const panel = $('tags-panel');
-  const anchor = spotView ? $('keyless-notice') : $('ai-failure').nextSibling;
+  // 2026-12-08: スポット表示中は拡張翻訳文（料理の背景）の直後へ。背景 → タグ → ギャップ／フックを続けて読めるようにし、
+  // 施設・メニューはその下に置く
+  const anchor = spotView ? $('facility-panel') : $('ai-failure').nextSibling;
   if (anchor && panel.nextSibling !== anchor && panel !== anchor) anchor.parentNode.insertBefore(panel, anchor);
 }
 // 品名末尾の半角括弧（英語名の説明書き。例 "Tendon (tempura rice bowl)"）を品名から外し、
