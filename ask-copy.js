@@ -9,7 +9,6 @@
 
   var STR = {
     ask_scene: { ja: '見たものを聞く', en: 'Ask about this', zh: '询问看到的东西', ko: '본 것에 대해 묻기' },
-    ask_tag: { ja: 'このタグについて聞く', en: 'Ask about this tag', zh: '询问这个标签', ko: '이 태그에 대해 묻기' },
     ask_hook: { ja: 'この問いを深掘りする', en: 'Go deeper on this question', zh: '深入这个问题', ko: '이 질문을 더 깊이 알아보기' },
     sheet_title: { ja: '見たものを聞く', en: 'Ask about this', zh: '询问看到的东西', ko: '본 것에 대해 묻기' },
     close: { ja: '閉じる', en: 'Close', zh: '关闭', ko: '닫기' },
@@ -20,7 +19,6 @@
     target_spot: { ja: '登録スポット', en: 'This registered spot', zh: '登记的地点', ko: '등록된 장소' },
     target_none: { ja: 'まだ映像がありません', en: 'No picture yet', zh: '还没有画面', ko: '아직 화면이 없습니다' },
     from_hook: { ja: '好奇心フックから深掘り', en: 'From the curiosity hook', zh: '从好奇心问题深入', ko: '호기심 질문에서 더 깊이' },
-    from_tag: { ja: 'このタグから', en: 'From this tag', zh: '从这个标签', ko: '이 태그에서' },
     from_scene: { ja: '見ているものから', en: 'From what you see', zh: '从看到的东西', ko: '보고 있는 것에서' },
     previous: { ja: '前の質問：', en: 'Previous: ', zh: '上一个问题：', ko: '이전 질문: ' },
     depth: { ja: '深掘り {n}段目', en: 'Deeper dive, level {n}', zh: '深入第 {n} 层', ko: '더 깊이 {n}단계' },
@@ -34,6 +32,8 @@
     chips_label: { ja: '次に聞きたくなる質問', en: 'You might ask next', zh: '接下来想问的问题', ko: '다음에 묻고 싶어지는 질문' },
     source_registered: { ja: '登録情報', en: 'Registered info', zh: '登记信息', ko: '등록 정보' },
     source_ai: { ja: 'AI', en: 'AI', zh: 'AI', ko: 'AI' },
+    /* 登録情報を優先し、一般知識で補った回答（grounding: 'both'）。ピルは1つ */
+    source_both: { ja: '登録情報＋AI補足', en: 'Registered info + AI supplement', zh: '登记信息＋AI补充', ko: '등록 정보＋AI 보충' },
     example: { ja: '例示データ', en: 'Example', zh: '示例数据', ko: '예시 데이터' },
     empty_title: { ja: 'まだ質問はありません', en: 'No questions yet', zh: '还没有提问', ko: '아직 질문이 없습니다' },
     empty_body: {
@@ -156,7 +156,7 @@
       zh: '没能发送报告。问题仍然保留着。',
       ko: '신고를 보내지 못했습니다. 질문은 그대로 남아 있습니다.',
     },
-    /* タグ入口の候補（デモでない通常のAI利用）。{x} はタグ名。ただし ko の {x} は助詞つきの主題「‘X’은/는」または「‘X’, 이것은」（ask-sheet が組み立てる） */
+    /* タグを選んで「この問いを深掘りする」を押したときの質問（デモでない通常のAI利用）。what を最初に聞き、how/why を次の候補にする。{x} はタグ名。ただし ko の {x} は助詞つきの主題「‘X’은/는」または「‘X’, 이것은」（ask-sheet が組み立てる） */
     tag_q_what: { ja: '「{x}」は、どういうものですか？', en: 'What is “{x}”?', zh: '“{x}”是什么？', ko: '{x} 무엇인가요?' },
     tag_q_how: {
       ja: '「{x}」は、どうやって作られ、使われるのですか？',

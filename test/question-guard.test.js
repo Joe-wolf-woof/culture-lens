@@ -250,10 +250,12 @@ test('ask preview: ?lang is normalized and zh/ko tag entries use zh/ko questions
   assert.equal(norm('fr'), 'ja');
 
   const askCopy = require('../ask-copy.js');
-  const fns = extractFunction(sheet, 'seedChips') + '\n' + extractFunction(sheet, 'seedChipsFor');
+  /* 「このタグについて聞く」は廃止。タグを選んで「この問いを深掘りする」を押したときの質問（hookEntryFor）が zh/ko の文になること */
+  const fns = ['hookEntryFor', 'tagQuestionChip', 'chipTextFor'].map((n) => extractFunction(sheet, n)).join('\n');
   for (const l of ['zh', 'ko']) {
-    const seed = new Function('previewMode', 'state', 'uiLang', 'copy', 'engine', 't', 'lang',
-      fns + '\nreturn seedChips();')(true, { origin: 'tag', tagTitle: '天丼', tagBody: 'Shrimp tempura' }, () => l, () => askCopy, () => null, (k) => askCopy.t(l, k), () => l);
+    const got = new Function('copy', 'engine', fns + '\nreturn hookEntryFor;')(() => askCopy, () => null)(
+      { demo: false, hookQuestion: 'Shrimp tempura', tagIndex: 0, tagTitle: '天丼' }, l);
+    const seed = [got.question].concat(got.follow.map((c) => c['q_' + l])).map((q) => ({ label: q }));
     assert.equal(seed.length, 3, l);
     seed.forEach((c) => assert.doesNotMatch(c.label, /[A-Za-z]{3,}/, l + ': ' + c.label));
   }

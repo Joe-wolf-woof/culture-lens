@@ -1062,9 +1062,17 @@
     return '';
   }
 
-  /* 入口ごとの最初の質問。replies の 7, 8 がシーン入口、9〜11 がタグ0、12〜14 がタグ1。 */
+  /* 入口ごとの最初の質問。replies の 7, 8 がシーン入口、9〜11 がタグ0、12〜14 がタグ1。
+     タグの行は「この問いを深掘りする」をタグを選んで押したときに使う（demoTagEntry）。 */
   var ENTRY_SCENE = [7, 8];
   var ENTRY_TAG = [[9, 10, 11], [12, 13, 14]];
+  /* パックの見本（tendon・teishoku）で、タグを選んで「この問いを深掘りする」を押したときに最初に聞く行。
+     施設 id → 見本 id → タグの順（パックの tags の並び）ごとの replies の添字。
+     TENDN5: [天丼, タレ] → [hook の行, タレの行]。EBTST7: [定食, 食べ方]。TENPRA: [天丼]。 */
+  var PACK_TAG_ROWS = {
+    'demo-tempura-01': { tendon: [7, 1], teishoku: [1, 2] },
+    'sample-tempura-01': { tendon: [8] },
+  };
 
   function hasDemoEntries(sampleId) {
     return SAMPLE_IDS.indexOf(String(sampleId || '')) !== -1;
@@ -1076,17 +1084,35 @@
     return ENTRY_TAG.filter(function (rows) { return !!replies[rows[rows.length - 1]]; }).length;
   }
 
-  function demoEntryChips(sampleId, origin, tagIndex) {
-    if (!hasDemoEntries(sampleId)) return [];
-    var rows = null;
-    var index = Number(tagIndex);
-    if (origin === 'scene') rows = ENTRY_SCENE;
-    else if (origin === 'tag' && tagIndex !== null && tagIndex !== '' && Number.isInteger(index) && index >= 0 && index < demoTagCount(sampleId)) rows = ENTRY_TAG[index];
-    if (!rows) return [];
+  function demoEntryChips(sampleId, origin) {
+    if (!hasDemoEntries(sampleId) || origin !== 'scene') return [];
     var replies = SAMPLE_SUBJECTS[sampleId].replies;
     var out = [];
-    rows.forEach(function (i) { if (replies[i]) out.push(chipOf(replies[i])); });
+    ENTRY_SCENE.forEach(function (i) { if (replies[i]) out.push(chipOf(replies[i])); });
     return out;
+  }
+
+  /* タグを選んで「この問いを深掘りする」を押したときの、用意した質問。
+     first: 最初に聞く質問。follow: 最初の答えのあとに出す、同じタグの残りの質問。
+     見本（SAMPLE_IDS）は ENTRY_TAG、パックの見本は PACK_TAG_ROWS（施設ごと）。無ければ null（フックの問いのまま聞く）。 */
+  function demoTagEntry(subjectId, tagIndex, facilityId) {
+    var index = Number(tagIndex);
+    if (tagIndex === null || tagIndex === undefined || tagIndex === '' || !Number.isInteger(index) || index < 0) return null;
+    var row = Object.prototype.hasOwnProperty.call(SAMPLE_SUBJECTS, subjectId) ? SAMPLE_SUBJECTS[subjectId] : null;
+    if (!row) return null;
+    var rows = null;
+    if (hasDemoEntries(subjectId)) {
+      if (index < demoTagCount(subjectId)) rows = ENTRY_TAG[index];
+    } else {
+      var byFacility = facilityId && Object.prototype.hasOwnProperty.call(PACK_TAG_ROWS, facilityId) ? PACK_TAG_ROWS[facilityId] : null;
+      var list = byFacility && Object.prototype.hasOwnProperty.call(byFacility, subjectId) ? byFacility[subjectId] : null;
+      if (list && list[index] !== undefined) rows = [list[index]];
+    }
+    if (!rows || !row.replies[rows[0]]) return null;
+    return {
+      first: chipOf(row.replies[rows[0]]),
+      follow: rows.slice(1).filter(function (i) { return !!row.replies[i]; }).map(function (i) { return chipOf(row.replies[i]); }),
+    };
   }
 
   function missAnswer() {
@@ -1199,8 +1225,9 @@
     if (opts.demo) {
       var sample = demoAnswer(opts.question || '', depth, opts.sampleId, opts.facilityId);
       // 出典の「登録情報」は、パックの本文から書いた回答（byFacility・施設の hook の行）にだけ付ける。質問文の文字にはよらない。
+      // その回答はどれもパックの本文だけで書いてある（外部の一般知識を足していない）ので 'registered'（「登録情報」だけ）。
       // 定型文（demo_miss）は登録情報を使っていないので、出典を「登録情報」にしない
-      if (built.hadRegistered && !sample.demo_miss && sample.from_pack && sample.grounding === 'ai') sample.grounding = 'both';
+      if (built.hadRegistered && !sample.demo_miss && sample.from_pack && sample.grounding === 'ai') sample.grounding = 'registered';
       return normalizeAskResult(sample, { hadRegistered: built.hadRegistered, source: 'demo', objectName: opts.objectName, lang: opts.lang });
     }
     var transport = global.CultureLensTransport;
@@ -1237,6 +1264,7 @@
     chipsForDepth: chipsForDepth,
     subjectFor: subjectFor,
     demoEntryChips: demoEntryChips,
+    demoTagEntry: demoTagEntry,
     demoTagCount: demoTagCount,
     sampleHooks: sampleHooks,
     shiftLabelOffButton: shiftLabelOffButton,

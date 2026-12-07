@@ -156,8 +156,12 @@ function openSheetFor(lang, origin, opts = {}) {
   };
   loadInto(ctx, 'ask-sheet.js');
   const opener = new Node('button');
-  if (origin === 'tag') ctx.CultureLensAsk.openFrom('tag', opener, { tagTitle: result.tags[0].title, tagBody: result.tags[0].description, index: 0 });
-  else ctx.CultureLensAsk.openFrom('scene', opener);
+  if (origin === 'hook') {
+    // 「この問いを深掘りする」。opts.tag があれば、そのタグを選んだ状態（ensureHookButton のクリックと同じ値を渡す）
+    const index = typeof opts.tag === 'number' ? opts.tag : -1;
+    const title = index >= 0 ? result.tags[index].title : '';
+    ctx.CultureLensAsk.openFrom('hook', opener, { question: result.curiosity_hook, pickedTitle: title, tagTitle: title, tagIndex: index });
+  } else ctx.CultureLensAsk.openFrom('scene', opener);
   const sheet = document.getElementById('ask-sheet');
   const thread = document.getElementById('ask-thread');
   return { ctx, document, sheet, thread, result, transcript, translated };
@@ -167,9 +171,22 @@ function emptyBox(thread) {
   return thread.querySelector('.ask-empty');
 }
 
-test('demo + registered spot TENDN5 (no sample id): no chips; the empty state shows the sample-dish note and button (ja/en/zh/ko)', () => {
+test('demo + registered spot TENDN5 (no sample id): no chips; the empty state shows the sample-dish note and button (ja/en/zh/ko)', async () => {
+  /* タグの入口（「このタグについて聞く」）は廃止。タグを選んで「この問いを深掘りする」を押すと、行き止まりにならず答えが返る */
+  for (const lang of LANGS) {
+    for (const tag of [0, 1]) {
+      const { thread } = openSheetFor(lang, 'hook', { tag });
+      await new Promise((r) => setTimeout(r, 0));
+      const where = lang + ' hook tag' + tag;
+      assert.equal(thread.querySelector('.ask-empty'), null, where);
+      assert.equal(thread.querySelector('.ask-sample-note'), null, where);
+      const body = thread.querySelector('.ask-answer-body');
+      assert.ok(body && body.textContent && !Object.values(MISS).includes(body.textContent), where);
+      assert.ok(thread.querySelectorAll('.ask-chip').length > 0, where + ' chips');
+    }
+  }
   LANGS.forEach((lang) => {
-    ['tag', 'scene'].forEach((origin) => {
+    ['scene'].forEach((origin) => {
       const { ctx, sheet, thread } = openSheetFor(lang, origin);
       const where = lang + ' ' + origin;
       assert.equal(sheet.hidden, false, where);
@@ -199,7 +216,7 @@ test('demo + registered spot TENDN5 (no sample id): no chips; the empty state sh
 
 test('demo + registered spot TENDN5: the button goes to the existing demo entry (input + translate) and lands on a sample with prepared questions', () => {
   LANGS.forEach((lang) => {
-    const { ctx, sheet, thread, transcript, translated } = openSheetFor(lang, 'tag');
+    const { ctx, sheet, thread, transcript, translated } = openSheetFor(lang, 'scene');
     const btn = emptyBox(thread).querySelector('#ask-try-sample');
     thread.listeners.click.forEach((fn) => fn({ target: btn }));
     assert.equal(sheet.hidden, true, lang + ' sheet closes');
@@ -227,20 +244,32 @@ test('demo with a sample shown (demoSubject in SAMPLE_IDS): no note or button, c
   });
 });
 
-test('no demo, registered spot TENDN5: no note or button, chips are the same as before (tag_q_* / suggest_*)', () => {
-  LANGS.forEach((lang) => {
-    ['tag', 'scene'].forEach((origin) => {
-      const { ctx, thread, result } = openSheetFor(lang, origin, { demo: false });
+test('no demo, registered spot TENDN5: no note or button, chips are the same as before (tag_q_* / suggest_*)', async () => {
+  for (const lang of LANGS) {
+    for (const origin of ['hook', 'scene']) {
+      const { ctx, thread, result } = openSheetFor(lang, origin, { demo: false, tag: 0 });
+      await new Promise((r) => setTimeout(r, 0));
+      assert.equal(thread.querySelector('.ask-sample-note'), null, lang + ' ' + origin);
+      assert.equal(thread.querySelector('#ask-try-sample'), null, lang + ' ' + origin);
+      if (origin === 'hook') {
+        /* タグを選んで「この問いを深掘りする」: tag_q_what を送り（キーが無いのでキーの案内になる）、how / why を次の候補に持つ */
+        const got = ctx.CultureLensAsk.hookEntryFor({ demo: false, hookQuestion: result.curiosity_hook, tagIndex: 0, tagTitle: result.tags[0].title }, lang);
+        const qs = [got.question].concat(got.follow.map((c) => (lang === 'en' ? c.q : c['q_' + lang])));
+        assert.deepEqual(qs, ['tag_q_what', 'tag_q_how', 'tag_q_why'].map((k) => {
+          const title = result.tags[0].title;
+          return ctx.CultureLensAskCopy.t(lang, k).replace('{x}', lang === 'ko' ? '‘' + title + '’, 이것은' : title);
+        }), lang);
+        assert.ok(thread.querySelector('.ask-previous').textContent.endsWith(got.question), lang);
+        continue;
+      }
       const box = emptyBox(thread);
-      assert.equal(box.querySelector('.ask-sample-note'), null, lang + ' ' + origin);
-      assert.equal(box.querySelector('#ask-try-sample'), null, lang + ' ' + origin);
       const got = thread.querySelectorAll('.ask-chip').map((c) => c.dataset.question);
-      const state = origin === 'tag' ? { demo: false, origin: 'tag', tagTitle: result.tags[0].title } : { demo: false, origin: 'scene' };
-      const expected = Array.from(ctx.CultureLensAsk.seedChipsFor(state, lang), (s) => s.question);
-      assert.equal(got.length, origin === 'tag' ? 3 : 2, lang + ' ' + origin);
+      const expected = Array.from(ctx.CultureLensAsk.seedChipsFor({ demo: false, origin: 'scene' }, lang), (s) => s.question);
+      assert.ok(box, lang);
+      assert.equal(got.length, 2, lang + ' ' + origin);
       assert.deepEqual(got, expected, lang + ' ' + origin);
-    });
-  });
+    }
+  }
 });
 
 test('demo + registered spot: a typed question gets the fixed demo reply, not marked as registered info', async () => {

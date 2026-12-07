@@ -1,8 +1,9 @@
 /**
- * 案C: 3つの入口を、1つのボトムシートの会話にまとめる。
+ * 案C: 入口を、1つのボトムシートの会話にまとめる。
  * - カメラ上の「見たものを聞く」
- * - タグの「このタグについて聞く」
- * - 好奇心フックの「この問いを深掘りする」（フックの問いを最初の質問として送る）
+ * - 好奇心フックの「この問いを深掘りする」（フックの問いを最初の質問として送る）。
+ *   タグ（写真のピンかタグカード）を選んでから押すと、そのタグについての質問を最初に送る（hookEntryFor）。
+ *   タグごとの「このタグについて聞く」は廃止し、この1つにまとめた。
  *
  * 画像は質問の瞬間のフレームだけを最初の1回送る。2段目以降はテキスト。
  * 端末にも、プロキシを使う場合の中継先にも、画像は保存しない。ログにも出さない。
@@ -25,8 +26,8 @@
       open: false,
       origin: 'scene',
       tagTitle: '',
-      tagBody: '',
       hookQuestion: '',
+      hookFollow: [],
       objectName: '',
       targetCollapsed: false,
       target: null,
@@ -299,42 +300,20 @@
 
   function seedChips() {
     if (!previewMode) return seedChipsFor(state, lang());
-    if (state.origin === 'tag' && state.tagTitle) {
-      var title = state.tagTitle;
-      // zh/ko のプレビューは、通常のタグ入口と同じ ask-copy の文（英語を混ぜない）
-      if (uiLang() === 'zh' || uiLang() === 'ko') return seedChipsFor({ origin: 'tag', tagTitle: title }, uiLang());
-      var ja = uiLang() === 'ja';
-      var chips = ja ? [
-        { label: '「' + title + '」は、どういうものですか？', question: '「' + title + '」は、どういうものですか？' },
-        { label: '「' + title + '」は、なぜ大切なのですか？', question: '「' + title + '」は、なぜ大切なのですか？' },
-      ] : [
-        { label: 'What is “' + title + '”?', question: 'What is “' + title + '”?' },
-        { label: 'Why does “' + title + '” matter here?', question: 'Why does “' + title + '” matter here?' },
-      ];
-      var body = String(state.tagBody || '').replace(/\s+/g, ' ').trim();
-      if (body) {
-        var clip = body.length > 36 ? body.slice(0, 36) + '…' : body;
-        chips.push(ja
-          ? { label: '「' + clip + '」について、もう少し教えてください', question: body + ' について、もう少し教えてください' }
-          : { label: 'Tell me more about: ' + clip, question: 'Tell me more about this: ' + body });
-      }
-      return chips.slice(0, 3);
-    }
     return [
       { label: t('suggest_what'), question: t('suggest_what') },
       { label: t('suggest_use'), question: t('suggest_use') },
     ];
   }
 
-  /* 最初の候補（純関数）。対象そのものについて、何か／どう作られ使われるか／なぜその形か を聞く。
+  /* 最初の候補（純関数。「見たものを聞く」の空状態）。
      デモでは用意した質問だけを出す（見本が特定できなければ出さない。定型文が返る質問を提案しない）。 */
   function seedChipsFor(s, l) {
     s = s || {};
     l = l || 'en';
     if (s.demo) {
       var eng = engine();
-      var origin = s.origin === 'tag' ? 'tag' : 'scene';
-      var list = eng && eng.demoEntryChips && s.demoSubject ? eng.demoEntryChips(s.demoSubject, origin, s.tagIndex) : [];
+      var list = eng && eng.demoEntryChips && s.demoSubject ? eng.demoEntryChips(s.demoSubject, 'scene') : [];
       var out = [];
       list.forEach(function (chip) {
         var text = chipTextFor(chip, l);
@@ -342,23 +321,65 @@
       });
       return out;
     }
-    if (s.origin === 'tag' && s.tagTitle) {
-      var title = String(s.tagTitle);
-      /* ko の助詞は ask-engine の koTopic と同じ規則（最後のハングルに終声→은、なし→는、ハングル以外→「‘X’, 이것은」） */
-      var last = title.charCodeAt(title.length - 1);
-      var subject = last >= 0xac00 && last <= 0xd7a3
-        ? '‘' + title + '’' + ((last - 0xac00) % 28 ? '은' : '는')
-        : '‘' + title + '’, 이것은';
-      var qs = ['tag_q_what', 'tag_q_how', 'tag_q_why'].map(function (key) {
-        // 置換は関数で渡す（タグ名に $ があっても崩れないように）
-        return copy().t(l, key).replace('{x}', function () { return l === 'ko' ? subject : title; });
-      });
-      return qs.map(function (q) { return { label: q, question: q }; });
-    }
     return [
       { label: copy().t(l, 'suggest_what'), question: copy().t(l, 'suggest_what') },
       { label: copy().t(l, 'suggest_use'), question: copy().t(l, 'suggest_use') },
     ];
+  }
+
+  /* タグについての質問（デモでない通常のAI利用）。4言語の文を持つ候補の形で返す。
+     ko の助詞は ask-engine の koTopic と同じ規則（最後のハングルに終声→은、なし→는、ハングル以外→「‘X’, 이것은」） */
+  function tagQuestionChip(key, title) {
+    title = String(title);
+    var last = title.charCodeAt(title.length - 1);
+    var subject = last >= 0xac00 && last <= 0xd7a3
+      ? '‘' + title + '’' + ((last - 0xac00) % 28 ? '은' : '는')
+      : '‘' + title + '’, 이것은';
+    // 置換は関数で渡す（タグ名に $ があっても崩れないように）
+    var q = function (l) { return copy().t(l, key).replace('{x}', function () { return l === 'ko' ? subject : title; }); };
+    return { q: q('en'), q_ja: q('ja'), q_zh: q('zh'), q_ko: q('ko') };
+  }
+
+  /* 「この問いを深掘りする」で最初に送る質問（純関数）。
+     s: { demo, hookQuestion, demoSubject, sampleId, facilityId, tagIndex, tagTitle }
+     タグを選んでいなければフックの問いそのもの。選んでいれば、そのタグについての質問にする:
+     デモは用意した質問（ask-engine の demoTagEntry。用意が無ければフックの問いのまま）、
+     デモでなければ tag_q_what。follow は最初の答えのあとに出す、同じタグの残りの質問。 */
+  function hookEntryFor(s, l) {
+    s = s || {};
+    l = l || 'en';
+    var hook = String(s.hookQuestion || '').replace(/\s+/g, ' ').trim();
+    var plain = { question: hook, follow: [] };
+    var title = String(s.tagTitle || '').replace(/\s+/g, ' ').trim();
+    var index = Number(s.tagIndex);
+    var picked = s.tagIndex !== null && s.tagIndex !== undefined && s.tagIndex !== '' && Number.isInteger(index) && index >= 0;
+    if (!picked) return plain;
+    if (s.demo) {
+      var eng = engine();
+      if (!eng || !eng.demoTagEntry) return plain;
+      var subject = s.demoSubject || eng.subjectFor(hook, s.sampleId || '');
+      var entry = subject ? eng.demoTagEntry(subject, index, s.facilityId || '') : null;
+      if (!entry) return plain;
+      return { question: chipTextFor(entry.first, l), follow: entry.follow };
+    }
+    if (!title) return plain;
+    return {
+      question: chipTextFor(tagQuestionChip('tag_q_what', title), l),
+      follow: [tagQuestionChip('tag_q_how', title), tagQuestionChip('tag_q_why', title)],
+    };
+  }
+
+  /* 最初の答えの候補の前に、同じタグの残りの質問を置く（同じ質問は1つにする） */
+  function withFollow(follow, chips) {
+    var out = [];
+    var seen = {};
+    (follow || []).concat(chips || []).forEach(function (chip) {
+      var key = chip && (chip.q_ja || chip.q);
+      if (!key || seen[key]) return;
+      seen[key] = true;
+      out.push(chip);
+    });
+    return out;
   }
 
   function previousLine(turn) {
@@ -378,7 +399,6 @@
 
   function originText() {
     if (state.origin === 'hook') return t('from_hook');
-    if (state.origin === 'tag') return t('from_tag') + (state.tagTitle ? '：' + state.tagTitle : '');
     return t('from_scene');
   }
 
@@ -407,8 +427,7 @@
     label.textContent = t('answer_label');
     box.appendChild(label);
     var sources = el('div', 'ask-sources');
-    if (turn.grounding === 'registered' || turn.grounding === 'both') sources.appendChild(sourcePill(t('source_registered')));
-    if (turn.grounding === 'ai' || turn.grounding === 'both' || !turn.grounding) sources.appendChild(sourcePill(t('source_ai')));
+    sources.appendChild(sourcePill(sourceLabelFor(turn)));
     box.appendChild(sources);
     var body = el('p', 'ask-answer-body');
     body.textContent = answerText(turn);
@@ -437,11 +456,15 @@
     return box;
   }
 
+  /* 出典のピルは1つ。registered →「登録情報」、both →「登録情報＋AI補足」、ai と未設定 →「AI」。報告用のラベルも同じ */
+  function sourceKeyFor(grounding) {
+    if (grounding === 'registered') return 'source_registered';
+    if (grounding === 'both') return 'source_both';
+    return 'source_ai';
+  }
+
   function sourceLabelFor(turn) {
-    var parts = [];
-    if (turn.grounding === 'registered' || turn.grounding === 'both') parts.push(t('source_registered'));
-    if (turn.grounding === 'ai' || turn.grounding === 'both' || !turn.grounding) parts.push(t('source_ai'));
-    return parts.join(' / ');
+    return t(sourceKeyFor(turn && turn.grounding));
   }
 
   function questionForDepth(depth) {
@@ -864,31 +887,38 @@
     btn.style.top = Math.round(top) + 'px';
   }
 
-  function ensureTagButtons() {
-    var cards = document.querySelectorAll('#tag-cards .tag-card');
-    cards.forEach(function (card, index) {
-      var btn = card.querySelector('.ask-entry-tag');
-      if (!btn) {
-        btn = el('button', 'ask-entry ask-entry-tag');
-        btn.type = 'button';
-        btn.addEventListener('click', function () {
-          var title = card.querySelector('h3');
-          var objectName = (card.dataset && card.dataset.objectName) || (title ? title.textContent.trim() : '');
-          var bits = [];
-          card.querySelectorAll('p').forEach(function (para) {
-            if (!para.classList.contains('why-label')) bits.push(para.textContent);
-          });
-          openFrom('tag', btn, { tagTitle: objectName, tagBody: bits.join(' '), index: index });
-        });
-        card.appendChild(btn);
-      }
-      var titleEl = card.querySelector('h3');
-      if (titleEl && titleEl.textContent.trim()) card.dataset.objectName = titleEl.textContent.trim();
-      var label = t('ask_tag');
-      var span = btn.querySelector('span');
-      if (span && span.textContent === label) return;
-      btn.innerHTML = icon('bubble') + '<span></span>';
-      btn.querySelector('span').textContent = label;
+  /* タグカードを押すと、そのタグを選ぶ（is-picked。写真のピンを押したときの main.js pickTagAt と同じ印）。
+     もう一度押すと選択を外す。選んだまま「この問いを深掘りする」を押すと、そのタグについて聞く。 */
+  function toggleTagCard(card) {
+    var on = !card.classList.contains('is-picked');
+    document.querySelectorAll('#tag-cards .tag-card').forEach(function (c) { c.classList.remove('is-picked'); });
+    if (on) card.classList.add('is-picked');
+  }
+
+  function bindTagPick() {
+    var cards = document.getElementById('tag-cards');
+    if (!cards || cards.dataset.askPick) return;
+    cards.dataset.askPick = '1';
+    cards.addEventListener('click', function (e) {
+      var target = e.target;
+      if (!target || !target.closest || target.closest('button, a')) return;
+      var card = target.closest('.tag-card');
+      if (card) toggleTagCard(card);
+    });
+    cards.addEventListener('keydown', function (e) {
+      if (e.key !== 'Enter' && e.key !== ' ') return;
+      var card = e.target && e.target.classList && e.target.classList.contains('tag-card') ? e.target : null;
+      if (!card) return;
+      e.preventDefault();
+      toggleTagCard(card);
+    });
+  }
+
+  /* キーボードでも選べるように tab 順に入れる。写真のピンで選んだカードは main.js pickTagAt が tabIndex = -1 にするので、
+     is-picked の変化で sync が走ったときに 0 へ戻す（フォーカスは pickTagAt が先に移し終えている） */
+  function ensureTagCardsPickable() {
+    document.querySelectorAll('#tag-cards .tag-card').forEach(function (card) {
+      if (!card.hasAttribute('tabindex') || card.tabIndex < 0) card.tabIndex = 0;
     });
   }
 
@@ -925,11 +955,14 @@
       btn.addEventListener('click', function () {
         var picked = document.querySelector('#tag-cards .tag-card.is-picked');
         var pickedTitle = '';
+        var pickedIndex = -1;
         if (picked) {
           pickedTitle = (picked.dataset && picked.dataset.objectName) || '';
           if (!pickedTitle && picked.querySelector('h3')) pickedTitle = picked.querySelector('h3').textContent.trim();
+          var n = Number(picked.dataset && picked.dataset.tagIndex);
+          if (picked.dataset && picked.dataset.tagIndex !== undefined && picked.dataset.tagIndex !== '' && Number.isInteger(n) && n >= 0) pickedIndex = n;
         }
-        openFrom('hook', btn, { question: hook.textContent.trim(), pickedTitle: pickedTitle, tagTitle: pickedTitle });
+        openFrom('hook', btn, { question: hook.textContent.trim(), pickedTitle: pickedTitle, tagTitle: pickedTitle, tagIndex: pickedIndex });
       });
       hook.insertAdjacentElement('afterend', btn);
     }
@@ -983,7 +1016,6 @@
     var origin = input.origin || 'scene';
     var name = '';
     if (origin === 'chip' || origin === 'text' || origin === 'retake') name = kept || picked || tagTitle || scene;
-    else if (origin === 'tag') name = tagTitle || picked || scene;
     else if (origin === 'hook') name = picked || tagTitle || scene;
     else name = picked || tagTitle || kept || scene;
     if (question && name === question) {
@@ -1091,11 +1123,10 @@
     state = emptyState();
     state.origin = origin;
     state.tagTitle = extra.tagTitle || '';
-    state.tagBody = extra.tagBody || '';
     state.hookQuestion = origin === 'hook' ? (extra.question || '') : '';
     state.objectName = objectNameFor(origin, extra);
     state.demo = !!(previewMode ? true : (page() && page().isDemo && page().isDemo()));
-    if (origin === 'tag' && typeof extra.index === 'number') state.tagIndex = extra.index;
+    if (origin === 'hook' && typeof extra.tagIndex === 'number' && extra.tagIndex >= 0) state.tagIndex = extra.tagIndex;
     if (state.demo && !previewMode) state.demoSubject = shownDemoSample();
     // 登録スポットの判定は registeredText() と同じ条件（表示中の結果が source: 'registered'）
     var shownResult = !previewMode && page() && page().getResult ? page().getResult() : null;
@@ -1104,7 +1135,22 @@
     freezeTarget();
     if (nodes) nodes.input.value = '';
     openSheet(opener);
-    if (origin === 'hook' && extra.question) submit(extra.question, { retry: false });
+    if (origin === 'hook' && extra.question) {
+      var p = page();
+      var shown = shownResult;
+      var entry = hookEntryFor({
+        demo: state.demo,
+        hookQuestion: extra.question,
+        demoSubject: state.demoSubject,
+        sampleId: shown && shown.sample_id,
+        facilityId: !previewMode && p && p.facilityId ? p.facilityId() : '',
+        tagIndex: state.tagIndex,
+        tagTitle: state.tagTitle,
+      }, lang());
+      state.hookQuestion = entry.question || extra.question;
+      state.hookFollow = entry.follow || [];
+      submit(state.hookQuestion, { retry: false });
+    }
   }
 
   async function submit(text, opts) {
@@ -1172,7 +1218,7 @@
         answer_ja: result.answer_ja,
         answer_zh: result.answer_zh,
         answer_ko: result.answer_ko,
-        chips: result.chips,
+        chips: depth === 1 && state.hookFollow.length ? withFollow(state.hookFollow, result.chips) : result.chips,
         grounding: result.grounding,
         source: result.source,
       });
@@ -1271,7 +1317,7 @@
     if (!document.getElementById('stage') && !document.getElementById('tag-cards')) return;
     sync.busy = true;
     try { ensureSceneButton();
-    ensureTagButtons();
+    ensureTagCardsPickable();
     ensureHookButton();
     if (state.open) paintChrome();
     } finally { sync.busy = false; }
@@ -1307,7 +1353,7 @@
         assistantFrom(tendonA, 1, 'both'),
       ];
     } else if (name === 'drill') {
-      state.origin = 'tag';
+      state.origin = 'hook';
       state.objectName = '調味料ボトル';
       state.open = true;
       var longQ = 'このような空間では、これらの卓上調味料は一体どのような料理に合わせて使われるのだろうか？';
@@ -1347,6 +1393,7 @@
       state.open = false;
     }
     fillPreviewPage();
+    bindTagPick();
     ensure();
     if (state.open) {
       nodes.sheet.hidden = false;
@@ -1547,13 +1594,14 @@
     document.addEventListener('keydown', onKey, true);
     if (document.body && document.body.hasAttribute('data-ask-preview')) return;
     ensure();
+    bindTagPick();
     bindProxyTranslate();
     bindAskReport();
     watchResults();
     sync();
   }
 
-  var api = { sync: sync, preview: preview, openFrom: openFrom, placeButton: placeSceneButton, resolveAskTarget: resolveAskTarget, seedChipsFor: seedChipsFor, demoSampleGuideFor: demoSampleGuideFor, DEMO_SAMPLE_DISH: DEMO_SAMPLE_DISH };
+  var api = { sync: sync, preview: preview, openFrom: openFrom, placeButton: placeSceneButton, resolveAskTarget: resolveAskTarget, seedChipsFor: seedChipsFor, hookEntryFor: hookEntryFor, sourceLabelFor: sourceLabelFor, demoSampleGuideFor: demoSampleGuideFor, DEMO_SAMPLE_DISH: DEMO_SAMPLE_DISH };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   global.CultureLensAsk = api;
   if (typeof document !== 'undefined') {

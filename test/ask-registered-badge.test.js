@@ -1,7 +1,9 @@
 /* 出典「登録情報」バッジ（案③、2026-12-06）: デモで登録スポットを表示中の回答に「登録情報」を付けるのは、
    店ごとに分けた回答（byFacility）と、施設のパックの hook（タグの問い）からそのまま辿る回答だけ。
    質問文に「丼」「tendon」「덴돈」があるかにはよらない。定型文（demo_miss）と一般的な話には付けない。
-   描画側: ask-sheet.js の sourcesRow は turn.grounding が 'registered' か 'both' のとき t('source_registered') を出す。 */
+   その回答はどれもパックの本文だけで書いてある（行ごとの照合は PR #12 タスクQの報告）ので grounding は 'registered'。
+   描画側: ask-sheet.js の answerBlock / sourceLabelFor はピルを1つだけ出す。registered →「登録情報」、
+   both →「登録情報＋AI補足」、ai と未設定 →「AI」。 */
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import fs from 'node:fs';
@@ -27,7 +29,7 @@ const TEISHOKU_FORMAT = Q('定食は、どういう食事の形ですか？', 'W
 const TEISHOKU_RICE = Q('なぜご飯は味付けされていないのですか？', 'Why is the rice served plain?', '为什么米饭不调味？', '왜 밥에는 간을 하지 않나요?');
 const MISS_WITH_BOWL = Q('天丼の丼は何で作られていますか？', 'What is the tendon bowl made of?', '天丼的丼是用什么做的？', '덴돈 그릇은 무엇으로 만들었나요?');
 
-/* 描画側と同じ条件（ask-sheet.js sourcesRow / ariaSources） */
+/* 描画側で「登録情報」を含むピルになる条件（ask-sheet.js sourceKeyFor） */
 const badged = (r) => r.grounding === 'registered' || r.grounding === 'both';
 
 async function ask(question, lang, facilityId, sampleId, registered = true) {
@@ -39,11 +41,15 @@ async function ask(question, lang, facilityId, sampleId, registered = true) {
 
 test('render side shows the 登録情報 pill only for grounding registered/both', () => {
   const src = fs.readFileSync(new URL('../ask-sheet.js', import.meta.url), 'utf8');
-  const lines = src.split('\n').filter((l) => l.includes("t('source_registered')"));
-  assert.equal(lines.length, 2);
-  lines.forEach((l) => assert.match(l, /if \(turn\.grounding === 'registered' \|\| turn\.grounding === 'both'\)/));
+  // 「登録情報」を含むキーを選ぶのは sourceKeyFor の registered / both の行だけ
+  assert.deepEqual(src.split('\n').filter((l) => /'source_(registered|both)'/.test(l)).map((l) => l.trim()), [
+    "if (grounding === 'registered') return 'source_registered';",
+    "if (grounding === 'both') return 'source_both';",
+  ]);
+  assert.ok(!src.includes("t('source_registered')"), 'no second pill for registered');
   const copy = fs.readFileSync(new URL('../ask-copy.js', import.meta.url), 'utf8');
   assert.match(copy, /source_registered: \{ ja: '登録情報', en: 'Registered info', zh: '登记信息', ko: '등록 정보' \}/);
+  assert.match(copy, /source_both: \{ ja: '登録情報＋AI補足', en: 'Registered info \+ AI supplement', zh: '登记信息＋AI补充', ko: '등록 정보＋AI 보충' \}/);
 });
 
 test('the old question-text rule is gone (no 丼/tendon regex in the engine)', () => {
@@ -57,7 +63,7 @@ test('badge: byFacility answers (TENDN5 shrimp count / tare timing, TENPRA tare)
     for (const [q, fac] of [[SHRIMP, TENDN5], [TARE_WHEN, TENDN5], [TARE_WHY, TENPRA]]) {
       assert.equal(engine.demoAnswer(q[lang], 1, 'tendon', fac).from_pack, 'facility', lang + ' ' + q[lang]);
       const r = await ask(q[lang], lang, fac, 'tendon');
-      assert.equal(r.grounding, 'both', lang + ' ' + q[lang]);
+      assert.equal(r.grounding, 'registered', lang + ' ' + q[lang]);
       assert.ok(badged(r));
     }
   }
@@ -66,7 +72,7 @@ test('badge: byFacility answers (TENDN5 shrimp count / tare timing, TENPRA tare)
 test('badge: Korean TENDN5 byFacility answer is badged even without 丼/tendon in the question', async () => {
   const r = await ask(SHRIMP.ko, 'ko', TENDN5, 'tendon');
   assert.ok(!/丼|tendon|덴돈/.test(SHRIMP.ko));
-  assert.equal(r.grounding, 'both');
+  assert.equal(r.grounding, 'registered');
   assert.match(r.answer_ko, /새우 두 마리/);
 });
 
@@ -75,7 +81,7 @@ test('badge: answers reached from the pack hook (TENDN5, TENPRA, EBTST7) in ja/e
     for (const [q, fac, sample] of [[HOOK_TENDN5, TENDN5, 'tendon'], [HOOK_TENPRA, TENPRA, 'tendon'], [HOOK_EBTST7, TENDN5, 'teishoku']]) {
       assert.equal(engine.demoAnswer(q[lang], 1, sample, fac).from_pack, 'hook', lang + ' ' + q[lang]);
       const r = await ask(q[lang], lang, fac, sample);
-      assert.equal(r.grounding, 'both', lang + ' ' + q[lang]);
+      assert.equal(r.grounding, 'registered', lang + ' ' + q[lang]);
     }
   }
 });

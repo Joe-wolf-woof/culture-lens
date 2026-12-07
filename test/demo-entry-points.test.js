@@ -42,19 +42,33 @@ function sentenceCount(text, lang) {
   return (text.match(re) || []).length;
 }
 
+/* タグ（0 / 1）を選んで「この問いを深掘りする」を押したときの、用意した質問（最初の1つ＋同じタグの残り） */
+function tagEntryChips(id, index) {
+  const entry = engine.demoTagEntry(id, index);
+  return entry ? [entry.first].concat(entry.follow) : [];
+}
+
 function entryQuestions(id, entry) {
   if (entry === 'hook') {
     const h = engine.sampleHooks(id);
     return [{ q: h.en, q_ja: h.ja, q_zh: h.zh, q_ko: h.ko }];
   }
   if (entry === 'scene') return engine.demoEntryChips(id, 'scene');
-  return engine.demoEntryChips(id, 'tag', entry === 'tag0' ? 0 : 1);
+  // タグを選んだフックの入口は、最初の質問を1つ送る（残りは最初の答えの候補に出す: firstChips）
+  return [engine.demoTagEntry(id, entry === 'tag0' ? 0 : 1).first];
+}
+
+/* 最初の答えに出る候補。タグを選んだ入口では、同じタグの残りの質問を前に置く（ask-sheet.js withFollow と同じ。表示は3つまで） */
+function firstChips(id, entry, row) {
+  const follow = entry === 'tag0' || entry === 'tag1' ? engine.demoTagEntry(id, entry === 'tag0' ? 0 : 1).follow : [];
+  const seen = new Set();
+  return follow.concat(row.next_questions).filter((c) => !seen.has(c.q_ja) && seen.add(c.q_ja)).slice(0, 3);
 }
 
 /* 入口用の返答（replies 7〜14）の質問文の集合 */
 function entryReplyQuestions(id) {
   const set = new Set();
-  engine.demoEntryChips(id, 'scene').concat(engine.demoEntryChips(id, 'tag', 0), engine.demoEntryChips(id, 'tag', 1))
+  engine.demoEntryChips(id, 'scene').concat(tagEntryChips(id, 0), tagEntryChips(id, 1))
     .forEach((chip) => LANGS.forEach((l) => set.add(chip[QUESTION_KEY[l]])));
   return set;
 }
@@ -89,7 +103,7 @@ test('every demo entry: each shown question to depth 3 has its own prepared answ
           }
           visited++;
           if (depth >= 3) return;
-          const chips = row.next_questions.map((chip) => chip[QUESTION_KEY[lang]]);
+          const chips = (depth === 1 ? firstChips(id, entry, row) : row.next_questions).map((chip) => chip[QUESTION_KEY[lang]]);
           assert.ok(chips.length >= 1, where + ' has no next question');
           const siblingAnswers = chips.map((q) => engine.demoAnswer(q, depth + 1, id)[ANSWER_KEY[lang]]);
           assert.equal(new Set(siblingAnswers).size, siblingAnswers.length, where + ' siblings share an answer');
@@ -146,7 +160,7 @@ test('entry questions match each sample’s tags and are not shared between samp
     assert.equal(engine.demoTagCount(id), result.tags.length, id);
     assert.equal(engine.demoEntryChips(id, 'scene').length, 2, id);
     result.tags.forEach((tag, index) => {
-      const chips = engine.demoEntryChips(id, 'tag', index);
+      const chips = tagEntryChips(id, index);
       assert.equal(chips.length, 3, id + ' tag ' + index);
       const enName = tag.title.replace(/^the /i, '').toLowerCase();
       assert.ok(chips[0].q_ja.includes(tag.title_ja), id + ' ' + chips[0].q_ja);
@@ -154,7 +168,9 @@ test('entry questions match each sample’s tags and are not shared between samp
       if (tag.title_zh) chips.forEach((chip) => assert.ok(chip.q_zh.includes(tag.title_zh), chip.q_zh));
       if (tag.title_ko) chips.forEach((chip) => assert.ok(chip.q_ko.includes(tag.title_ko), chip.q_ko));
     });
-    assert.deepEqual(engine.demoEntryChips(id, 'tag', result.tags.length), []);
+    assert.equal(engine.demoTagEntry(id, result.tags.length), null);
+    // タグ起点の入口（「このタグについて聞く」）は廃止。demoEntryChips はシーンの入口だけ
+    assert.deepEqual(engine.demoEntryChips(id, 'tag', 0), []);
     entryReplyQuestions(id).forEach((q) => {
       assert.ok(!owner.has(q) || owner.get(q) === id, q + ' is shared by ' + owner.get(q) + ' and ' + id);
       owner.set(q, id);
@@ -162,10 +178,10 @@ test('entry questions match each sample’s tags and are not shared between samp
     });
   });
   assert.deepEqual(engine.demoEntryChips('tendon', 'scene'), []);
-  assert.deepEqual(engine.demoEntryChips('tendon', 'tag', 0), []);
+  assert.equal(engine.demoTagEntry('tendon', 0), null); // 施設が無いパックの見本は、タグの行を持たない
   assert.deepEqual(engine.demoEntryChips('nope', 'scene'), []);
-  assert.deepEqual(engine.demoEntryChips('bear', 'tag', -1), []);
-  assert.deepEqual(engine.demoEntryChips('bear', 'tag'), []);
+  assert.equal(engine.demoTagEntry('bear', -1), null);
+  assert.equal(engine.demoTagEntry('bear'), null);
   assert.deepEqual(engine.demoEntryChips('bear', 'hook', 0), []);
   assert.equal(engine.demoTagCount('tendon'), 0);
 });
@@ -210,45 +226,53 @@ test('the fixed demo reply comes only for free text that matches no prepared que
 });
 
 test('ask sheet seeds: demo entries use the prepared questions, normal tags ask about the object', () => {
+  /* 「このタグについて聞く」は廃止し、タグを選んで「この問いを深掘りする」を押す入口（hookEntryFor）に置き換えた。
+     デモの見本では、選んだタグの用意した質問を最初に送り、同じタグの残りを最初の答えの候補にする。 */
   LANGS.forEach((lang) => {
     const pick = (chip) => chip[QUESTION_KEY[lang]];
     engine.SAMPLE_IDS.forEach((id) => {
+      const hook = engine.sampleHooks(id)[lang];
       [0, 1].forEach((index) => {
-        const seeds = sheet.seedChipsFor({ demo: true, origin: 'tag', demoSubject: id, tagIndex: index, tagTitle: 'x', tagBody: 'body' }, lang);
-        assert.deepEqual(seeds.map((s) => s.question), engine.demoEntryChips(id, 'tag', index).map(pick));
-        seeds.forEach((s) => assert.equal(s.label, s.question));
+        const got = sheet.hookEntryFor({ demo: true, hookQuestion: hook, demoSubject: id, tagIndex: index, tagTitle: 'x' }, lang);
+        assert.deepEqual([got.question].concat(got.follow.map(pick)), tagEntryChips(id, index).map(pick));
         // 見本 id があるデモは、registered が立っていても用意した質問のまま
-        assert.deepEqual(sheet.seedChipsFor({ demo: true, registered: true, origin: 'tag', demoSubject: id, tagIndex: index, tagTitle: 'x' }, lang), seeds);
+        assert.deepEqual(sheet.hookEntryFor({ demo: true, registered: true, hookQuestion: hook, demoSubject: id, tagIndex: index, tagTitle: 'x' }, lang), got);
       });
+      // タグを選ばずに押したときは、フックの問いそのもの
+      assert.deepEqual(sheet.hookEntryFor({ demo: true, hookQuestion: hook, demoSubject: id, tagIndex: -1 }, lang), { question: hook, follow: [] });
       const scene = sheet.seedChipsFor({ demo: true, origin: 'scene', demoSubject: id }, lang);
       assert.deepEqual(scene.map((s) => s.question), engine.demoEntryChips(id, 'scene').map(pick));
     });
-    /* 登録スポット（TENDN5 など。見本 id なし）のデモでは、定型文しか返らない質問を出さない（0件）。
+    /* 登録スポット（TENDN5 など。見本 id なし）のデモ: シーンの入口では定型文しか返らない質問を出さない（0件）。
        代わりに空状態で見本の料理へ案内する（demoSampleGuideFor）。 */
-    assert.deepEqual(sheet.seedChipsFor({ demo: true, registered: true, origin: 'tag', demoSubject: '', tagIndex: 0, tagTitle: '天丼', tagBody: '本文' }, lang), []);
     assert.deepEqual(sheet.seedChipsFor({ demo: true, registered: true, origin: 'scene', demoSubject: '' }, lang), []);
     /* 見本 id も登録スポットも無い（結果なし・スポット未選択）デモでも、出さない */
-    assert.deepEqual(sheet.seedChipsFor({ demo: true, origin: 'tag', demoSubject: '', tagIndex: 0, tagTitle: '天丼', tagBody: '本文' }, lang), []);
     assert.deepEqual(sheet.seedChipsFor({ demo: true, origin: 'scene', demoSubject: '' }, lang), []);
-    /* 'tendon' は hook 用の見本で SAMPLE_IDS に無い（入口の質問を持たない）ので、見本 id が特定できないのと同じ扱い。 */
+    /* 'tendon' は hook 用の見本で SAMPLE_IDS に無い（シーンの入口の質問を持たない）ので、見本 id が特定できないのと同じ扱い。 */
     assert.deepEqual(sheet.seedChipsFor({ demo: true, origin: 'scene', demoSubject: 'tendon' }, lang), []);
     assert.deepEqual(sheet.seedChipsFor({ demo: true, registered: true, origin: 'scene', demoSubject: 'tendon' }, lang), []);
-    assert.deepEqual(sheet.seedChipsFor({ demo: true, registered: true, origin: 'tag', demoSubject: 'tendon', tagIndex: 0, tagTitle: '天丼' }, lang), []);
+    /* 見本の分からない入口で、施設の行も無いときは、フックの問いのまま（定型文になる質問を作らない） */
+    assert.deepEqual(sheet.hookEntryFor({ demo: true, registered: true, hookQuestion: '本文', demoSubject: '', tagIndex: 0, tagTitle: '天丼' }, lang), { question: '本文', follow: [] });
   });
   const body = 'カウンターに挿した赤い葉。季節の飾りとして置かれる。';
-  const ja = sheet.seedChipsFor({ demo: false, origin: 'tag', tagTitle: '紅葉の枝', tagBody: body }, 'ja').map((s) => s.question);
+  const asked = (title, l) => {
+    const got = sheet.hookEntryFor({ demo: false, hookQuestion: 'フックの問い', tagIndex: 0, tagTitle: title }, l);
+    return [got.question].concat(got.follow.map((c) => c[QUESTION_KEY[l]]));
+  };
+  assert.ok(body.length > 0);
+  const ja = asked('紅葉の枝', 'ja');
   assert.deepEqual(ja, [
     '「紅葉の枝」は、どういうものですか？',
     '「紅葉の枝」は、どうやって作られ、使われるのですか？',
     '「紅葉の枝」は、なぜこの形をしているのですか？',
   ]);
-  const en = sheet.seedChipsFor({ demo: false, origin: 'tag', tagTitle: 'Maple branch', tagBody: body }, 'en').map((s) => s.question);
+  const en = asked('Maple branch', 'en');
   assert.deepEqual(en, [
     'What is “Maple branch”?',
     'How is “Maple branch” made or used?',
     'Why does “Maple branch” look the way it does?',
   ]);
-  assert.deepEqual(sheet.seedChipsFor({ demo: false, origin: 'tag', tagTitle: 'Maple branch', tagBody: body }, 'zh').map((s) => s.question), [
+  assert.deepEqual(asked('Maple branch', 'zh'), [
     '“Maple branch”是什么？',
     '“Maple branch”是怎么做的，又是怎么用的？',
     '“Maple branch”为什么是这个样子？',

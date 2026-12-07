@@ -41,11 +41,8 @@ body[data-ask-preview] #status-chip { z-index: 6; }
   line-height: 1.3;
   text-align: center;
 }
-.ask-entry-tag {
-  background: var(--c-ivory);
-  color: var(--c-ink);
-  border: 1px solid var(--c-gold);
-}
+/* タグカードは押すと選べる（is-picked）。選んだまま「この問いを深掘りする」を押すと、そのタグについて聞く */
+#tag-cards .tag-card { cursor: pointer; }
 .ask-entry-hook {
   background: var(--c-green);
   border-color: var(--c-green);

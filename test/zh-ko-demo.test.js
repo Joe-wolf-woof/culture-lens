@@ -101,7 +101,8 @@ test('zh/ko tag titles are the names used in the entry questions for that tag', 
   IDS.forEach((id) => {
     const r = sample(id);
     r.tags.forEach((tag, i) => {
-      const chips = engine.demoEntryChips(id, 'tag', i);
+      const entry = engine.demoTagEntry(id, i);
+      const chips = [entry.first].concat(entry.follow);
       assert.equal(chips.length, 3, id + ' tag' + i);
       chips.forEach((chip) => {
         assert.ok(chip.q_zh.includes(tag.title_zh), id + ' tag' + i + ' zh: ' + tag.title_zh + ' / ' + chip.q_zh);
@@ -143,14 +144,20 @@ test('demo seed chips in zh/ko contain no English', () => {
   IDS.forEach((id) => {
     const r = sample(id);
     LANGS.forEach((lang) => {
-      const states = [{ demo: true, origin: 'scene', demoSubject: id }];
-      r.tags.forEach((tag, i) => states.push({ demo: true, origin: 'tag', demoSubject: id, tagIndex: i, tagTitle: tag['title_' + lang], tagBody: tag['description_' + lang] }));
-      states.forEach((s) => {
-        const seeds = sheet.seedChipsFor(s, lang);
-        assert.ok(seeds.length >= 1, id + ' ' + lang + ' ' + s.origin);
-        seeds.forEach((seed) => {
-          assertLang(seed.label, lang, id + ' seed label ' + lang, DEMO_ALLOW);
-          assertLang(seed.question, lang, id + ' seed question ' + lang, DEMO_ALLOW);
+      const seeds = sheet.seedChipsFor({ demo: true, origin: 'scene', demoSubject: id }, lang);
+      assert.ok(seeds.length >= 1, id + ' ' + lang + ' scene');
+      seeds.forEach((seed) => {
+        assertLang(seed.label, lang, id + ' seed label ' + lang, DEMO_ALLOW);
+        assertLang(seed.question, lang, id + ' seed question ' + lang, DEMO_ALLOW);
+        checked++;
+      });
+      /* タグを選んで「この問いを深掘りする」を押したときの質問（最初の1つと、同じタグの残り） */
+      r.tags.forEach((tag, i) => {
+        const got = sheet.hookEntryFor({ demo: true, hookQuestion: r['curiosity_hook_' + lang], demoSubject: id, tagIndex: i, tagTitle: tag['title_' + lang] }, lang);
+        const qs = [got.question].concat(got.follow.map((c) => c['q_' + lang]));
+        assert.equal(qs.length, 3, id + ' ' + lang + ' tag' + i);
+        qs.forEach((q) => {
+          assertLang(q, lang, id + ' tag question ' + lang, DEMO_ALLOW);
           checked++;
         });
       });
@@ -176,7 +183,13 @@ test('ask-copy has the keys moved out of ask-sheet in all four languages', () =>
 });
 
 test('non-demo tag entry chips: ja/en unchanged, zh/ko three questions without English', () => {
-  const at = (lang, title) => sheet.seedChipsFor({ origin: 'tag', tagTitle: title }, lang).map((c) => c.question);
+  /* タグを選んで「この問いを深掘りする」を押したとき: 最初の質問（what）＋最初の答えの候補（how / why） */
+  const QKEY = { ja: 'q_ja', en: 'q', zh: 'q_zh', ko: 'q_ko' };
+  const entry = (lang, title) => {
+    const got = sheet.hookEntryFor({ hookQuestion: 'hook', tagIndex: 0, tagTitle: title }, lang);
+    return [got.question].concat(got.follow.map((c) => c[QKEY[lang]]));
+  };
+  const at = (lang, title) => entry(lang, title);
   assert.deepEqual(at('ja', '抹茶'), ['「抹茶」は、どういうものですか？', '「抹茶」は、どうやって作られ、使われるのですか？', '「抹茶」は、なぜこの形をしているのですか？']);
   assert.deepEqual(at('en', 'Matcha'), ['What is “Matcha”?', 'How is “Matcha” made or used?', 'Why does “Matcha” look the way it does?']);
   assert.deepEqual(at('zh', '抹茶'), ['“抹茶”是什么？', '“抹茶”是怎么做的，又是怎么用的？', '“抹茶”为什么是这个样子？']);
@@ -190,7 +203,7 @@ test('non-demo tag entry chips: ja/en unchanged, zh/ko three questions without E
   assert.equal(at('en', 'A $& B')[0], 'What is “A $& B”?');
   ['抹茶', '말차', 'Matcha', 'Torii gate'].forEach((title) => {
     LANGS.forEach((lang) => {
-      const seeds = sheet.seedChipsFor({ origin: 'tag', tagTitle: title }, lang);
+      const seeds = entry(lang, title).map((q) => ({ label: q, question: q }));
       assert.equal(seeds.length, 3, title + ' ' + lang);
       seeds.forEach((seed) => {
         assert.equal(seed.label, seed.question);

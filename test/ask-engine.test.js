@@ -167,7 +167,8 @@ test('every chip path to depth 3 has its own answer in each language', () => {
 test('every ask entry keeps the object name and not the question', () => {
   const ask = require('../ask-sheet.js');
   const question = 'あなたの地域のカフェでは、どのような季節の移り変わりがインテリアのインスピレーションになっていますか？';
-  const tag = ask.resolveAskTarget({ origin: 'tag', question: question, tagTitle: 'クロッシェのかぼちゃ', sceneLabel: 'いまのカメラ映像' });
+  // タグ起点の入口は廃止。タグカードを選んで「この問いを深掘りする」を押すと、選んだタグ名が tagTitle で渡る
+  const tag = ask.resolveAskTarget({ origin: 'hook', question: question, tagTitle: 'クロッシェのかぼちゃ', sceneLabel: 'いまのカメラ映像' });
   assert.equal(tag.objectName, 'クロッシェのかぼちゃ');
   assert.notEqual(tag.objectName, question);
   const scene = ask.resolveAskTarget({ origin: 'scene', pickedTitle: '紅葉の枝', sceneLabel: 'いまのカメラ映像' });
