@@ -211,9 +211,9 @@ test('TENDN5: the tare answer only names what the pack tare tag says (soy sauce,
   });
 });
 
-test('demo-tempura-01 is at pack_version 15 and no spot is shown as confirmed (the shop has not checked the new text)', () => {
+test('demo-tempura-01 is at pack_version 16 and no spot is shown as confirmed (the shop has not checked the new text)', () => {
   const pack = readJson('demo-tempura-01.json');
-  assert.equal(pack.pack_version, 15);
+  assert.equal(pack.pack_version, 16);
   pack.spots.forEach((spot) => {
     const sv = spot.supervision || {};
     assert.notEqual(sv.supervised, true, spot.qr_code);
