@@ -12,9 +12,9 @@
     },
     {
       "facility_id": "demo-tempura-01",
-      "pack_version": 17,
+      "pack_version": 18,
       "pack_url": "packs/demo-tempura-01.json",
-      "updated_at": "2026-12-08T18:45:00+09:00",
+      "updated_at": "2026-12-08T19:20:00+09:00",
       "spots_index": {
         "TENDN5": "demo-tempura-01",
         "EBTST7": "demo-tempura-01",

@@ -75,7 +75,7 @@ test('回帰: 旧実装 Number(tag.x)||0 は位置なしを (0,0) にしてし�
 test('天丼デモのパック: 3スポットのタグ位置・写真と pack_version', () => {
   const pack = JSON.parse(read('packs/demo-tempura-01.json'));
   const manifest = JSON.parse(read('packs/manifest.json'));
-  assert.equal(pack.pack_version, 17);
+  assert.equal(pack.pack_version, 18);
   assert.match(pack.updated_at, /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\+09:00$/);
   assert.equal(pack.published_at, '2026-11-26T00:00:00+09:00');
 
@@ -168,7 +168,7 @@ test('不変条件: CNAME・title・workers・ai-config・後読み正規表現'
   // #12 では ai-config.js は質問機能の設定として出荷している（#15 とは違う）
   assert.equal(fs.existsSync(new URL('../ai-config.js', import.meta.url)), true);
   assert.match(html, /<script src="\.\/ai-config\.js\?v=[\w-]+"><\/script>/);
-  assert.equal(html.includes('main.js?v=20261208-6'), true);
+  assert.equal(html.includes('main.js?v=20261208-7'), true);
 
   const root = new URL('../', import.meta.url);
   const shipped = [];

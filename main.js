@@ -15,6 +15,8 @@ let cameraState = 'off';
 
 /* ---------- カメラ ---------- */
 async function startCamera() {
+  // 熊デモ（?demo=1・スポット文脈なし）は実カメラを使わず、木彫り熊の写真をカメラ映像の代わりに出す
+  if (demoBearCameraMode() && !stream) { startDemoBearCamera(); return; }
   cameraState = 'starting';
   renderPhotoCard();
   try {
@@ -49,7 +51,11 @@ async function startCamera() {
 let translateBusy = false;
 function hasTranslateInput() {
   if (stream) return true;
-  if ($('chk-demo').checked) return true; // デモは見本を出すので、入力がなくても押せる
+  if ($('chk-demo').checked) {
+    // 熊デモは本番と同じく「カメラON（熊の写真）」を入力とする。ほかのデモは見本を出すので、入力がなくても押せる
+    if (!demoBearCameraMode()) return true;
+    if (demoBearCameraOn) return true;
+  }
   if (photoMode && currentPhoto) return true;
   const field = $('transcript');
   if (field && field.value.trim()) return true;
@@ -121,6 +127,7 @@ function applyDemoUrlMode() {
    OFFにしても翻訳結果（字幕・タグカード・ギャップ／フック・見比べ）は
    そのまま読める。止めるのは映像と空間タグとトラッキングだけ。 */
 function stopCamera() {
+  if (demoBearCameraOn) { stopDemoBearCamera(); return; }
   if (recognition) { recognition.stop(); }
   if (stream) { stream.getTracks().forEach((t) => t.stop()); stream = null; }
   video.srcObject = null;
@@ -138,16 +145,68 @@ function stopCamera() {
   renderPhotoCard();
 }
 function toggleCamera() {
+  if (demoBearCameraOn) { stopDemoBearCamera(); return; }
+  if (demoBearCameraMode() && !stream) { startDemoBearCamera(); return; }
   if (stream) stopCamera();
   else startCamera();
+}
+/* ---------- 熊デモの「写真カメラ」 ----------
+   ?demo=1 で登録スポット／施設の文脈が無いとき（熊デモ）は、カメラONで実カメラ（getUserMedia）を呼ばず、
+   木彫り熊の写真（#demo-bear-photo）をカメラ映像の代わりにステージへ出す。この時点ではタグ・字幕・キャプションは出さない。
+   拡張翻訳を押すと、見本の結果（タグ・字幕）とキャプションがその写真の上に出る。
+   OFF は本番の stopCamera と同じ扱い（結果の文は読める、空間タグは隠す）。 */
+let demoBearCameraOn = false;
+function demoBearCameraMode() {
+  if (!demoParamOn()) return false;
+  // デモのチェックを外したら本番と同じ（実カメラ）に戻す
+  const box = $('chk-demo');
+  if (!box || !box.checked) return false;
+  const ctx = facilityContext;
+  return !(ctx && (ctx.source === 'spot' || ctx.source === 'facility'));
+}
+// カメラボタン・操作ヒント・写真カードが「カメラON」とみなす状態（実カメラか熊デモの写真カメラ）
+function cameraLooksOn() {
+  return !!stream || demoBearCameraOn;
+}
+function startDemoBearCamera() {
+  demoBearCameraOn = true;
+  // 先に読み込んでおく（拡張翻訳を押したときに写真の矩形が決まっているように）
+  if (demoBearState === 'idle') {
+    demoBearState = 'loading';
+    $('demo-bear-photo').src = DEMO_BEAR_PHOTO;
+  }
+  // 前に出した熊の結果があれば、本番の startCamera と同じくキャプションとタグを戻す
+  demoBearWanted = isDemoBearResult(lastResult);
+  hideCameraUnavailable();
+  setStatus('status_photo');
+  applyDemoBearPhoto();
+  applyResultVisibility();
+  updateCameraButton();
+  updateTranslateEnabled();
+  renderPhotoCard();
+}
+function stopDemoBearCamera() {
+  if (recognition) { recognition.stop(); }
+  demoBearCameraOn = false;
+  demoBearWanted = false;
+  stopTracking(true);
+  tagGroup.visible = false;
+  $('btn-record').disabled = false;
+  $('btn-shutter').disabled = true;
+  hideCameraUnavailable();
+  setStatus('status_camera_off');
+  applyDemoBearPhoto();
+  updateCameraButton();
+  updateTranslateEnabled();
+  renderPhotoCard();
 }
 // ピクトグラム（DESIGN.md 4.2）: UI の絵文字の代わり。<symbol id="p-*"> を参照する。読み上げは隣の文字で伝えるので aria-hidden
 function pict(name) { return '<svg class="pict" aria-hidden="true" focusable="false"><use href="#' + name + '"/></svg>'; }
 function setPictLabel(el, name, text) { el.innerHTML = pict(name) + escapeHtml(text); }
 function updateCameraButton() {
   // 表示は「押すとどうなるか」：カメラON中は「OFF」、停止中は「ON」。カメラ ON の間はピクトグラムの右上の点が金（.off の有無で CSS が切り替える）
-  setPictLabel($('btn-camera'), 'p-camera-on', stream ? 'OFF' : 'ON');
-  $('btn-camera').classList.toggle('off', !stream);
+  setPictLabel($('btn-camera'), 'p-camera-on', cameraLooksOn() ? 'OFF' : 'ON');
+  $('btn-camera').classList.toggle('off', !cameraLooksOn());
   renderControlsTexts();
 }
 // 操作パネルの見出しと、カメラ OFF で使えない操作の理由（R17）。パネルは日本語固定の部品を含むため
@@ -172,7 +231,7 @@ function renderControlsTexts() {
   $('controls-title').lang = lang;
   $('controls-hint').textContent = tr('controls_hint_camera');
   $('controls-hint').lang = lang;
-  $('controls-hint').classList.toggle('hidden', !!stream);
+  $('controls-hint').classList.toggle('hidden', cameraLooksOn());
   renderChromeTexts();
 }
 // HTML に直書きされていた操作名・状態チップ・設定文を、表示言語で出す。
@@ -257,7 +316,8 @@ const photoHistory = []; // 新しい順
 function showPhoto(entry) {
   currentPhoto = entry;
   photoMode = true;
-  // 自分の写真を選んだら、デモの木彫り熊の写真は重ねない（写真モードの表示を隠さない）
+  // 自分の写真を選んだら、デモの木彫り熊の写真は重ねない（写真モードの表示を隠さない）。熊デモの写真カメラも OFF にする
+  if (demoBearCameraOn) { demoBearCameraOn = false; updateCameraButton(); renderPhotoCard(); }
   updateDemoBearPhoto(null);
   stopTracking(true);
   hideCameraUnavailable(); // カメラ失敗カードで写真を隠さない
@@ -418,7 +478,12 @@ function isDemoBearResult(r) {
 }
 function demoBearShown() {
   const img = $('demo-bear-photo');
-  return !!(demoBearWanted && demoBearState === 'ok' && img && img.naturalWidth && img.naturalHeight);
+  // 熊の結果を出しているとき、または熊デモでカメラON（写真カメラ）のとき。読めた写真だけ出す
+  return !!((demoBearWanted || demoBearCameraOn) && demoBearState === 'ok' && img && img.naturalWidth && img.naturalHeight);
+}
+// キャプションは熊の結果を出しているときだけ（カメラONだけでは出さない）
+function demoBearCaptionShown() {
+  return !!(demoBearWanted && demoBearShown());
 }
 function renderDemoBearCaption() {
   const cap = $('demo-bear-caption');
@@ -429,8 +494,9 @@ function renderDemoBearCaption() {
 function applyDemoBearPhoto() {
   const on = demoBearShown();
   $('demo-bear-photo').classList.toggle('hidden', !on);
-  $('demo-bear-caption').classList.toggle('hidden', !on);
-  if (on) renderDemoBearCaption();
+  const cap = demoBearCaptionShown();
+  $('demo-bear-caption').classList.toggle('hidden', !cap);
+  if (cap) renderDemoBearCaption();
   // 写真の有無でピンの基準の矩形が変わる（写真は contain、無ければカメラかステージ全体）
   if (placedTags.length) relayoutPlacedTags();
 }
@@ -1720,7 +1786,7 @@ function renderPhotoCard() {
   if (!card) return;
   const img = currentSpot && currentSpot.media && typeof currentSpot.media.image === 'string' ? currentSpot.media.image : null;
   let state;
-  if (stream) state = 'camera';
+  if (cameraLooksOn()) state = 'camera'; // 熊デモの写真カメラも、カメラ ON と同じ扱い（写真部の「カメラON」誘導を重ねない）
   else if (cameraState === 'starting' || cameraState === 'denied' || cameraState === 'failed') state = cameraState;
   else if (img) state = 'photo';
   else state = 'none';
@@ -1741,7 +1807,7 @@ function renderPhotoCard() {
   $('btn-photo-cta').classList.remove('hidden');
   $('btn-toggle-result').setAttribute('aria-label', tr('photo_toggle_label'));
 }
-$('btn-photo-cta').addEventListener('click', () => { if (!stream) startCamera(); });
+$('btn-photo-cta').addEventListener('click', () => { if (!cameraLooksOn()) startCamera(); });
 // 施設パネル（UI刷新 2026-12 D4、DESIGN.md 5.1）: 店名（原名＝日本語名）を大きく、
 // 表示言語の店名と括弧内の説明を小さく、その下にエリア・対応言語・確認日の行。
 // 言語切替（setResultLang → showFacilityPanel）とスポット切替（displaySpot）の両方から呼ぶ
@@ -2563,6 +2629,8 @@ $('btn-save-key').addEventListener('click', () => { setApiKey($('api-key').value
 $('chk-demo').addEventListener('change', () => {
   // デモを外したら、見本の写真とキャプションは隠す（結果の文とピンはそのまま）
   if (!$('chk-demo').checked) updateDemoBearPhoto(null);
+  // 熊デモの写真カメラは、デモを外したら OFF にする（以後のカメラボタンは本番どおり実カメラ）
+  if (!$('chk-demo').checked && demoBearCameraOn) stopDemoBearCamera();
   updateKeylessNotice(); renderControlsTexts(); updateTranslateEnabled();
 });
 $('transcript').addEventListener('input', onTranscriptInput);

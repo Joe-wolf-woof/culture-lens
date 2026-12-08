@@ -63,7 +63,9 @@ test('(b) assets/demo/bear.jpg は置いても置かなくてもよい（置い�
   assert.equal(shown.includes("demoBearState === 'ok'"), true);
   const apply = extractFunction(mainSrc, 'applyDemoBearPhoto');
   assert.equal(apply.includes("$('demo-bear-photo').classList.toggle('hidden', !on)"), true);
-  assert.equal(apply.includes("$('demo-bear-caption').classList.toggle('hidden', !on)"), true);
+  // キャプションは熊の結果を出しているときだけ（熊デモのカメラONだけでは出さない）
+  assert.equal(apply.includes("$('demo-bear-caption').classList.toggle('hidden', !cap)"), true);
+  assert.equal(extractFunction(mainSrc, 'demoBearCaptionShown').includes('demoBearWanted && demoBearShown()'), true);
   assert.equal(apply.includes('relayoutPlacedTags()'), true);
 });
 

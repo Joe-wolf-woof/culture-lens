@@ -211,9 +211,13 @@ test('TENDN5: the tare answer only names what the pack tare tag says (soy sauce,
   });
 });
 
-test('demo-tempura-01 is at pack_version 17 and no spot is shown as confirmed (the shop has not checked the new text)', () => {
+test('demo-tempura-01 is at pack_version 18 and no spot is shown as confirmed (the shop has not checked the new text)', () => {
   const pack = readJson('demo-tempura-01.json');
-  assert.equal(pack.pack_version, 17);
+  assert.equal(pack.pack_version, 18);
+  // manifest も同じ版を指す（版を上げ忘れると端末のキャッシュが古い本文のまま）
+  const entry = readJson('manifest.json').facilities.find((f) => f.facility_id === 'demo-tempura-01');
+  assert.equal(entry.pack_version, pack.pack_version);
+  assert.equal(entry.updated_at, pack.updated_at);
   pack.spots.forEach((spot) => {
     const sv = spot.supervision || {};
     assert.notEqual(sv.supervised, true, spot.qr_code);
@@ -262,6 +266,25 @@ test('TENDN5: the shrimp-count answer says two shrimp, as the pack does (not "no
     concepts: [{ ja: /海老2本/, en: /\btwo shrimp\b/i, zh: /两只虾/, ko: /새우 두 마리/ }],
   });
   LANGS.forEach((lang) => assert.doesNotMatch(row[ANSWER_KEY[lang]], NOT_WRITTEN[lang], lang));
+});
+
+/* EBTST7 の写真には海老天が3本写っている（JOE 2026-12-08 19:15）。TENDN5（天丼）の2本とは別。 */
+test('EBTST7: the pack text and the hook answer say three shrimp in every language (not two)', () => {
+  const row = checkAnswerAgainstPack({
+    file: 'demo-tempura-01.json', qr: 'EBTST7', question: 'この定食には、何がついていますか？', subject: 'teishoku', facility: 'demo-tempura-01',
+    concepts: [{ ja: /海老3本/, en: /\bthree shrimp\b/i, zh: /三只虾/, ko: /새우 세 마리/ }],
+  });
+  const TWO = { ja: /2本|２本|二本/, en: /\btwo shrimp\b/i, zh: /两只虾|二只虾/, ko: /새우 두 마리/ };
+  LANGS.forEach((lang) => assert.doesNotMatch(row[ANSWER_KEY[lang]], TWO[lang], lang));
+  const { spot } = spotOf('demo-tempura-01.json', 'EBTST7');
+  Object.keys(spot.content).forEach((lang) => {
+    assert.doesNotMatch(spotText(spot, lang), TWO[lang], 'EBTST7 pack ' + lang);
+    assert.match(spot.content[lang].extended_translation, { ja: /海老3本/, en: /^Three shrimp\b/ }[lang], 'EBTST7 pack ' + lang);
+  });
+  // TENDN5（天丼）は2本のまま
+  const tendn5 = spotOf('demo-tempura-01.json', 'TENDN5').spot;
+  assert.match(tendn5.content.ja.extended_translation, /海老2本/);
+  assert.match(tendn5.content.en.extended_translation, /^Two shrimp\b/);
 });
 
 test('TENPRA: the shrimp-count answer stays "not written" and does not borrow TENDN5\'s two shrimp', () => {
