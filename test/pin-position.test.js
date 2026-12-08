@@ -168,7 +168,7 @@ test('不変条件: CNAME・title・workers・ai-config・後読み正規表現'
   // #12 では ai-config.js は質問機能の設定として出荷している（#15 とは違う）
   assert.equal(fs.existsSync(new URL('../ai-config.js', import.meta.url)), true);
   assert.match(html, /<script src="\.\/ai-config\.js\?v=[\w-]+"><\/script>/);
-  assert.equal(html.includes('main.js?v=20261208-8'), true);
+  assert.equal(html.includes('main.js?v=20261208-9'), true);
 
   const root = new URL('../', import.meta.url);
   const shipped = [];

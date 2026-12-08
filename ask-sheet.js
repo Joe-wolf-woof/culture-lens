@@ -382,6 +382,58 @@
     return out;
   }
 
+  /* 質問の照合用の鍵。空白・かぎ括弧・引用符・句読点・疑問符の違いは同じ質問として扱う */
+  function askKey(text) {
+    return String(text || '').replace(/[\s「」『』“”‘’"'、。，,．.？?！!・：:（）()]/g, '').toLowerCase();
+  }
+
+  function chipAskedIn(chip, keys) {
+    if (!chip) return false;
+    return ['q', 'q_ja', 'q_zh', 'q_ko'].some(function (k) { return !!chip[k] && !!keys[askKey(chip[k])]; });
+  }
+
+  /* 答えのあとに出す「次に聞きたくなる質問」（純関数）。
+     depth 1 は同じタグの残りの質問（follow）を前に置く。それまでに聞いた質問（asked。いま答えた質問を含む）は、
+     どの言語の文で一致しても外す（同じ質問は1つにする）。外した結果0件になったら、デモは見本の用意した質問の
+     うちまだ聞いていないものを補い（ask-engine の demoUnaskedChips）、それでも無ければ（またはデモでなければ）
+     exhausted: true（上限の案内を出す）。元から候補が無い答えは、従来どおり何も出さない。 */
+  function nextChipsFor(s) {
+    s = s || {};
+    var depth = Number(s.depth) || 1;
+    var follow = s.follow || [];
+    var base = depth === 1 && follow.length ? withFollow(follow, s.chips) : (s.chips || []);
+    var asked = (s.asked || []).filter(Boolean);
+    var keys = {};
+    asked.forEach(function (q) { var k = askKey(q); if (k) keys[k] = true; });
+    var out = [];
+    var seen = {};
+    var removed = 0;
+    base.forEach(function (chip) {
+      if (!chip) return;
+      if (chipAskedIn(chip, keys)) { removed++; return; }
+      var k = askKey(chip.q_ja || chip.q);
+      if (seen[k]) return;
+      seen[k] = true;
+      out.push(chip);
+    });
+    var refilled = false;
+    if (!out.length && removed && depth < DEPTH_MAX && s.demo && s.subject) {
+      var eng = engine();
+      if (eng && eng.demoUnaskedChips) {
+        out = eng.demoUnaskedChips(s.subject, asked, function (chip) { return chipAskedIn(chip, keys); }, 2);
+        refilled = out.length > 0;
+      }
+    }
+    return { chips: out, refilled: refilled, exhausted: !out.length && removed > 0 && depth < DEPTH_MAX };
+  }
+
+  function askedTexts() {
+    var list = [];
+    state.turns.forEach(function (turn) { if (turn.role === 'user' && turn.text) list.push(turn.text); });
+    if (state.hookQuestion) list.push(state.hookQuestion);
+    return list;
+  }
+
   function previousLine(turn) {
     var p = el('p', 'ask-previous');
     p.textContent = t('previous') + turn.text;
@@ -440,7 +492,7 @@
         var text = chipText(chip);
         if (text) box.appendChild(chipButton(text, text));
       });
-    } else if (withChips && turn.depth >= DEPTH_MAX) {
+    } else if (withChips && (turn.depth >= DEPTH_MAX || turn.chipsExhausted)) {
       var end = el('p', 'ask-depth-end');
       end.textContent = t('depth_end');
       box.appendChild(end);
@@ -1211,6 +1263,14 @@
         facilityId: p && p.facilityId ? p.facilityId() : '',
         objectName: state.objectName || '',
       });
+      var next = nextChipsFor({
+        depth: depth,
+        follow: depth === 1 ? state.hookFollow : [],
+        chips: result.chips,
+        asked: askedTexts(),
+        demo: demo || result.source === 'demo',
+        subject: state.demoSubject || (shown && shown.sample_id) || '',
+      });
       state.turns.push({
         role: 'assistant',
         depth: depth,
@@ -1218,7 +1278,8 @@
         answer_ja: result.answer_ja,
         answer_zh: result.answer_zh,
         answer_ko: result.answer_ko,
-        chips: depth === 1 && state.hookFollow.length ? withFollow(state.hookFollow, result.chips) : result.chips,
+        chips: next.chips,
+        chipsExhausted: next.exhausted,
         grounding: result.grounding,
         source: result.source,
       });
@@ -1535,7 +1596,7 @@
     else if (p && p.hasStream && p.hasStream() && p.captureLive) frame = p.captureLive();
     var prompt = transcript;
     try {
-      var mod = await import('./engine/translate-engine.js?v=20261208-4');
+      var mod = await import('./engine/translate-engine.js?v=20261208-5');
       if (mod && mod.buildPrompt) prompt = mod.buildPrompt(transcript, lang());
     } catch (e) { /* プロンプトが取れなければ質問文だけを送る */ }
     var parts = [{ text: prompt }];
@@ -1601,7 +1662,7 @@
     sync();
   }
 
-  var api = { sync: sync, preview: preview, openFrom: openFrom, placeButton: placeSceneButton, resolveAskTarget: resolveAskTarget, seedChipsFor: seedChipsFor, hookEntryFor: hookEntryFor, sourceLabelFor: sourceLabelFor, demoSampleGuideFor: demoSampleGuideFor, DEMO_SAMPLE_DISH: DEMO_SAMPLE_DISH };
+  var api = { sync: sync, preview: preview, openFrom: openFrom, placeButton: placeSceneButton, resolveAskTarget: resolveAskTarget, seedChipsFor: seedChipsFor, hookEntryFor: hookEntryFor, nextChipsFor: nextChipsFor, sourceLabelFor: sourceLabelFor, demoSampleGuideFor: demoSampleGuideFor, DEMO_SAMPLE_DISH: DEMO_SAMPLE_DISH };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   global.CultureLensAsk = api;
   if (typeof document !== 'undefined') {

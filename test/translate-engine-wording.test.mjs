@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { EXTENDED_TRANSLATION_PROMPT, MOCK_RESULT, buildPrompt } from '../engine/translate-engine.js';
 
-/* 木彫り熊の見本のタグは写真に写っているもの（木彫りの熊・ホクレンのマーク・障子）だけ。
+/* 木彫り熊の見本のタグは写真に写っているもの（木彫りの熊・観葉植物・障子）だけ。
    以前の「Carved-bear souvenir」タグにあった八雲の由来（だれが彫ったか）は、写真から見えないのでタグから外した
    （extended_translation 側からも、写真に合わせて由来・年代・鮭の話を外した）。ここでは「言い切りすぎない」を、
    (1) 見えないことの言い切りがタグに戻っていない、(2) 背景を述べる why_it_matters は4言語とも伝聞・推量の形、
@@ -16,11 +16,9 @@ const HEDGE = {
 };
 
 test('the carved-bear pins hedge background claims in en, ja, zh, and ko', () => {
-  const tags = ['Carved wooden bear', 'Hokuren mark', 'Shoji screen'].map(byTitle);
+  const tags = ['Carved wooden bear', 'Houseplant', 'Shoji screen'].map(byTitle);
   tags.forEach((tag) => assert.ok(tag, 'bear tag missing'));
   for (const tag of tags) {
-    // ホクレンのマークは、推測（作られた経緯・売られた先）を書かず「写真だけでは言えない」とだけ書く（下で確かめる）
-    if (tag.title === 'Hokuren mark') continue;
     for (const [suffix, re] of Object.entries(HEDGE)) {
       const why = tag['why_it_matters' + suffix];
       assert.match(why, re, tag.title + ' why_it_matters' + suffix + ': ' + why);
@@ -36,13 +34,15 @@ test('the carved-bear pins hedge background claims in en, ja, zh, and ko', () =>
       assert.equal(text.includes('farmers carved bears as winter work'), false);
     }
   }
-  // ホクレンのマークの意味は写真だけでは決めない
-  const mark = byTitle('Hokuren mark');
-  assert.equal(mark.why_it_matters_ja.includes('この写真だけでは言えない'), true);
-  assert.equal(mark.description_ko.includes('。'), false);
+  // 観葉植物の種類は写真だけでは決めない（種類の名前を書かず「この写真だけでは言えない」と書く）
+  const plant = byTitle('Houseplant');
+  assert.equal(plant.why_it_matters_ja.includes('この写真だけでは言えない'), true);
+  assert.match(plant.why_it_matters, /cannot be told from this photo/);
+  assert.match(plant.why_it_matters_zh, /无法断定/);
+  assert.match(plant.why_it_matters_ko, /말할 수 없다/);
   for (const suffix of ['', '_ja', '_zh', '_ko']) {
-    const why = mark['why_it_matters' + suffix];
-    assert.equal(/経緯|売られた|how the bear was made or sold|制作经过|销售去处|경위|팔린/.test(why), false, why);
+    const text = plant['description' + suffix] + plant['why_it_matters' + suffix];
+    assert.equal(/pothos|ポトス|绿萝|스킨답서스|philodendron|フィロデンドロン|monstera|モンステラ/i.test(text), false, text);
   }
 });
 
@@ -62,8 +62,12 @@ test('the carved-bear sample text matches the photo (no salmon, no dates or orig
       assert.equal(/salmon|鮭|鲑|연어/.test(text), false, tag.title + suffix + ': ' + text);
     }
   }
-  assert.equal(MOCK_RESULT.extended_translation_ja.includes('前足の裏には、ホクレンのマークが彫られています'), true);
-  assert.equal(MOCK_RESULT.extended_translation_ja.includes('障子'), true);
+  // 字幕は写真に写っているもの（木彫りの熊・障子・観葉植物）で書く。写真で見えないホクレンのマークは書かない
+  assert.equal(MOCK_RESULT.extended_translation_ja, '木を彫って作った木彫りの熊です。北海道の民芸品として知られています。後ろには障子、左には観葉植物が見えます。');
+  assert.match(MOCK_RESULT.extended_translation, /shoji/);
+  assert.match(MOCK_RESULT.extended_translation, /houseplant/);
+  assert.match(MOCK_RESULT.extended_translation_zh, /障子纸门.*观叶植物/);
+  assert.match(MOCK_RESULT.extended_translation_ko, /쇼지 문.*관엽식물/);
 });
 
 test('caption prompts keep the JSON fields and state the visible-object rules', () => {

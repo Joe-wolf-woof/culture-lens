@@ -69,12 +69,15 @@ test('(b) assets/demo/bear.jpg は置いても置かなくてもよい（置い�
   assert.equal(apply.includes('relayoutPlacedTags()'), true);
 });
 
-test('(c) 木彫り熊の見本のタグは3つ（木彫りの熊・ホクレンのマーク・障子）で、位置は有限の数', () => {
+test('(c) 木彫り熊の見本のタグは3つ（木彫りの熊・観葉植物・障子）で、位置は有限の数', () => {
   assert.equal(pickDemoSample('').id, 'bear');
   assert.equal(pickDemoSample('').result, MOCK_RESULT);
   const tags = MOCK_RESULT.tags;
   assert.equal(tags.length, 3);
-  assert.deepEqual(tags.map((t) => t.title_ja), ['木彫りの熊', 'ホクレンのマーク', '障子']);
+  assert.deepEqual(tags.map((t) => t.title_ja), ['木彫りの熊', '観葉植物', '障子']);
+  assert.deepEqual(tags.map((t) => t.title), ['Carved wooden bear', 'Houseplant', 'Shoji screen']);
+  assert.deepEqual(tags.map((t) => t.title_zh), ['木雕熊', '观叶植物', '障子纸门']);
+  assert.deepEqual(tags.map((t) => t.title_ko), ['나무 곰 조각', '관엽식물', '쇼지 문']);
   for (const tag of tags) {
     for (const f of ['title', 'title_ja', 'title_zh', 'title_ko']) assert.ok(typeof tag[f] === 'string' && tag[f].trim(), tag.title + ' ' + f);
     assert.equal(typeof tag.x, 'number');
@@ -83,19 +86,26 @@ test('(c) 木彫り熊の見本のタグは3つ（木彫りの熊・ホクレン
     assert.ok(tag.x >= 0 && tag.x <= 1 && tag.y >= 0 && tag.y <= 1, tag.title);
   }
   // 位置は BEAR_TAG_POS の1か所から来る（写真が届いたらそこだけ直す）
-  assert.deepEqual(tags.map((t) => ({ x: t.x, y: t.y })), [BEAR_TAG_POS.bear, BEAR_TAG_POS.hokuren, BEAR_TAG_POS.shoji]);
+  assert.deepEqual(tags.map((t) => ({ x: t.x, y: t.y })), [BEAR_TAG_POS.bear, BEAR_TAG_POS.plant, BEAR_TAG_POS.shoji]);
+  // ②観葉植物の点は写真の葉のまとまり（x 0.15〜0.5、y 0.15〜0.42）の中で、③障子の点とは離す
+  const plant = BEAR_TAG_POS.plant;
+  assert.ok(plant.x >= 0.15 && plant.x <= 0.5 && plant.y >= 0.15 && plant.y <= 0.42, JSON.stringify(plant));
+  assert.ok(Math.hypot(plant.x - BEAR_TAG_POS.shoji.x, plant.y - BEAR_TAG_POS.shoji.y) >= 0.12, 'plant pin too close to shoji pin');
 });
 
 test('(d) キャプションは4言語あり、ja は決めた文と一致する', () => {
   const entry = I18n.STRINGS.demo_bear_caption;
   assert.ok(entry, 'demo_bear_caption が i18n.js に無い');
-  assert.equal(I18n.t('ja', 'demo_bear_caption'), '北海道の民芸品の木彫り熊。前足の裏に、ホクレンのマークが彫られています。');
+  assert.equal(I18n.t('ja', 'demo_bear_caption'), '北海道の民芸品の木彫り熊。後ろに障子、左に観葉植物が写っています。');
   for (const lang of ['en', 'zh', 'ko']) {
     assert.equal(typeof entry[lang], 'string', lang);
     assert.ok(entry[lang].trim(), lang);
     assert.notEqual(entry[lang], entry.ja, lang);
   }
-  assert.match(entry.en, /Hokuren/);
+  assert.match(entry.en, /shoji/);
+  assert.match(entry.en, /houseplant/);
+  // 写真で見えないホクレンのマークはキャプションに書かない
+  for (const lang of ['en', 'ja', 'zh', 'ko']) assert.doesNotMatch(entry[lang], /Hokuren|ホクレン|北联|호쿠렌/, lang);
   // 言語切替でキャプションも出し直す
   assert.equal(extractFunction(mainSrc, 'setResultLang').includes('renderDemoBearCaption()'), true);
 });

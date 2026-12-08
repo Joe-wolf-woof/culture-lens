@@ -412,3 +412,146 @@ test('every from_pack demo answer (byFacility and pack hook rows) is grounding r
     }
   }
 });
+
+/* 2026-12-08 JOE（Xperia、熊デモ）: 深掘りの候補を押すと、次の候補に前に押した質問と同じものが出た。
+   質問シートは、それまでに聞いた質問（いま答えた質問を含む）を候補から外す（ask-sheet.js nextChipsFor）。
+   ここでは実際の ask-sheet.js を動かし、フック／各タグから候補の押し方をすべて辿って、出た候補が既に聞いた質問と
+   重ならないこと（空白・括弧・句読点の違いも同じ質問とみなす）を確かめる。 */
+const askNorm = (s) => String(s || '').replace(/[\s「」『』“”‘’"'、。，,．.？?！!・：:（）()]/g, '').toLowerCase();
+
+async function walkAllChipPaths(lang, source, tag, where) {
+  let paths = 0;
+  async function replay(seq) {
+    const page = pageFor(lang, source);
+    if (tag >= 0) page.tapCard(tag);
+    await page.press();
+    for (const n of seq) await page.tapChip(n);
+    return page;
+  }
+  async function visit(seq) {
+    const page = await replay(seq);
+    const prefix = page.ctx.CultureLensAskCopy.t(lang, 'previous');
+    const asked = page.asked().map((t) => askNorm(t.slice(prefix.length)));
+    const chips = page.chips();
+    const here = where + ' path ' + JSON.stringify(seq) + ' asked ' + page.asked().join(' / ');
+    assert.ok(!/デモでは、用意した質問にだけ|only the prepared questions|只能回答准备好|준비한 질문에만/.test(page.answer()), here + ' miss');
+    for (const c of chips) assert.equal(asked.includes(askNorm(c)), false, here + ' → chip repeats an asked question: ' + c);
+    assert.equal(new Set(chips.map(askNorm)).size, chips.length, here + ' duplicate chips');
+    if (!chips.length) { paths++; return; }
+    for (let i = 0; i < chips.length; i++) await visit(seq.concat([i]));
+  }
+  await visit([]);
+  return paths;
+}
+
+test('deeper dive never offers a question already asked: bear hook and each bear tag (ja/en/zh/ko)', async () => {
+  let paths = 0;
+  for (const lang of LANGS) {
+    for (const tag of [-1, 0, 1, 2]) paths += await walkAllChipPaths(lang, 'bear', tag, lang + ' bear tag' + tag);
+  }
+  assert.ok(paths >= 16, 'paths ' + paths);
+});
+
+test('deeper dive never offers a question already asked: TENDN5 hook and each tag (ja/en/zh/ko)', async () => {
+  let paths = 0;
+  for (const lang of LANGS) {
+    for (const tag of [-1, 0, 1]) paths += await walkAllChipPaths(lang, 'tendn5', tag, lang + ' TENDN5 tag' + tag);
+  }
+  assert.ok(paths >= 12, 'paths ' + paths);
+});
+
+/* nextChipsFor（純関数）: 外し方・補い方・上限の案内 */
+test('nextChipsFor drops asked questions in any language, refills from unasked prepared questions in the demo, else shows the end note', () => {
+  const page = pageFor('ja', 'bear');
+  // vm の別の realm の値なので、JSON で写してから比べる
+  const next = (s) => JSON.parse(JSON.stringify(page.ctx.CultureLensAsk.nextChipsFor(s)));
+  const hooks = engine.sampleHooks('bear');
+  const hookRow = engine.demoAnswer(hooks.ja, 1, 'bear');
+  const [a, b] = hookRow.next_questions;
+  // 聞いた質問が英語、候補の照合は全言語。括弧・句読点・空白の違いも同じ質問
+  let r = next({ depth: 2, chips: [a, b], asked: [hooks.ja, a.q], demo: true, subject: 'bear' });
+  assert.deepEqual(r.chips, [b]);
+  assert.equal(r.exhausted, false);
+  r = next({ depth: 2, chips: [a, b], asked: [a.q_ja.replace(/、/g, '').replace('？', '?') + ' ', b.q_ko], demo: true, subject: 'bear' });
+  assert.equal(r.chips.length > 0, true, 'refilled');
+  assert.equal(r.refilled, true);
+  for (const c of r.chips) assert.ok(![a.q_ja, b.q_ja].includes(c.q_ja), c.q_ja);
+  // 補った候補も、聞いたことのある質問は出さない
+  const everything = [];
+  for (let i = 0; i < 40; i++) {
+    const more = next({ depth: 2, chips: [a], asked: [a.q_ja].concat(everything), demo: true, subject: 'bear' });
+    if (!more.chips.length) { assert.equal(more.exhausted, true); break; }
+    more.chips.forEach((c) => { assert.equal(everything.includes(c.q_ja), false, c.q_ja); everything.push(c.q_ja); });
+  }
+  assert.ok(everything.length >= 10, 'refill walks the prepared questions: ' + everything.length);
+  // デモでない（AI）: 外すだけ。全部外れたら上限の案内。元から候補が無ければ何も出さない（従来どおり）
+  r = next({ depth: 1, chips: [{ q: 'What is X?', q_ja: '「X」は何ですか？' }], asked: ['Xは何ですか'], demo: false });
+  assert.deepEqual(r.chips, []);
+  assert.equal(r.exhausted, true);
+  r = next({ depth: 1, chips: [], asked: ['Q'], demo: false });
+  assert.deepEqual(r, { chips: [], refilled: false, exhausted: false });
+  r = next({ depth: 1, chips: [{ q: 'A?' }, { q: 'B?' }], asked: ['C?'], demo: false });
+  assert.deepEqual(r.chips.map((c) => c.q), ['A?', 'B?']);
+  // depth 1 はタグの残りの質問（follow）を前に置く（従来の withFollow と同じ）
+  const entry = engine.demoTagEntry('bear', 1);
+  const first = engine.demoAnswer(entry.first.q_ja, 1, 'bear');
+  r = next({ depth: 1, follow: entry.follow, chips: first.next_questions, asked: [entry.first.q_ja], demo: true, subject: 'bear' });
+  assert.deepEqual(r.chips.slice(0, 2).map((c) => c.q_ja), entry.follow.map((c) => c.q_ja));
+  // 上限の段（depth 3）では補わない
+  r = next({ depth: 3, chips: [a], asked: [a.q_ja], demo: true, subject: 'bear' });
+  assert.deepEqual(r, { chips: [], refilled: false, exhausted: false });
+  // submit はこの関数で候補を決め、上限の案内は chipsExhausted でも出す
+  const sheetSrc = fs.readFileSync(path.join(ROOT, 'ask-sheet.js'), 'utf8');
+  assert.match(sheetSrc, /var next = nextChipsFor\(\{/);
+  assert.match(sheetSrc, /chipsExhausted: next\.exhausted/);
+  assert.match(sheetSrc, /turn\.depth >= DEPTH_MAX \|\| turn\.chipsExhausted/);
+});
+
+/* 熊のタグ・字幕・キャプション・フック・質問シートの質問と回答に、写真で見えないホクレンのマークを出さない */
+test('bear: three tags (bear, houseplant, shoji) and no Hokuren anywhere in tags, subtitles, caption, hook, or the ask sheet', async () => {
+  const NG = /Hokuren|ホクレン|北联|호쿠렌/;
+  const { MOCK_RESULT } = await import('../engine/translate-engine.js');
+  assert.deepEqual(MOCK_RESULT.tags.map((t) => [t.title, t.title_ja, t.title_zh, t.title_ko]), [
+    ['Carved wooden bear', '木彫りの熊', '木雕熊', '나무 곰 조각'],
+    ['Houseplant', '観葉植物', '观叶植物', '관엽식물'],
+    ['Shoji screen', '障子', '障子纸门', '쇼지 문'],
+  ]);
+  for (const [k, v] of Object.entries(MOCK_RESULT)) {
+    if (typeof v === 'string') assert.doesNotMatch(v, NG, k);
+  }
+  for (const tag of MOCK_RESULT.tags) for (const [k, v] of Object.entries(tag)) if (typeof v === 'string') assert.doesNotMatch(v, NG, tag.title + ' ' + k);
+  const i18n = fs.readFileSync(path.join(ROOT, 'i18n.js'), 'utf8');
+  const cap = i18n.slice(i18n.indexOf('demo_bear_caption:'), i18n.indexOf('},', i18n.indexOf('demo_bear_caption:')));
+  assert.ok(cap.includes('観葉植物'), cap);
+  assert.doesNotMatch(cap, NG);
+  // 質問シート: フック・シーン入口・タグ入口から辿れる熊の問いと答えすべて（4言語）
+  const hooks = engine.sampleHooks('bear');
+  const start = [hooks.ja, ...engine.demoEntryChips('bear', 'scene').map((c) => c.q_ja)];
+  for (let i = 0; i < 3; i++) {
+    const e = engine.demoTagEntry('bear', i);
+    start.push(e.first.q_ja, ...e.follow.map((c) => c.q_ja));
+  }
+  const seen = new Set();
+  const queue = [...start];
+  while (queue.length) {
+    const q = queue.shift();
+    if (seen.has(q)) continue;
+    seen.add(q);
+    const row = engine.demoAnswer(q, 1, 'bear');
+    assert.notEqual(row.demo_miss, true, q);
+    for (const t of [q, row.answer, row.answer_ja, row.answer_zh, row.answer_ko, hooks.en, hooks.zh, hooks.ko]) assert.doesNotMatch(String(t), NG, q + ' -> ' + t);
+    for (const c of row.next_questions) {
+      for (const t of [c.q, c.q_ja, c.q_zh, c.q_ko]) assert.doesNotMatch(String(t), NG, q + ' -> ' + t);
+      queue.push(c.q_ja);
+    }
+  }
+  assert.ok(seen.size >= 19, 'seen ' + seen.size);
+  // タグ1（replies 12〜14）は観葉植物の質問
+  const plant = engine.demoTagEntry('bear', 1);
+  [plant.first, ...plant.follow].forEach((c) => {
+    assert.ok(c.q_ja.includes('観葉植物'), c.q_ja);
+    assert.ok(c.q.toLowerCase().includes('houseplant'), c.q);
+    assert.ok(c.q_zh.includes('观叶植物'), c.q_zh);
+    assert.ok(c.q_ko.includes('관엽식물'), c.q_ko);
+  });
+});

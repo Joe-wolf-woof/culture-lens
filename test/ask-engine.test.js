@@ -233,20 +233,21 @@ test('the three limit messages match the approved wording', () => {
   assert.match(copy.t('en', 'notice_direct'), /not saved on this device/);
 });
 
-/* 2026-12-08 JOE: 熊の最初の問いと続く問いは字幕（木彫りの熊・前足の裏のホクレンのマーク・障子）に合わせる。
-   以前の由来の問い（いつ頃・どこで作られ始めたか、八雲の農家、土産として出回った理由）は写真から分からないので外した。 */
-test('bear hook asks what is carved on the front paw (Hokuren mark), and no bear question mentions Yakumo, origins, or souvenirs', async () => {
+/* 2026-12-08 JOE: 熊の最初の問いと続く問いは写真と字幕に写っているもの（木彫りの熊・観葉植物・障子）に合わせる。
+   写真で見えないホクレンのマーク（前足の裏）の問いは外した。以前の由来の問い（いつ頃・どこで作られ始めたか、
+   八雲の農家、土産として出回った理由）も写真から分からないので外したまま。 */
+test('bear hook asks about the carved bear itself, and no bear question mentions Hokuren, Yakumo, origins, or souvenirs', async () => {
   const hooks = engine.sampleHooks('bear');
-  assert.equal(hooks.ja, 'この木彫りの熊の前足の裏には、何が彫られていますか？');
-  assert.match(hooks.en, /front paw/i);
-  assert.match(hooks.zh, /前爪底部/);
-  assert.match(hooks.ko, /앞발 바닥/);
-  // フックへの答えは4言語ともホクレンのマーク
+  assert.equal(hooks.ja, 'この木彫りの熊は、どんな姿を彫ったものですか？');
+  assert.match(hooks.en, /carved bear/i);
+  assert.match(hooks.zh, /木雕熊/);
+  assert.match(hooks.ko, /나무 곰/);
+  // フックへの答えは写真から見える熊の姿（4本足で立ち、口を開けている）
   const first = engine.demoAnswer(hooks.ja, 1, 'bear');
-  assert.match(first.answer_ja, /前足の裏.*ホクレンのマーク/);
-  assert.match(first.answer, /Hokuren mark/);
-  assert.match(first.answer_zh, /北联的标志/);
-  assert.match(first.answer_ko, /호쿠렌 마크/);
+  assert.match(first.answer_ja, /四本の足で立ち、口を開けた熊/);
+  assert.match(first.answer, /standing on all four legs with its mouth open/);
+  assert.match(first.answer_zh, /四脚站立、张着嘴/);
+  assert.match(first.answer_ko, /네 발로 서서 입을 벌린/);
   for (const lang of ['en', 'zh', 'ko']) assert.equal(engine.demoAnswer(hooks[lang], 1, 'bear').answer_ja, first.answer_ja, lang);
   // translate-engine の MOCK_RESULT の curiosity_hook と同じ問い
   const { MOCK_RESULT } = await import('../engine/translate-engine.js');
@@ -254,7 +255,7 @@ test('bear hook asks what is carved on the front paw (Hokuren mark), and no bear
   assert.equal(MOCK_RESULT.curiosity_hook, hooks.en);
   assert.equal(MOCK_RESULT.curiosity_hook_zh, hooks.zh);
   assert.equal(MOCK_RESULT.curiosity_hook_ko, hooks.ko);
-  const NG = /八雲|八云|야쿠모|Yakumo|由来|起源|유래|기원|origin|土産|souvenir|伴手礼|纪念品|기념품|1920|いつ頃|作られ始め/i;
+  const NG = /八雲|八云|야쿠모|Yakumo|由来|起源|유래|기원|origin|土産|souvenir|伴手礼|纪念品|기념품|1920|いつ頃|作られ始め|Hokuren|ホクレン|北联|호쿠렌|前足の裏|front paw|前爪底部|앞발 바닥/i;
   // フック・シーン入口・タグ入口から辿れる熊の問いと答えをすべて集める
   const start = [hooks.ja, ...engine.demoEntryChips('bear', 'scene').map((c) => c.q_ja)];
   for (let i = 0; i < 3; i++) {

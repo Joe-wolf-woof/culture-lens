@@ -152,30 +152,29 @@ export function buildPrompt(transcript, lang) {
 }
 
 /* 木彫り熊の見本のピン位置（写真 assets/demo/bear.jpg の中の 0〜1。左上が 0,0）。
-   写真がまだ届いていないので仮の値。写真を置いたら、ここだけを直す。
-   bear: 熊の体の上 / hokuren: 熊の前足の裏のマーク / shoji: 背景の障子 */
+   bear: 熊の体の上 / plant: 左上に吊るした鉢植えの観葉植物の葉 / shoji: 背景の障子 */
 export const BEAR_TAG_POS = {
-  // 2026-12-08 JOE の写真（720x960 の縦長）に合わせて調整。①熊の胴 ②手前の前足 ③左上の障子
+  // 2026-12-08 JOE の写真（720x960 の縦長）に合わせて調整。①熊の胴 ②観葉植物の葉のまとまり（鉢の左上） ③左上の障子
   bear: { x: 0.45, y: 0.55 },
-  hokuren: { x: 0.60, y: 0.65 },
+  plant: { x: 0.30, y: 0.25 },
   shoji: { x: 0.12, y: 0.27 },
 };
 
 export const MOCK_RESULT = {
   literal_translation: 'This is a carved wooden bear from Hokkaido.',
-  // 写真（assets/demo/bear.jpg）に合わせ、確かなことだけを書く。年代・産地・由来は書かない。ホクレンのマークは写真では見えない
-  extended_translation: 'This is a bear carved from wood. It is known as a Hokkaido folk craft. The Hokuren mark is carved on the underside of its front paw. Behind it is a shoji screen.',
+  // 写真（assets/demo/bear.jpg）に写っているもの（木彫りの熊・障子・観葉植物）だけで書く。年代・産地・由来は書かない
+  extended_translation: 'This is a bear carved from wood. It is known as a Hokkaido folk craft. Behind it is a shoji screen, and on the left is a houseplant.',
   literal_translation_ja: 'これは北海道の木彫りの熊です。',
-  extended_translation_ja: '木を彫って作った木彫りの熊です。北海道の民芸品として知られています。前足の裏には、ホクレンのマークが彫られています。後ろには障子が見えます。',
+  extended_translation_ja: '木を彫って作った木彫りの熊です。北海道の民芸品として知られています。後ろには障子、左には観葉植物が見えます。',
   literal_translation_zh: '这是北海道的木雕熊。',
-  extended_translation_zh: '这是用木头雕成的木雕熊。它作为北海道的民间工艺品而为人所知。前爪底部刻着北联的标志。后面是障子纸门。',
+  extended_translation_zh: '这是用木头雕成的木雕熊。它作为北海道的民间工艺品而为人所知。后面是障子纸门，左边是观叶植物。',
   literal_translation_ko: '이것은 홋카이도의 나무 곰 조각입니다.',
-  extended_translation_ko: '나무를 깎아 만든 나무 곰 조각입니다. 홋카이도의 민예품으로 알려져 있습니다. 앞발 바닥에는 호쿠렌 마크가 새겨져 있습니다. 뒤로는 쇼지 문이 있습니다.',
+  extended_translation_ko: '나무를 깎아 만든 나무 곰 조각입니다. 홋카이도의 민예품으로 알려져 있습니다. 뒤로는 쇼지 문이, 왼쪽에는 관엽식물이 보입니다.',
   speaker_emotion: 'matter-of-fact',
-  scene_summary: 'A carved wooden bear, with a shoji screen behind it.',
-  scene_summary_ja: '木彫りの熊。後ろに障子。',
-  scene_summary_zh: '一只木雕熊，后面是障子纸门。',
-  scene_summary_ko: '나무 곰 조각. 뒤로 쇼지 문.',
+  scene_summary: 'A carved wooden bear, with a shoji screen behind it and a houseplant on the left.',
+  scene_summary_ja: '木彫りの熊。後ろに障子、左に観葉植物。',
+  scene_summary_zh: '一只木雕熊，后面是障子纸门，左边是观叶植物。',
+  scene_summary_ko: '나무 곰 조각. 뒤로 쇼지 문, 왼쪽에 관엽식물.',
   // タグは写真（assets/demo/bear.jpg、main.js の DEMO_BEAR_PHOTO）に写っているものだけ。位置は BEAR_TAG_POS
   tags: [
     {
@@ -191,20 +190,20 @@ export const MOCK_RESULT = {
       why_it_matters_ko: '이런 나무 곰은 홋카이도의 민예품으로 알려져 있다.',
     },
     {
-      title: 'Hokuren mark', title_ja: 'ホクレンのマーク', title_zh: '北联的标志', title_ko: '호쿠렌 마크',
-      ...BEAR_TAG_POS.hokuren,
-      // ラベルを点の右（前足の横）に出す。上だと熊の胴を隠して前足から離れ、下は字幕の帯に入って上へ回されるため
-      // （2026-12-08 412×549 のスクショで確認）。main.js の labelOffset を参照
+      title: 'Houseplant', title_ja: '観葉植物', title_zh: '观叶植物', title_ko: '관엽식물',
+      ...BEAR_TAG_POS.plant,
+      // ラベルを点の右（葉の高さ。熊の頭 y≈0.40 より上）に出す。上だと③障子のラベルと同じ高さに並んで重なりやすく、
+      // 下だと熊の背にかかるため。右なら熊を隠さず、③のラベル（左端寄り）からも離れる。main.js の labelOffset を参照
       label_pos: 'right',
-      description: 'The Hokuren mark is carved on the underside of the bear’s front paw.',
-      description_ja: '熊の前足の裏に、ホクレンのマークが彫られている。',
-      description_zh: '熊的前爪底部刻着北联的标志。',
-      description_ko: '곰의 앞발 바닥에 호쿠렌 마크가 새겨져 있다.',
-      // マークが何を表すか（作られた経緯・売られた先など）は推測になるので書かない
-      why_it_matters: 'Hokuren is the federation of Hokkaido agricultural cooperatives. What the mark stands for cannot be told from this photo alone.',
-      why_it_matters_ja: 'ホクレンは北海道の農協の連合会。マークが何を表すのかは、この写真だけでは言えない。',
-      why_it_matters_zh: '北联是北海道农协的联合会。这个标志代表什么，仅凭这张照片无法断定。',
-      why_it_matters_ko: '호쿠렌은 홋카이도 농협의 연합회다. 이 마크가 무엇을 나타내는지는 이 사진만으로는 말할 수 없다.',
+      description: 'A houseplant in a hanging pot, to the upper left of the bear.',
+      description_ja: '熊の左上に吊るされた、鉢植えの観葉植物。',
+      description_zh: '熊左上方吊着的盆栽观叶植物。',
+      description_ko: '곰의 왼쪽 위에 매달린 화분의 관엽식물.',
+      // 種類・手入れの方法は写真から決められないので書かない
+      why_it_matters: 'Houseplants are often said to be kept to enjoy the green of their leaves. The kind of this plant cannot be told from this photo alone.',
+      why_it_matters_ja: '観葉植物は、葉の緑を眺めて楽しむために置かれることが多いとされる。この植物の種類は、この写真だけでは言えない。',
+      why_it_matters_zh: '一般认为，观叶植物多是为了欣赏叶子的绿色而摆放的。这株植物的种类，仅凭这张照片无法断定。',
+      why_it_matters_ko: '관엽식물은 잎의 초록빛을 보며 즐기기 위해 두는 경우가 많다고 한다. 이 식물의 종류는 이 사진만으로는 말할 수 없다.',
     },
     {
       title: 'Shoji screen', title_ja: '障子', title_zh: '障子纸门', title_ko: '쇼지 문',
@@ -219,15 +218,15 @@ export const MOCK_RESULT = {
       why_it_matters_ko: '종이를 통과한 부드러운 빛이 방을 밝힌다고 한다.',
     },
   ],
-  cultural_gap: 'The Hokuren mark is on the underside of a front paw, so it cannot be seen while the bear is standing. It shows only when the bear is lifted.',
-  cultural_gap_ja: 'ホクレンのマークは前足の裏にあるので、熊を立てたままでは見えない。持ち上げて裏を見ると分かる。',
-  cultural_gap_zh: '北联的标志在前爪底部，熊立着的时候看不到。要拿起来看底部才知道。',
-  cultural_gap_ko: '호쿠렌 마크는 앞발 바닥에 있어서, 곰을 세워 둔 채로는 보이지 않는다. 들어 올려 바닥을 봐야 알 수 있다.',
-  // 字幕（木彫りの熊・前足の裏のホクレンのマーク・障子）に合わせた問い。年代・産地は聞かない
-  curiosity_hook: 'What is carved on the underside of this carved bear’s front paw?',
-  curiosity_hook_ja: 'この木彫りの熊の前足の裏には、何が彫られていますか？',
-  curiosity_hook_zh: '这只木雕熊的前爪底部刻着什么？',
-  curiosity_hook_ko: '이 나무 곰의 앞발 바닥에는 무엇이 새겨져 있나요?',
+  cultural_gap: 'The shoji behind the bear is paper on a wooden lattice, used as a door or window. Light through the paper is said to come into the room softly.',
+  cultural_gap_ja: '熊の後ろの障子は、木の格子に紙を貼った建具。紙を通した光が、柔らかく部屋に入るとされる。',
+  cultural_gap_zh: '熊身后的障子纸门是在木格上糊纸的门窗。一般认为，透过纸的光会柔和地照进房间。',
+  cultural_gap_ko: '곰 뒤의 쇼지 문은 나무 격자에 종이를 바른 문이다. 종이를 통과한 빛이 부드럽게 방에 들어온다고 한다.',
+  // 写真に写っている熊そのものについての問い（答えは写真から見える姿だけ）。年代・産地は聞かない
+  curiosity_hook: 'What pose is this carved bear shown in?',
+  curiosity_hook_ja: 'この木彫りの熊は、どんな姿を彫ったものですか？',
+  curiosity_hook_zh: '这只木雕熊雕的是什么姿态？',
+  curiosity_hook_ko: '이 나무 곰은 어떤 모습을 깎은 것인가요?',
   source: 'mock',
 };
 

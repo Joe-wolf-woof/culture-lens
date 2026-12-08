@@ -100,10 +100,12 @@ test('tagLabelPos はタグの label_pos を4つの値だけ通す', () => {
   assert.match(sync, /labelPos: tagLabelPos\(item\.tag\)/);
 });
 
-/* 熊の②は 'right'。'below' は 412×549 のスクショで字幕の帯に入って上へ回され、前足から離れたため。 */
-test("label_pos はデモの木彫り熊の②「ホクレンのマーク」だけ（'right'＝前足の横）。登録スポットのパックには無い", () => {
+/* 熊の②観葉植物は 'right'。上だと③障子のラベルと同じ高さに並び、下だと熊の背にかかるため（ラベルは葉の高さで右へ）。 */
+test("label_pos はデモの木彫り熊の②「観葉植物」だけ（'right'＝葉の右、熊より上）。登録スポットのパックには無い", () => {
   assert.deepEqual(MOCK_RESULT.tags.map((t) => t.label_pos), [undefined, 'right', undefined]);
-  assert.equal(MOCK_RESULT.tags[1].title_ja, 'ホクレンのマーク');
+  assert.equal(MOCK_RESULT.tags[1].title_ja, '観葉植物');
+  // 'right' のラベルは点と同じ高さ。点は熊の頭（写真の y≈0.40）より上なので、ラベルは熊を隠さない
+  assert.ok(MOCK_RESULT.tags[1].y < 0.35, String(MOCK_RESULT.tags[1].y));
   const dir = new URL('../packs/', import.meta.url);
   const files = fs.readdirSync(dir).filter((f) => f.endsWith('.json'));
   assert.ok(files.length > 0);

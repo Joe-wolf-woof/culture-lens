@@ -115,7 +115,7 @@ test('zh/ko tag titles are the names used in the entry questions for that tag', 
   IDS.filter((id) => id !== 'bear').forEach(assertTagTitlesInEntries);
 });
 
-/* bear の見本のタグは写真に合わせて3つ（木彫りの熊・ホクレンのマーク・障子）。入口の質問も3つのタグに合わせた */
+/* bear の見本のタグは写真に合わせて3つ（木彫りの熊・観葉植物・障子）。入口の質問も3つのタグに合わせた */
 test('bear: zh/ko tag titles are the names used in the entry questions', () => {
   assertTagTitlesInEntries('bear');
 });

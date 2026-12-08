@@ -633,10 +633,10 @@
     },
     // デモの木彫り熊の写真（assets/demo/bear.jpg）の下に出す1行。写真が読めたときだけ出す（main.js）
     demo_bear_caption: {
-      en: 'A carved wooden bear, a Hokkaido folk craft. The Hokuren mark is carved on the underside of its front paw.',
-      zh: '北海道民间工艺品木雕熊。它的前爪底部刻着北联的标志。',
-      ko: '홋카이도 민예품인 나무 곰 조각. 앞발 바닥에 호쿠렌 마크가 새겨져 있습니다.',
-      ja: '北海道の民芸品の木彫り熊。前足の裏に、ホクレンのマークが彫られています。',
+      en: 'A carved wooden bear, a Hokkaido folk craft. A shoji screen is behind it, with a houseplant on the left.',
+      zh: '北海道民间工艺品木雕熊。后面是障子纸门，左边是观叶植物。',
+      ko: '홋카이도 민예품인 나무 곰 조각. 뒤로 쇼지 문이, 왼쪽에 관엽식물이 보입니다.',
+      ja: '北海道の民芸品の木彫り熊。後ろに障子、左に観葉植物が写っています。',
     },
     photo_cta_camera: {
       en: 'Show the dish on camera',

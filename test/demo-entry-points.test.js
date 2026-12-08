@@ -181,7 +181,7 @@ function assertTagEntriesMatch(id) {
   });
 }
 
-/* bear の見本のタグは写真に合わせて「木彫りの熊・ホクレンのマーク・障子」の3つ。
+/* bear の見本のタグは写真に合わせて「木彫りの熊・観葉植物・障子」の3つ。
    ask-engine の bear の入口の質問も3つのタグに合わせた（タグ2＝障子は replies 15〜17）。 */
 test('bear: entry questions match the new photo tags', () => {
   assertTagEntriesMatch('bear');

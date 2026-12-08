@@ -363,91 +363,94 @@
     '데모에서는 준비한 질문에만 답할 수 있습니다.'
   );
   var SAMPLE_SUBJECTS = {
-    /* 最初の問いと続く問い（0〜2）は字幕（木彫りの熊・前足の裏のホクレンのマーク・障子）に合わせる。
-       年代・産地など写真から分からない話は書かない（test/ask-engine.test.js で確かめる） */
+    /* 最初の問いと続く問いは、写真と字幕に写っているもの（木彫りの熊・観葉植物・障子）に合わせる。
+       年代・産地など写真から分からない話は書かない。観葉植物の種類や手入れの方法は決めつけない
+       （test/ask-engine.test.js で確かめる）。
+       0: フック（熊の姿）→ 4（熊の木）, 1（観葉植物）。4 → 18, 2（障子）。1 → 3, 6（観葉植物）。2 → 5, 1。
+       入口の行（7〜17）の next は 4 か 1 だけ（test/demo-entry-points.test.js） */
     bear: packSubject(LQ(
-      'この木彫りの熊の前足の裏には、何が彫られていますか？',
-      'What is carved on the underside of this carved bear’s front paw?',
-      '这只木雕熊的前爪底部刻着什么？',
-      '이 나무 곰의 앞발 바닥에는 무엇이 새겨져 있나요?'
+      'この木彫りの熊は、どんな姿を彫ったものですか？',
+      'What pose is this carved bear shown in?',
+      '这只木雕熊雕的是什么姿态？',
+      '이 나무 곰은 어떤 모습을 깎은 것인가요?'
     ), [
-      ['この木彫りの熊の前足の裏には、何が彫られていますか？', 'What is carved on the underside of this carved bear’s front paw?', '这只木雕熊的前爪底部刻着什么？', '이 나무 곰의 앞발 바닥에는 무엇이 새겨져 있나요?',
-        'この熊の前足の裏には、ホクレンのマークが彫られています。足の裏なので、熊を立てたままでは目に入りません。',
-        'The Hokuren mark is carved on the underside of this bear’s front paw. Because it is on the sole, it is out of sight while the bear stands.',
-        '这只熊的前爪底部刻着北联的标志。因为在爪子底下，熊立着的时候看不到。',
-        '이 곰의 앞발 바닥에는 호쿠렌 마크가 새겨져 있습니다. 발바닥이라서, 곰을 세워 둔 채로는 눈에 들어오지 않습니다.', [1, 2]],
-      ['この熊に彫られた「ホクレン」とは、何ですか？', 'What is the “Hokuren” carved on this bear?', '这只熊上刻的“北联”是什么？', '이 곰에 새겨진 ‘호쿠렌’은 무엇인가요?',
-        'ホクレンは、北海道の農協の連合会です。マークが何を表すのかは、この熊だけでは言えません。',
-        'Hokuren is the federation of Hokkaido agricultural cooperatives. What the mark stands for cannot be told from this bear alone.',
-        '北联是北海道农协的联合会。这个标志代表什么，仅凭这只熊无法断定。',
-        '호쿠렌은 홋카이도 농협의 연합회입니다. 마크가 무엇을 나타내는지는 이 곰만으로는 말할 수 없습니다.', [3, 4]],
+      ['この木彫りの熊は、どんな姿を彫ったものですか？', 'What pose is this carved bear shown in?', '这只木雕熊雕的是什么姿态？', '이 나무 곰은 어떤 모습을 깎은 것인가요?',
+        '四本の足で立ち、口を開けた熊の姿が彫られています。顔は右を向いています。',
+        'It shows a bear standing on all four legs with its mouth open. Its face is turned to the right.',
+        '雕的是四脚站立、张着嘴的熊。脸朝向右边。',
+        '네 발로 서서 입을 벌린 곰의 모습이 새겨져 있습니다. 얼굴은 오른쪽을 향하고 있습니다.', [4, 1]],
+      ['左の観葉植物は、どう飾られていますか？', 'How is the houseplant on the left displayed?', '左边的观叶植物是怎么摆设的？', '왼쪽의 관엽식물은 어떻게 장식되어 있나요?',
+        '鉢に植えられ、熊の左上の障子の前に吊り下げられています。どの種類の植物かは、この写真だけでは言えません。',
+        'It is planted in a pot that hangs in front of the shoji, to the upper left of the bear. Which kind of plant it is cannot be told from this photo alone.',
+        '它种在花盆里，吊在熊左上方的障子纸门前面。是哪一种植物，仅凭这张照片无法断定。',
+        '화분에 심겨, 곰의 왼쪽 위 쇼지 문 앞에 매달려 있습니다. 어떤 종류의 식물인지는 이 사진만으로는 말할 수 없습니다.', [3, 6]],
       ['この熊の後ろに見えるのは、何ですか？', 'What is behind this bear?', '这只熊后面看到的是什么？', '이 곰 뒤로 보이는 것은 무엇인가요?',
         '熊の後ろに見えるのは障子です。木の格子に紙を貼った建具です。',
         'Behind the bear is a shoji screen. It is a fitting made of paper on a wooden lattice.',
         '熊后面看到的是障子纸门。是在木格上糊纸做成的门窗。',
-        '곰 뒤로 보이는 것은 쇼지 문입니다. 나무 격자에 종이를 바른 문입니다.', [5, 6]],
-      ['この熊のホクレンのマークは、どこに彫られていますか？', 'Where on this bear is the Hokuren mark carved?', '这只熊身上的北联标志刻在哪里？', '이 곰의 호쿠렌 마크는 어디에 새겨져 있나요?',
-        '前足の裏に彫られています。熊を持ち上げて、足の裏を見ると分かる位置です。',
-        'It is carved on the underside of a front paw. You find it by lifting the bear and looking at the sole of the paw.',
-        '刻在前爪的底部。要把熊拿起来，看爪子底下才能找到。',
-        '앞발 바닥에 새겨져 있습니다. 곰을 들어 올려 발바닥을 보면 알 수 있는 자리입니다.', []],
-      ['使われる木は、どんな木だとされますか？', 'What wood is it said to be carved from?', '据说用的是什么木头？', '어떤 나무로 깎는다고 하나요?',
-        '柔らかい木を刻んだ、とされることが多いです。樹種までこの例示では決めません。',
-        'It is often said to be a soft wood. This example does not name the species.',
-        '多说是用较软的木头刻的。这个示例不确定树种。',
-        '무른 나무로 새겼다고 하는 경우가 많습니다. 이 예시에서는 나무 종류까지 정하지 않습니다.', []],
+        '곰 뒤로 보이는 것은 쇼지 문입니다. 나무 격자에 종이를 바른 문입니다.', [5, 1]],
+      ['観葉植物は、なぜ部屋に置かれるのですか？', 'Why are houseplants kept in a room?', '为什么要在房间里放观叶植物？', '관엽식물은 왜 방에 두나요?',
+        '葉の緑を眺めて楽しむため、と説明されることが多いです。この部屋に置いた理由は、この写真だけでは分かりません。',
+        'It is often explained as a way to enjoy the green of the leaves. Why it was placed in this room cannot be told from this photo alone.',
+        '多被解释为是为了欣赏叶子的绿色。这个房间为什么放它，仅凭这张照片看不出来。',
+        '잎의 초록빛을 보며 즐기기 위해서라고 설명되는 경우가 많습니다. 이 방에 둔 이유는 이 사진만으로는 알 수 없습니다.', []],
+      ['こうした木彫りの熊は、どんな木で彫られるとされますか？', 'What wood are carved bears like this said to be made from?', '这样的木雕熊，据说是用什么木头雕的？', '이런 나무 곰은 어떤 나무로 깎는다고 하나요?',
+        '柔らかい木を刻んだ、とされることが多いです。この熊の樹種は、この写真だけでは言えません。',
+        'It is often said to be a soft wood. The wood of this bear cannot be told from this photo alone.',
+        '多说是用较软的木头刻的。这只熊用的是什么木头，仅凭这张照片无法断定。',
+        '무른 나무로 새겼다고 하는 경우가 많습니다. 이 곰의 나무 종류는 이 사진만으로는 말할 수 없습니다.', [18, 2]],
       ['障子とは、何ですか？', 'What is a shoji?', '障子是什么？', '쇼지란 무엇인가요?',
         '木の格子に紙を貼った建具です。部屋の仕切りや窓に使われます。',
         'It is a fitting made of paper on a wooden lattice. It is used to divide rooms and to cover windows.',
         '这是在木格上糊纸做成的门窗。用来隔开房间，或者装在窗户上。',
         '나무 격자에 종이를 바른 문입니다. 방을 나누거나 창에 씁니다.', []],
-      ['小さい木彫りの熊は、家でどう飾られるのですか？', 'How is a small carved bear displayed at home?', '小的木雕熊在家里怎么摆设？', '작은 나무 곰은 집에서 어떻게 장식하나요?',
-        '棚などに置いて眺める置き物として飾られます。置き方に決まりがあるかどうかは、この例示では決めません。',
-        'It is displayed as an ornament to look at, for example on a shelf. This example does not say whether there is a fixed way to set it.',
-        '它作为观赏的摆件，摆在架子等地方。有没有固定的摆法，这个示例不作规定。',
-        '선반 같은 곳에 두고 보는 장식품으로 장식합니다. 두는 방식에 정해진 규칙이 있는지는 이 예시에서 정하지 않습니다.', []],
-      /* 7〜17: 入口用の返答（7, 8: シーン入口。9〜11: タグ0 木彫りの熊。12〜14: タグ1 ホクレンのマーク。15〜17: タグ2 障子）。
+      ['観葉植物の手入れは、どうするのですか？', 'How is a houseplant looked after?', '观叶植物要怎么照料？', '관엽식물은 어떻게 돌보나요?',
+        '水やりや置き場所は、植物の種類によって違うとされます。この植物の種類はこの写真だけでは言えないので、手入れの方法はここでは決めません。',
+        'Watering and where to place it are said to differ by the kind of plant. The kind of this plant cannot be told from this photo, so this example does not set a way to care for it.',
+        '一般认为，浇水和摆放位置因植物种类而不同。这株植物的种类仅凭这张照片无法断定，所以这里不规定照料方法。',
+        '물 주기나 두는 곳은 식물의 종류에 따라 다르다고 합니다. 이 식물의 종류는 이 사진만으로는 말할 수 없으므로, 돌보는 방법은 여기서 정하지 않습니다.', []],
+      /* 7〜17: 入口用の返答（7, 8: シーン入口。9〜11: タグ0 木彫りの熊。12〜14: タグ1 観葉植物。15〜17: タグ2 障子）。
          写真（assets/demo/bear.jpg）に合わせ、確かなことだけを書く（年代・産地・由来は書かない） */
       ['この木彫りの熊は、何でできていますか？', 'What is this carved bear made of?', '这只木雕熊是用什么做的？', '이 나무 곰은 무엇으로 만들었나요?',
         'この熊は、木を彫って作った置き物です。北海道の民芸品として知られる品です。',
         'This bear is an ornament carved from wood. It is known as a Hokkaido folk craft.',
         '这只熊是用木头雕成的摆件。它作为北海道的民间工艺品而为人所知。',
-        '이 곰은 나무를 깎아 만든 장식품입니다. 홋카이도의 민예품으로 알려진 물건입니다.', [1, 2]],
+        '이 곰은 나무를 깎아 만든 장식품입니다. 홋카이도의 민예품으로 알려진 물건입니다.', [4, 1]],
       ['この木彫りの熊は、どう使われるものですか？', 'How is this carved bear used?', '这只木雕熊是怎么用的？', '이 나무 곰은 어떻게 쓰이는 물건인가요?',
         'この熊は、家に飾って眺める置き物として使われます。道具として使う品ではありません。',
         'This bear is used as an ornament to set out and look at. It is not a tool.',
         '这只熊是摆在家里观赏的摆件。它不是拿来用的工具。',
-        '이 곰은 집에 두고 보는 장식품으로 쓰입니다. 도구로 쓰는 물건이 아닙니다.', [1]],
+        '이 곰은 집에 두고 보는 장식품으로 쓰입니다. 도구로 쓰는 물건이 아닙니다.', [4, 1]],
       ['「木彫りの熊」は、どういうものですか？', 'What is a “carved wooden bear”?', '“木雕熊”是什么样的东西？', '‘나무 곰 조각’은 어떤 것인가요?',
         '木を彫って作った、熊の置き物です。北海道の民芸品として知られています。',
         'It is a bear ornament carved from wood. It is known as a Hokkaido folk craft.',
         '这是用木头雕成的熊摆件。作为北海道的民间工艺品而为人所知。',
-        '나무를 깎아 만든 곰 장식품입니다. 홋카이도의 민예품으로 알려져 있습니다.', [1, 2]],
+        '나무를 깎아 만든 곰 장식품입니다. 홋카이도의 민예품으로 알려져 있습니다.', [4, 1]],
       ['「木彫りの熊」は、どうやって作られるのですか？', 'How is a “carved wooden bear” made?', '“木雕熊”是怎么做出来的？', '‘나무 곰 조각’은 어떻게 만드나요?',
         '木を刻んで、熊の形を彫り出して作ります。刻み方の細かな手順は、この例示では決めません。',
         'It is made by cutting the shape of a bear out of wood. This example does not fix the exact steps of the carving.',
         '从木头上刻出熊的形状做成。具体的刻法，这个示例不作规定。',
-        '나무를 새겨 곰의 모양을 깎아 내어 만듭니다. 깎는 세부 순서는 이 예시에서 정하지 않습니다.', [1]],
-      ['「木彫りの熊」の前足の裏には、何がありますか？', 'What is on the underside of the front paw of the “carved wooden bear”?', '“木雕熊”的前爪底部有什么？', '‘나무 곰 조각’의 앞발 바닥에는 무엇이 있나요?',
-        'この熊の前足の裏には、ホクレンのマークが彫られています。熊を立てたままでは、目に入らない位置です。',
-        'The Hokuren mark is carved on the underside of this bear’s front paw. It is out of sight while the bear stands.',
-        '这只熊的前爪底部刻着北联的标志。熊立着的时候，看不到这个位置。',
-        '이 곰의 앞발 바닥에는 호쿠렌 마크가 새겨져 있습니다. 곰을 세워 둔 채로는 눈에 들어오지 않는 자리입니다.', [2]],
-      ['この熊の「ホクレンのマーク」は、どこにありますか？', 'Where is the “Hokuren mark” on this bear?', '这只熊的“北联的标志”在哪里？', '이 곰의 ‘호쿠렌 마크’는 어디에 있나요?',
-        'ホクレンのマークは、熊の前足の裏に彫られています。足の裏なので、熊を立てたままでは目に入りません。',
-        'The Hokuren mark is carved on the underside of the bear’s front paw. Because it is on the sole, it is out of sight while the bear stands.',
-        '北联的标志刻在熊的前爪底部。因为在爪子底下，熊立着的时候看不到。',
-        '호쿠렌 마크는 곰의 앞발 바닥에 새겨져 있습니다. 발바닥이라서, 곰을 세워 둔 채로는 눈에 들어오지 않습니다.', [2]],
-      ['「ホクレンのマーク」のホクレンとは、何ですか？', 'What is Hokuren, in the “Hokuren mark”?', '“北联的标志”里的北联是什么？', '‘호쿠렌 마크’의 호쿠렌은 무엇인가요?',
-        'ホクレンは、北海道の農協の連合会です。その名前のマークが、この熊に彫られています。',
-        'Hokuren is the federation of Hokkaido agricultural cooperatives. A mark with that name is carved on this bear.',
-        '北联是北海道农协的联合会。这只熊上刻着它的标志。',
-        '호쿠렌은 홋카이도 농협의 연합회입니다. 그 이름의 마크가 이 곰에 새겨져 있습니다.', [2]],
-      ['「ホクレンのマーク」は、何を表しているのですか？', 'What does the “Hokuren mark” stand for?', '“北联的标志”代表什么？', '‘호쿠렌 마크’는 무엇을 나타내나요?',
-        'マークが何を表すのかは、この熊だけでは言えません。分かっているのは、前足の裏にホクレンのマークが彫られていることです。',
-        'What the mark stands for cannot be told from this bear alone. What is known is that the Hokuren mark is carved on the underside of a front paw.',
-        '这个标志代表什么，仅凭这只熊无法断定。能确定的是，前爪底部刻着北联的标志。',
-        '마크가 무엇을 나타내는지는 이 곰만으로는 말할 수 없습니다. 알 수 있는 것은 앞발 바닥에 호쿠렌 마크가 새겨져 있다는 점입니다.', [2]],
+        '나무를 새겨 곰의 모양을 깎아 내어 만듭니다. 깎는 세부 순서는 이 예시에서 정하지 않습니다.', [4]],
+      ['「木彫りの熊」の毛並みは、どう表されていますか？', 'How is the fur of the “carved wooden bear” shown?', '“木雕熊”的毛是怎么表现的？', '‘나무 곰 조각’의 털은 어떻게 표현되어 있나요?',
+        '体の毛並みは、木に入れた細かい刻み目で表されています。どの道具で刻んだかは、この写真だけでは言えません。',
+        'The fur is carved as small notches in the wood. Which tools were used cannot be told from this photo alone.',
+        '身上的毛是用刻在木头上的细小刻痕表现的。用什么工具刻的，仅凭这张照片无法断定。',
+        '몸의 털은 나무에 낸 잔 칼자국으로 표현되어 있습니다. 어떤 도구로 깎았는지는 이 사진만으로는 말할 수 없습니다.', [4]],
+      ['「観葉植物」は、どういうものですか？', 'What is a “houseplant”?', '“观叶植物”是什么样的东西？', '‘관엽식물’은 어떤 것인가요?',
+        '葉を眺めて楽しむために、室内に置く植物です。この植物がどの種類かは、この写真だけでは言えません。',
+        'It is a plant kept indoors to enjoy its leaves. Which kind this plant is cannot be told from this photo alone.',
+        '是为了欣赏叶子而放在室内的植物。这株植物是哪一种，仅凭这张照片无法断定。',
+        '잎을 보며 즐기기 위해 실내에 두는 식물입니다. 이 식물이 어떤 종류인지는 이 사진만으로는 말할 수 없습니다.', [1]],
+      ['「観葉植物」の葉は、どんな形ですか？', 'What shape are the leaves of the “houseplant”?', '“观叶植物”的叶子是什么形状？', '‘관엽식물’의 잎은 어떤 모양인가요?',
+        'ハート形に近い葉が、たくさんついています。葉の形だけで種類を決めることは、ここではしません。',
+        'It has many leaves of a roughly heart-like shape. This example does not decide the kind of plant from the leaf shape alone.',
+        '上面有很多接近心形的叶子。这里不只凭叶子的形状来断定品种。',
+        '하트 모양에 가까운 잎이 많이 달려 있습니다. 잎 모양만으로 종류를 정하는 것은 여기서는 하지 않습니다.', [1]],
+      ['「観葉植物」の種類は、何ですか？', 'What kind of plant is the “houseplant”?', '“观叶植物”是什么品种？', '‘관엽식물’의 종류는 무엇인가요?',
+        '種類は、この写真だけでは言えません。似た形の葉を持つ植物はいくつもある、とされます。',
+        'The kind cannot be told from this photo alone. Many plants are said to have leaves of a similar shape.',
+        '品种仅凭这张照片无法断定。一般认为，叶子形状相似的植物有好几种。',
+        '종류는 이 사진만으로는 말할 수 없습니다. 비슷한 모양의 잎을 가진 식물은 여러 가지가 있다고 합니다.', [1]],
       ['後ろの「障子」は、どういうものですか？', 'What is the “shoji screen” behind the bear?', '后面的“障子纸门”是什么样的东西？', '뒤쪽의 ‘쇼지 문’은 어떤 것인가요?',
         '障子は、木の格子に紙を貼った建具です。部屋と外の間や、部屋どうしの仕切りに使われます。',
         'A shoji is a fitting made of paper on a wooden lattice. It is used between a room and the outside, or between rooms.',
@@ -463,6 +466,12 @@
         'Most shoji are sliding panels, opened and closed by moving them sideways. They run along a groove in the sill.',
         '大多数障子纸门是横向推拉开关的拉门。沿着门槛上的槽移动。',
         '대부분의 쇼지 문은 옆으로 밀어서 여닫는 미닫이입니다. 문지방의 홈을 따라 움직입니다.', [1]],
+      // 18: 熊（4・8 の続き）。入口の添字（7〜17）を崩さないよう末尾に置く
+      ['小さい木彫りの熊は、家でどう飾られるのですか？', 'How is a small carved bear displayed at home?', '小的木雕熊在家里怎么摆设？', '작은 나무 곰은 집에서 어떻게 장식하나요?',
+        '棚などに置いて眺める置き物として飾られます。置き方に決まりがあるかどうかは、この例示では決めません。',
+        'It is displayed as an ornament to look at, for example on a shelf. This example does not say whether there is a fixed way to set it.',
+        '它作为观赏的摆件，摆在架子等地方。有没有固定的摆法，这个示例不作规定。',
+        '선반 같은 곳에 두고 보는 장식품으로 장식합니다. 두는 방식에 정해진 규칙이 있는지는 이 예시에서 정하지 않습니다.', []],
     ]),
     tea: packSubject(LQ(
       'この抹茶は、どうやって点てるのですか？',
@@ -1135,6 +1144,47 @@
     };
   }
 
+  /* 深掘りの候補が、それまでに聞いた質問を外して0件になったときに補う、まだ聞いていない用意した質問。
+     聞いた質問の行から next を辿って届く行を近い順に、それでも無ければ見本の入口の行（シーン・タグ）を使う。
+     asked: それまでに聞いた質問の文（どの言語でもよい）。isAsked(chip): 質問シート側の照合（任意。無ければ文の一致） */
+  function demoUnaskedChips(subjectId, asked, isAsked, limit) {
+    var row = Object.prototype.hasOwnProperty.call(SAMPLE_SUBJECTS, subjectId) ? SAMPLE_SUBJECTS[subjectId] : null;
+    if (!row) return [];
+    var max = limit || 2;
+    var list = (asked || []).map(String);
+    var askedChip = typeof isAsked === 'function' ? isAsked : function (chip) {
+      return list.some(function (q) { return sameQ(chip.q, q) || sameQ(chip.q_ja, q) || sameQ(chip.q_zh, q) || sameQ(chip.q_ko, q); });
+    };
+    var replies = row.replies;
+    var order = [];
+    var seen = {};
+    var queue = [];
+    replies.forEach(function (reply, i) {
+      if (list.some(function (q) { return replyMatches(reply, q); })) { seen[i] = true; queue.push(i); }
+    });
+    while (queue.length) {
+      var at = queue.shift();
+      (replies[at].next || []).forEach(function (i) {
+        if (seen[i] || !replies[i]) return;
+        seen[i] = true;
+        order.push(i);
+        queue.push(i);
+      });
+    }
+    if (hasDemoEntries(subjectId)) {
+      ENTRY_SCENE.concat.apply(ENTRY_SCENE, ENTRY_TAG).forEach(function (i) {
+        if (!seen[i] && replies[i]) { seen[i] = true; order.push(i); }
+      });
+    }
+    var out = [];
+    order.forEach(function (i) {
+      if (out.length >= max) return;
+      var chip = chipOf(replies[i]);
+      if (!askedChip(chip)) out.push(chip);
+    });
+    return out;
+  }
+
   function missAnswer() {
     return {
       answer: DEMO_MISS.en,
@@ -1286,6 +1336,7 @@
     demoEntryChips: demoEntryChips,
     demoTagEntry: demoTagEntry,
     demoTagCount: demoTagCount,
+    demoUnaskedChips: demoUnaskedChips,
     sampleHooks: sampleHooks,
     shiftLabelOffButton: shiftLabelOffButton,
     SAMPLE_IDS: SAMPLE_IDS.slice(),
