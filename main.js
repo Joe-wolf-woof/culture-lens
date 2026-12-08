@@ -5,7 +5,7 @@
  * 出力: 字幕 + Three.js 空間タグピン
  */
 import * as THREE from 'three';
-import { extendedTranslate, getApiKey, setApiKey, hasApiKey, pickDemoSample } from './engine/translate-engine.js?v=20261208-3';
+import { extendedTranslate, getApiKey, setApiKey, hasApiKey, pickDemoSample } from './engine/translate-engine.js?v=20261208-4';
 
 const $ = (id) => document.getElementById(id);
 const video = $('camera');
@@ -530,23 +530,48 @@ function subtitleClearY(halfH) {
 }
 // 右端の判定と収め先はステージ全体ではなく、写真の表示矩形（レターボックスを除く）。
 // カメラ（cover）でも写真（contain）でも同じ矩形を使う。
+// タグの任意項目 label_pos（'above' | 'below' | 'left' | 'right'）。それ以外・無しは null（従来どおり上）
+const LABEL_POSITIONS = ['above', 'below', 'left', 'right'];
+function tagLabelPos(tag) {
+  const p = tag && typeof tag === 'object' ? tag.label_pos : null;
+  return LABEL_POSITIONS.indexOf(p) >= 0 ? p : null;
+}
+// place.labelPos でラベルの向きを指定できる（無ければ従来どおり上。右寄りの点は左へ寄せる）。
+// 'below' は点の下（間隔は上と同じ画面 px）、'left' / 'right' は点の左右で縦は点と同じ高さ。
+// 指定の向きで写真や字幕の帯に入らないときは反対側へ回し、そのあと従来の収め処理で矩形内に収める。
+// subtitleClearY 以外は DOM に依存しない（test/pin-label-pos.test.mjs がソースから取り出して検査する）。
 function labelOffset(place, labelHalfW, labelHalfH) {
   const { ax, ay, halfW, halfH, photoLeft, photoRight, photoTop, photoBottom, photoU, stageW, stageH } = place;
+  const pos = LABEL_POSITIONS.indexOf(place.labelPos) >= 0 ? place.labelPos : 'above';
   const marginX = (8 / (stageW || 1)) * 2 * halfW;
   const marginY = (8 / (stageH || 1)) * 2 * halfH;
   // 点とラベルの間。ステージの大きさに依らず画面上で約16px（輪の半径＋少し）。
   const gap = (16 / (stageH || 1)) * 2 * halfH;
   const minX = photoLeft + marginX + labelHalfW;
   const maxX = photoRight - marginX - labelHalfW;
-  const nearRight = photoU > 0.62;
-  const overflowsRight = ax + labelHalfW > photoRight - marginX;
-  let centerX = (nearRight || overflowsRight) ? ax - labelHalfW - gap : ax;
+  let centerX;
+  if (pos === 'left' || pos === 'right') {
+    const toRight = ax + gap + labelHalfW;
+    const toLeft = ax - gap - labelHalfW;
+    if (pos === 'right') centerX = (toRight + labelHalfW > photoRight - marginX && toLeft - labelHalfW >= photoLeft + marginX) ? toLeft : toRight;
+    else centerX = (toLeft - labelHalfW < photoLeft + marginX && toRight + labelHalfW <= photoRight - marginX) ? toRight : toLeft;
+  } else {
+    const nearRight = photoU > 0.62;
+    const overflowsRight = ax + labelHalfW > photoRight - marginX;
+    centerX = (nearRight || overflowsRight) ? ax - labelHalfW - gap : ax;
+  }
   if (minX <= maxX) centerX = Math.min(maxX, Math.max(minX, centerX));
   else centerX = (photoLeft + photoRight) / 2;
   const bandTop = subtitleClearY(halfH);
   const minY = Math.max(photoBottom + marginY + labelHalfH, bandTop + labelHalfH);
   const maxY = photoTop - marginY - labelHalfH;
   let centerY = ay + labelHalfH + gap;
+  if (pos === 'left' || pos === 'right') centerY = ay;
+  else if (pos === 'below') {
+    centerY = ay - labelHalfH - gap;
+    // 下に入らない（写真の下端・字幕の帯にかかる）ときは上へ回す
+    if (centerY < minY && ay + labelHalfH + gap <= maxY) centerY = ay + labelHalfH + gap;
+  }
   if (centerY - labelHalfH < bandTop) centerY = bandTop + labelHalfH;
   if (minY <= maxY) centerY = Math.min(maxY, Math.max(minY, centerY));
   else centerY = Number.isFinite(maxY) ? maxY : ay;
@@ -558,24 +583,25 @@ function labelOffset(place, labelHalfW, labelHalfH) {
    （test/pin-label-size.test.mjs がソースから取り出して検査する）。 */
 function pinLabelSpec() {
   return {
-    fontPx: 16,      // 文字（太字）の大きさ。入りきらないときだけ縮める
-    minFontPx: 14,   // 縮めてもこれより小さくしない
-    lineH: 20,       // 1行の高さ
-    padX: 8,         // 板の左の余白
-    padR: 10,        // 板の右の余白
-    padY: 5,         // 板の上下の余白
-    badge: 24,       // 番号の丸の直径
-    badgeFontPx: 15,
-    badgeGap: 7,     // 丸と文字の間
-    textMax: 232,    // 文字の最大幅。超えたら2行、まだ収まらなければ …
-    radius: 8,       // 板の角丸
-    border: 1.5,     // 板の明るい縁取り
+    // 2026-12-08 JOE: 16px では写真の料理や熊を隠すので 12px に。1行の板の面積は以前（16px）の約6割
+    fontPx: 12,      // 文字（太字）の大きさ。入りきらないときだけ縮める
+    minFontPx: 11,   // 縮めてもこれより小さくしない
+    lineH: 15,       // 1行の高さ
+    padX: 6,         // 板の左の余白
+    padR: 9,         // 板の右の余白
+    padY: 4,         // 板の上下の余白
+    badge: 18,       // 番号の丸の直径
+    badgeFontPx: 11,
+    badgeGap: 6,     // 丸と文字の間
+    textMax: 174,    // 文字の最大幅（以前の 232 を 12/16 倍）。超えたら2行、まだ収まらなければ …
+    radius: 6,       // 板の角丸
+    border: 1,       // 板の明るい縁取り
     dotPx: 7,        // ピンの点の半径
     haloPx: 14,      // ピンの輪の半径
     texScale: 2,     // テクスチャは CSS px の2倍で描く（setPixelRatio の上限と揃える）
   };
 }
-// 文字幅（CSS px、16px のとき）の配列から、板の大きさ（CSS px）を返す
+// 文字幅（CSS px、fontPx のとき）の配列から、板の大きさ（CSS px）を返す
 function pinLabelBoxPx(lineWidths) {
   const s = pinLabelSpec();
   const widths = (lineWidths && lineWidths.length ? lineWidths : [0]).slice(0, 2);
@@ -587,7 +613,7 @@ function pinLabelBoxPx(lineWidths) {
     lines,
   };
 }
-// 板（16px 基準の CSS px）を、収める矩形に合わせた画面上の大きさにする。
+// 板（fontPx 基準の CSS px）を、収める矩形に合わせた画面上の大きさにする。
 // availW / availH: 写真の表示矩形（字幕の帯を除く）から余白を引いた幅と高さ（CSS px）。
 // crowdH: すべてのラベルを縦に積んだ高さ（CSS px、間隔込み）。availH を超えると少し縮める。
 // 縮めても文字は minFontPx 未満にしない。stageH と halfH から世界座標の大きさも返す。
@@ -727,7 +753,7 @@ function syncAnchorLayout(item) {
   if (minAy <= maxAy) ay = Math.min(maxAy, Math.max(minAy, ay));
   else if (Number.isFinite(maxAy)) ay = maxAy;
   item.anchor.position.set(ax, ay, 0);
-  // ラベルの板：16px 基準の CSS px（テクスチャと同じ寸法）を、写真の表示矩形に収まる範囲で画面に出す
+  // ラベルの板：fontPx 基準の CSS px（テクスチャと同じ寸法）を、写真の表示矩形に収まる範囲で画面に出す
   const edgePx = 8;
   const boardH = item.labelBoxH || pinLabelBoxPx([0]).h;
   const boardW = item.labelBoxW || boardH * (item.labelAspect || 5);
@@ -749,28 +775,33 @@ function syncAnchorLayout(item) {
     item.labelW = w;
     item.labelH = h;
   }
-  const shifted = { ...place, ax, ay };
+  const shifted = { ...place, ax, ay, labelPos: tagLabelPos(item.tag) };
   const { labelX, labelDy } = labelOffset(shifted, w / 2, h / 2);
-  item.labelX = labelX;
   item.label.position.set(labelX, labelDy, 0);
-  const lineY = labelDy - Math.sign(labelDy || 1) * (h / 2);
-  item.lineTopY = lineY;
-  item.line.geometry.setFromPoints([
-    new THREE.Vector3(0, item.lineStartY || 0.07, 0),
-    new THREE.Vector3(labelX, lineY, 0),
-  ]);
+  refreshLabelLine(item);
 }
+// 点からラベルへの線。ラベルが点の上下にあれば点の上端／下端から板の下端／上端へ、
+// 点の横（板の縦の範囲に点がある）なら点の左右の端から板の近い側の辺へ引く。
 function refreshLabelLine(item) {
   const labelDy = item.label.position.y;
   const labelX = item.label.position.x;
   const h = item.labelH || 0;
-  const lineY = labelDy - Math.sign(labelDy || 1) * (h / 2);
-  item.lineTopY = lineY;
+  const w = item.labelW || 0;
+  const r = item.lineStartY || 0.07;
+  let start;
+  let end;
+  if (Math.abs(labelDy) < h / 2 && Math.abs(labelX) > w / 2) {
+    const sx = Math.sign(labelX);
+    start = new THREE.Vector3(sx * r, 0, 0);
+    end = new THREE.Vector3(labelX - sx * (w / 2), labelDy, 0);
+  } else {
+    const sy = Math.sign(labelDy || 1);
+    start = new THREE.Vector3(0, sy * r, 0);
+    end = new THREE.Vector3(labelX, labelDy - sy * (h / 2), 0);
+  }
+  item.lineTopY = end.y;
   item.labelX = labelX;
-  item.line.geometry.setFromPoints([
-    new THREE.Vector3(0, item.lineStartY || 0.07, 0),
-    new THREE.Vector3(labelX, lineY, 0),
-  ]);
+  item.line.geometry.setFromPoints([start, end]);
 }
 function separatePlacedLabels(list) {
   const boot = window.CultureLensUiBoot;
@@ -800,7 +831,7 @@ function separatePlacedLabels(list) {
     refreshLabelLine(it);
   });
 }
-// すべてのラベルを縦に積んだときの高さ（CSS px、16px 基準）。写真の高さを超えるなら板を少し縮める。
+// すべてのラベルを縦に積んだときの高さ（CSS px、fontPx 基準）。写真の高さを超えるなら板を少し縮める。
 let labelCrowdPx = 0;
 function updateLabelCrowd(list) {
   const gapPx = 12;

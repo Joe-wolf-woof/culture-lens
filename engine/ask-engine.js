@@ -363,27 +363,29 @@
     '데모에서는 준비한 질문에만 답할 수 있습니다.'
   );
   var SAMPLE_SUBJECTS = {
+    /* 最初の問いと続く問い（0〜2）は字幕（木彫りの熊・前足の裏のホクレンのマーク・障子）に合わせる。
+       年代・産地など写真から分からない話は書かない（test/ask-engine.test.js で確かめる） */
     bear: packSubject(LQ(
-      'この木彫りの熊は、いつ頃、どこで作られ始めたのですか？',
-      'When and where did carved bears like this one begin to be made?',
-      '这只木雕熊，大约是什么时候、在哪里开始做的？',
-      '이 나무 곰은 언제쯤, 어디에서 만들기 시작했나요?'
+      'この木彫りの熊の前足の裏には、何が彫られていますか？',
+      'What is carved on the underside of this carved bear’s front paw?',
+      '这只木雕熊的前爪底部刻着什么？',
+      '이 나무 곰의 앞발 바닥에는 무엇이 새겨져 있나요?'
     ), [
-      ['この木彫りの熊は、いつ頃、どこで作られ始めたのですか？', 'When and where did carved bears like this one begin to be made?', '这只木雕熊，大约是什么时候、在哪里开始做的？', '이 나무 곰은 언제쯤, 어디에서 만들기 시작했나요?',
-        '木彫り熊の土産は、1920年代の北海道・八雲町が始まりの一つとされます。「始まりの一つ」なので、八雲だけが始まりだとは言い切れません。',
-        'Carved-bear souvenirs are said to have one of their starting points in the town of Yakumo, Hokkaido, in the 1920s. Since Yakumo is called one of the starting points, it cannot be said to be the only one.',
-        '木雕熊伴手礼，一般认为1920年代的北海道八云町是起源地之一。既然说是“之一”，就不能断定只有八云是起源。',
-        '나무 곰 기념품은 1920년대 홋카이도의 야쿠모 마을이 시작된 곳 가운데 하나로 알려져 있습니다. ‘가운데 하나’이므로, 야쿠모만이 시작이었다고는 단정하기 어렵습니다.', [1, 2]],
-      ['八雲の木彫り熊は、だれが彫ったのですか？', 'Who is said to have carved the Yakumo bear?', '据说是谁雕了八云的木雕熊？', '야쿠모의 나무 곰은 누가 깎았다고 하나요?',
-        '彫った人は、八雲の農家の人たちだった、とされます。名前の残る特定の一人、という例ではありません。',
-        'The carvers are said to have been farming households in Yakumo. This example is not one named person.',
-        '据说雕刻的是八云的农家，而不是留下名字的某一个人。',
-        '깎은 사람은 야쿠모의 농가 사람들이었다고 합니다. 이름이 남은 한 사람의 예는 아닙니다.', [3, 4]],
-      ['この熊は、なぜ土産として出回ったのですか？', 'Why is this bear thought to have circulated as a souvenir?', '这种熊为什么被看成伴手礼？', '이 곰은 왜 기념품으로 퍼졌다고 하나요?',
-        '手のひらに乗る大きさなので、旅の記念に持ち帰りやすかった、と考えられています。',
-        'It is thought to have traveled well as a keepsake because it fits in the hand.',
-        '一般认为，因为它能放在手心，所以容易当作旅途纪念带走。',
-        '손바닥에 올라가는 크기라, 여행의 기념으로 가져가기 쉬웠다고 여겨집니다.', [5, 6]],
+      ['この木彫りの熊の前足の裏には、何が彫られていますか？', 'What is carved on the underside of this carved bear’s front paw?', '这只木雕熊的前爪底部刻着什么？', '이 나무 곰의 앞발 바닥에는 무엇이 새겨져 있나요?',
+        'この熊の前足の裏には、ホクレンのマークが彫られています。足の裏なので、熊を立てたままでは目に入りません。',
+        'The Hokuren mark is carved on the underside of this bear’s front paw. Because it is on the sole, it is out of sight while the bear stands.',
+        '这只熊的前爪底部刻着北联的标志。因为在爪子底下，熊立着的时候看不到。',
+        '이 곰의 앞발 바닥에는 호쿠렌 마크가 새겨져 있습니다. 발바닥이라서, 곰을 세워 둔 채로는 눈에 들어오지 않습니다.', [1, 2]],
+      ['この熊に彫られた「ホクレン」とは、何ですか？', 'What is the “Hokuren” carved on this bear?', '这只熊上刻的“北联”是什么？', '이 곰에 새겨진 ‘호쿠렌’은 무엇인가요?',
+        'ホクレンは、北海道の農協の連合会です。マークが何を表すのかは、この熊だけでは言えません。',
+        'Hokuren is the federation of Hokkaido agricultural cooperatives. What the mark stands for cannot be told from this bear alone.',
+        '北联是北海道农协的联合会。这个标志代表什么，仅凭这只熊无法断定。',
+        '호쿠렌은 홋카이도 농협의 연합회입니다. 마크가 무엇을 나타내는지는 이 곰만으로는 말할 수 없습니다.', [3, 4]],
+      ['この熊の後ろに見えるのは、何ですか？', 'What is behind this bear?', '这只熊后面看到的是什么？', '이 곰 뒤로 보이는 것은 무엇인가요?',
+        '熊の後ろに見えるのは障子です。木の格子に紙を貼った建具です。',
+        'Behind the bear is a shoji screen. It is a fitting made of paper on a wooden lattice.',
+        '熊后面看到的是障子纸门。是在木格上糊纸做成的门窗。',
+        '곰 뒤로 보이는 것은 쇼지 문입니다. 나무 격자에 종이를 바른 문입니다.', [5, 6]],
       ['この熊のホクレンのマークは、どこに彫られていますか？', 'Where on this bear is the Hokuren mark carved?', '这只熊身上的北联标志刻在哪里？', '이 곰의 호쿠렌 마크는 어디에 새겨져 있나요?',
         '前足の裏に彫られています。熊を持ち上げて、足の裏を見ると分かる位置です。',
         'It is carved on the underside of a front paw. You find it by lifting the bear and looking at the sole of the paw.',

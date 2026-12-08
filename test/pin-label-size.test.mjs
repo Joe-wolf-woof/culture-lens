@@ -60,9 +60,10 @@ const LINES = [
 
 for (const st of STAGES) {
   for (const ln of LINES) {
-    test(`${st.name}・${ln.name}: 文字は画面上 15 CSS px 以上`, () => {
+    test(`${st.name}・${ln.name}: 文字は画面上 11 CSS px 以上（短い1行は 12px のまま）`, () => {
       const { box, size } = onStage(st.w, st.h, ln.widths);
-      assert.ok(size.fontPx >= 15, `fontPx=${size.fontPx}`);
+      assert.ok(size.fontPx >= 11, `fontPx=${size.fontPx}`);
+      if (ln.name === '短い1行') assert.equal(size.fontPx, 12);
       // 世界座標の板の高さを画面 px に戻しても同じ（ステージの縦横比に依らない）
       const backToPx = size.h / ((2 * HALF_H) / st.h);
       assert.ok(Math.abs(backToPx - box.h * size.scale) < 1e-9);
@@ -73,8 +74,10 @@ for (const st of STAGES) {
   }
 }
 
-test('文字の大きさは太字で 16px（テクスチャの基準）', () => {
-  assert.equal(spec.fontPx, 16);
+test('文字の大きさは太字で 12px（テクスチャの基準）。テクスチャは2倍で描く', () => {
+  assert.equal(spec.fontPx, 12);
+  assert.equal(spec.minFontPx, 11);
+  assert.equal(spec.texScale, 2);
   assert.match(mainSrc, /const LABEL_FONT = 'bold ' \+ pinLabelSpec\(\)\.fontPx \+ 'px/);
 });
 
@@ -91,14 +94,34 @@ test('板の余白は詰めてある（1行の板の高さは文字の2.2倍以�
   assert.equal(box.w, spec.padX + spec.badge + spec.badgeGap + 100 + spec.padR);
 });
 
-test('入りきらないときは縮めるが、文字は 14 CSS px を下回らない', () => {
+test('入りきらないときは縮めるが、文字は 11 CSS px を下回らない', () => {
   const box = pinLabelBoxPx([spec.textMax, spec.textMax]);
-  const tight = pinLabelScreenSize({ boardW: box.w, boardH: box.h, availW: box.w * 0.92, availH: 400, stageH: 300, halfH: HALF_H });
-  assert.ok(tight.fontPx < 16 && tight.fontPx >= 14, `fontPx=${tight.fontPx}`);
+  const tight = pinLabelScreenSize({ boardW: box.w, boardH: box.h, availW: box.w * 0.95, availH: 400, stageH: 300, halfH: HALF_H });
+  assert.ok(tight.fontPx < 12 && tight.fontPx >= 11, `fontPx=${tight.fontPx}`);
   const tiny = pinLabelScreenSize({ boardW: box.w, boardH: box.h, availW: 60, availH: 30, crowdH: 900, stageH: 100, halfH: HALF_H });
-  assert.equal(tiny.fontPx, 14);
-  const crowded = pinLabelScreenSize({ boardW: 100, boardH: 32, availW: 300, availH: 100, crowdH: 200, stageH: 200, halfH: HALF_H });
-  assert.equal(crowded.fontPx, 14);
+  assert.equal(tiny.fontPx, 11);
+  const crowded = pinLabelScreenSize({ boardW: 100, boardH: 26, availW: 300, availH: 100, crowdH: 200, stageH: 200, halfH: HALF_H });
+  assert.equal(crowded.fontPx, 11);
+});
+
+/* 2026-12-08 JOE: 16px のラベルは写真の料理や熊を隠していた。1行の板の面積を以前の約6割にする。
+   短い日本語（全角2文字。太字の全角は約 1em なので 2em と見なす）で比べる。
+   以前の寸法: 16px・padX 8・padR 10・padY 5・丸 24・丸と文字の間 7・行の高さ 20。 */
+test('1行ラベルの板の面積は以前（16px）の約6割（天丼・タレ・障子）。点と輪は小さくしない', () => {
+  const OLD = { fontPx: 16, padX: 8, padR: 10, padY: 5, badge: 24, badgeGap: 7, lineH: 20 };
+  const oldBox = (textW) => ({
+    w: OLD.padX + OLD.badge + OLD.badgeGap + textW + OLD.padR,
+    h: Math.max(OLD.badge, OLD.lineH) + OLD.padY * 2,
+  });
+  for (const text of ['天丼', 'タレ', '障子']) {
+    const chars = Array.from(text).length;
+    const before = oldBox(chars * OLD.fontPx);
+    const after = pinLabelBoxPx([chars * spec.fontPx]);
+    const ratio = (after.w * after.h) / (before.w * before.h);
+    assert.ok(ratio >= 0.55 && ratio <= 0.65, `${text}: ${before.w}x${before.h} -> ${after.w}x${after.h} (${ratio.toFixed(3)})`);
+  }
+  assert.equal(spec.dotPx, 7);
+  assert.equal(spec.haloPx, 14);
 });
 
 test('点・輪・番号の丸は画面 px で以前より大きい', () => {
@@ -106,8 +129,9 @@ test('点・輪・番号の丸は画面 px で以前より大きい', () => {
   const wpp285 = (2 * HALF_H) / 285;
   assert.ok(spec.dotPx > 0.045 / wpp285 * 2);
   assert.ok(spec.haloPx > 0.085 / wpp285 * 2);
-  assert.ok(spec.badge >= 22);
-  assert.ok(spec.badgeFontPx >= 14);
+  // 番号の丸は 12px の文字に合わせて縮めた（以前は直径 24・数字 15px）が、文字よりは大きい
+  assert.ok(spec.badge >= 18 && spec.badge > spec.fontPx);
+  assert.ok(spec.badgeFontPx >= 11);
 });
 
 test('renderer は devicePixelRatio（上限2）で描き、canvas の CSS の大きさは変えない', () => {

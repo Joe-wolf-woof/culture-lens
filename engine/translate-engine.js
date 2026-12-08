@@ -193,6 +193,9 @@ export const MOCK_RESULT = {
     {
       title: 'Hokuren mark', title_ja: 'ホクレンのマーク', title_zh: '北联的标志', title_ko: '호쿠렌 마크',
       ...BEAR_TAG_POS.hokuren,
+      // ラベルを点の右（前足の横）に出す。上だと熊の胴を隠して前足から離れ、下は字幕の帯に入って上へ回されるため
+      // （2026-12-08 412×549 のスクショで確認）。main.js の labelOffset を参照
+      label_pos: 'right',
       description: 'The Hokuren mark is carved on the underside of the bear’s front paw.',
       description_ja: '熊の前足の裏に、ホクレンのマークが彫られている。',
       description_zh: '熊的前爪底部刻着北联的标志。',
@@ -220,10 +223,11 @@ export const MOCK_RESULT = {
   cultural_gap_ja: 'ホクレンのマークは前足の裏にあるので、熊を立てたままでは見えない。持ち上げて裏を見ると分かる。',
   cultural_gap_zh: '北联的标志在前爪底部，熊立着的时候看不到。要拿起来看底部才知道。',
   cultural_gap_ko: '호쿠렌 마크는 앞발 바닥에 있어서, 곰을 세워 둔 채로는 보이지 않는다. 들어 올려 바닥을 봐야 알 수 있다.',
-  curiosity_hook: 'When and where did carved bears like this one begin to be made?',
-  curiosity_hook_ja: 'この木彫りの熊は、いつ頃、どこで作られ始めたのですか？',
-  curiosity_hook_zh: '这只木雕熊，大约是什么时候、在哪里开始做的？',
-  curiosity_hook_ko: '이 나무 곰은 언제쯤, 어디에서 만들기 시작했나요?',
+  // 字幕（木彫りの熊・前足の裏のホクレンのマーク・障子）に合わせた問い。年代・産地は聞かない
+  curiosity_hook: 'What is carved on the underside of this carved bear’s front paw?',
+  curiosity_hook_ja: 'この木彫りの熊の前足の裏には、何が彫られていますか？',
+  curiosity_hook_zh: '这只木雕熊的前爪底部刻着什么？',
+  curiosity_hook_ko: '이 나무 곰의 앞발 바닥에는 무엇이 새겨져 있나요?',
   source: 'mock',
 };
 

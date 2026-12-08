@@ -86,7 +86,7 @@ test('zh and ko fall back to English answers', () => {
 
 test('every demo sample hook stays on that subject in ja and en', () => {
   const mark = {
-    bear: { ja: /熊|八雲/, en: /bear|Yakumo/i },
+    bear: { ja: /熊/, en: /bear/i },
     tea: { ja: /茶/, en: /tea|matcha/i },
     sushi: { ja: /寿司/, en: /sushi/i },
     shrine: { ja: /神社|鳥居/, en: /shrine|torii/i },
@@ -231,4 +231,50 @@ test('the three limit messages match the approved wording', () => {
   assert.match(copy.t('ja', 'notice_proxy'), /中継/);
   assert.match(copy.t('ja', 'notice_proxy'), /保存しません/);
   assert.match(copy.t('en', 'notice_direct'), /not saved on this device/);
+});
+
+/* 2026-12-08 JOE: 熊の最初の問いと続く問いは字幕（木彫りの熊・前足の裏のホクレンのマーク・障子）に合わせる。
+   以前の由来の問い（いつ頃・どこで作られ始めたか、八雲の農家、土産として出回った理由）は写真から分からないので外した。 */
+test('bear hook asks what is carved on the front paw (Hokuren mark), and no bear question mentions Yakumo, origins, or souvenirs', async () => {
+  const hooks = engine.sampleHooks('bear');
+  assert.equal(hooks.ja, 'この木彫りの熊の前足の裏には、何が彫られていますか？');
+  assert.match(hooks.en, /front paw/i);
+  assert.match(hooks.zh, /前爪底部/);
+  assert.match(hooks.ko, /앞발 바닥/);
+  // フックへの答えは4言語ともホクレンのマーク
+  const first = engine.demoAnswer(hooks.ja, 1, 'bear');
+  assert.match(first.answer_ja, /前足の裏.*ホクレンのマーク/);
+  assert.match(first.answer, /Hokuren mark/);
+  assert.match(first.answer_zh, /北联的标志/);
+  assert.match(first.answer_ko, /호쿠렌 마크/);
+  for (const lang of ['en', 'zh', 'ko']) assert.equal(engine.demoAnswer(hooks[lang], 1, 'bear').answer_ja, first.answer_ja, lang);
+  // translate-engine の MOCK_RESULT の curiosity_hook と同じ問い
+  const { MOCK_RESULT } = await import('../engine/translate-engine.js');
+  assert.equal(MOCK_RESULT.curiosity_hook_ja, hooks.ja);
+  assert.equal(MOCK_RESULT.curiosity_hook, hooks.en);
+  assert.equal(MOCK_RESULT.curiosity_hook_zh, hooks.zh);
+  assert.equal(MOCK_RESULT.curiosity_hook_ko, hooks.ko);
+  const NG = /八雲|八云|야쿠모|Yakumo|由来|起源|유래|기원|origin|土産|souvenir|伴手礼|纪念品|기념품|1920|いつ頃|作られ始め/i;
+  // フック・シーン入口・タグ入口から辿れる熊の問いと答えをすべて集める
+  const start = [hooks.ja, ...engine.demoEntryChips('bear', 'scene').map((c) => c.q_ja)];
+  for (let i = 0; i < 3; i++) {
+    const entry = engine.demoTagEntry('bear', i);
+    if (entry) start.push(entry.first.q_ja, ...entry.follow.map((c) => c.q_ja));
+  }
+  const seen = new Set();
+  const queue = [...start];
+  while (queue.length) {
+    const q = queue.shift();
+    if (seen.has(q)) continue;
+    seen.add(q);
+    const row = engine.demoAnswer(q, 1, 'bear');
+    assert.notEqual(row.demo_miss, true, q);
+    const texts = [q, row.answer, row.answer_ja, row.answer_zh, row.answer_ko];
+    for (const c of row.next_questions) {
+      texts.push(c.q, c.q_ja, c.q_zh, c.q_ko);
+      queue.push(c.q_ja);
+    }
+    for (const t of [...texts, hooks.en, hooks.zh, hooks.ko]) assert.doesNotMatch(String(t), NG, q + ' -> ' + t);
+  }
+  assert.ok(seen.size >= 7, 'seen=' + seen.size);
 });
