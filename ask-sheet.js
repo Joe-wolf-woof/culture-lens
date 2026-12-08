@@ -1535,7 +1535,7 @@
     else if (p && p.hasStream && p.hasStream() && p.captureLive) frame = p.captureLive();
     var prompt = transcript;
     try {
-      var mod = await import('./engine/translate-engine.js?v=20261208-2');
+      var mod = await import('./engine/translate-engine.js?v=20261208-3');
       if (mod && mod.buildPrompt) prompt = mod.buildPrompt(transcript, lang());
     } catch (e) { /* プロンプトが取れなければ質問文だけを送る */ }
     var parts = [{ text: prompt }];

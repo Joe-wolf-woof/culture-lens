@@ -13,7 +13,7 @@
   },
   "facility_id": "demo-tempura-01",
   "pack_format_version": 1,
-  "pack_version": 16,
+  "pack_version": 17,
   "published_at": "2026-11-26T00:00:00+09:00",
   "spots": [
     {
@@ -241,8 +241,8 @@
               "title": "The texture",
               "description": "Crisp edges, tender center. Because the ingredients are mixed, every bite contains shrimp, onion and batter together rather than one ingredient at a time.",
               "why_it_matters": "That mixed bite is exactly what a plain translation cannot convey — and what the dish is loved for.",
-              "x": 0.7,
-              "y": 0.55
+              "x": 0.6,
+              "y": 0.64
             }
           ],
           "cultural_gap": "A fritter made of mixed leftovers might sound humble, but kakiage is a named specialty with devoted fans — humble ingredients, deliberate technique.",
@@ -265,8 +265,8 @@
               "title": "食感",
               "description": "縁はカリッと、中心はしっとり。具材が混ざっているため、一口ごとに海老・玉ねぎ・衣が一緒に来る。",
               "why_it_matters": "この「混ざった一口」こそが直訳では伝わらず、この品が愛される理由である。",
-              "x": 0.7,
-              "y": 0.55
+              "x": 0.6,
+              "y": 0.64
             }
           ],
           "cultural_gap": "混ぜ物の揚げ物は質素に聞こえるかもしれないが、かき揚げは名のある専門品であり、端材と技法の組み合わせが価値になっている。",
@@ -304,5 +304,5 @@
       }
     }
   ],
-  "updated_at": "2026-12-08T18:30:00+09:00"
+  "updated_at": "2026-12-08T18:45:00+09:00"
 }

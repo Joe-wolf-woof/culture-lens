@@ -110,16 +110,13 @@ function assertTagTitlesInEntries(id) {
   });
 }
 
-/* bear の見本のタグは写真に合わせて3つ（木彫りの熊・ホクレンのマーク・障子）にしたが、
-   ask-engine の bear の入口の質問は旧タグのまま（今回は変えない）。合わせたら todo を外し、下の検査に bear を戻す。 */
-const BEAR_ENTRY_TODO = 'ask-engine の bear の入口の質問が旧タグ（鮭をくわえた姿・木彫り熊の土産）のまま';
-
 test('zh/ko tag titles are the names used in the entry questions for that tag', () => {
-  /* bear 以外は例外なし（全見本・全タグで、入口用の質問3つがタグ名をそのまま含む） */
+  /* bear 以外: 全見本・全タグで、入口用の質問3つがタグ名をそのまま含む */
   IDS.filter((id) => id !== 'bear').forEach(assertTagTitlesInEntries);
 });
 
-test('bear: zh/ko tag titles are the names used in the entry questions', { todo: BEAR_ENTRY_TODO }, () => {
+/* bear の見本のタグは写真に合わせて3つ（木彫りの熊・ホクレンのマーク・障子）。入口の質問も3つのタグに合わせた */
+test('bear: zh/ko tag titles are the names used in the entry questions', () => {
   assertTagTitlesInEntries('bear');
 });
 
@@ -163,7 +160,7 @@ test('demo seed chips in zh/ko contain no English', () => {
         checked++;
       });
       /* タグを選んで「この問いを深掘りする」を押したときの質問（最初の1つと、同じタグの残り）。
-         入口の質問が無いタグ（いまは bear の障子）はフックの問い1つに戻るので、数は 1 か 3。言語はどちらも確かめる */
+         入口の質問が無いタグはフックの問い1つに戻るので、数は 1 か 3（いまはどの見本のタグにも入口の質問がある）。言語はどちらも確かめる */
       r.tags.forEach((tag, i) => {
         const got = sheet.hookEntryFor({ demo: true, hookQuestion: r['curiosity_hook_' + lang], demoSubject: id, tagIndex: i, tagTitle: tag['title_' + lang] }, lang);
         const qs = [got.question].concat(got.follow.map((c) => c['q_' + lang]));

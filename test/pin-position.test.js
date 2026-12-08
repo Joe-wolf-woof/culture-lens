@@ -75,7 +75,7 @@ test('回帰: 旧実装 Number(tag.x)||0 は位置なしを (0,0) にしてし�
 test('天丼デモのパック: 3スポットのタグ位置・写真と pack_version', () => {
   const pack = JSON.parse(read('packs/demo-tempura-01.json'));
   const manifest = JSON.parse(read('packs/manifest.json'));
-  assert.equal(pack.pack_version, 16);
+  assert.equal(pack.pack_version, 17);
   assert.match(pack.updated_at, /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\+09:00$/);
   assert.equal(pack.published_at, '2026-11-26T00:00:00+09:00');
 
@@ -90,7 +90,7 @@ test('天丼デモのパック: 3スポットのタグ位置・写真と pack_ve
   const expect = {
     TENDN5: { spot_id: 'demo-tempura-01/tendon', image: 'packs/media/demo-tempura-01/tendon.jpg', pos: [[0.52, 0.48], [0.50, 0.70]] },
     EBTST7: { spot_id: 'demo-tempura-01/ebi-teishoku', image: 'packs/media/demo-tempura-01/ebiten-teishoku.jpg', pos: [[0.45, 0.38], [0.32, 0.72]] },
-    KAKGD3: { spot_id: 'demo-tempura-01/kakiage-don', image: 'packs/media/demo-tempura-01/kakiage-don.jpg', pos: [[0.45, 0.45], [0.70, 0.55]] },
+    KAKGD3: { spot_id: 'demo-tempura-01/kakiage-don', image: 'packs/media/demo-tempura-01/kakiage-don.jpg', pos: [[0.45, 0.45], [0.6, 0.64]] }, // ②食感はかき揚げの本体の上（v17、JOE が選んだ候補4の写真）
   };
   assert.equal(pack.spots.length, 3);
   for (const [qr, want] of Object.entries(expect)) {
@@ -168,7 +168,7 @@ test('不変条件: CNAME・title・workers・ai-config・後読み正規表現'
   // #12 では ai-config.js は質問機能の設定として出荷している（#15 とは違う）
   assert.equal(fs.existsSync(new URL('../ai-config.js', import.meta.url)), true);
   assert.match(html, /<script src="\.\/ai-config\.js\?v=[\w-]+"><\/script>/);
-  assert.equal(html.includes('main.js?v=20261208-4'), true);
+  assert.equal(html.includes('main.js?v=20261208-5'), true);
 
   const root = new URL('../', import.meta.url);
   const shipped = [];

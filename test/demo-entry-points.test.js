@@ -9,7 +9,6 @@ const sheet = require('../ask-sheet.js');
 const { pickDemoSample } = await import('../engine/translate-engine.js');
 
 const LANGS = ['ja', 'en', 'zh', 'ko'];
-const ENTRIES = ['hook', 'scene', 'tag0', 'tag1'];
 const ANSWER_KEY = { ja: 'answer_ja', en: 'answer', zh: 'answer_zh', ko: 'answer_ko' };
 const QUESTION_KEY = { ja: 'q_ja', en: 'q', zh: 'q_zh', ko: 'q_ko' };
 const MISS = [
@@ -48,6 +47,18 @@ function tagEntryChips(id, index) {
   return entry ? [entry.first].concat(entry.follow) : [];
 }
 
+/* 入口: フック・シーン・用意質問のあるタグ（tag0, tag1。bear は tag2 まで） */
+function entriesFor(id) {
+  const out = ['hook', 'scene'];
+  for (let i = 0; i < engine.demoTagCount(id); i++) out.push('tag' + i);
+  return out;
+}
+
+function tagNo(entry) {
+  const m = /^tag(\d+)$/.exec(entry);
+  return m ? Number(m[1]) : -1;
+}
+
 function entryQuestions(id, entry) {
   if (entry === 'hook') {
     const h = engine.sampleHooks(id);
@@ -55,20 +66,22 @@ function entryQuestions(id, entry) {
   }
   if (entry === 'scene') return engine.demoEntryChips(id, 'scene');
   // タグを選んだフックの入口は、最初の質問を1つ送る（残りは最初の答えの候補に出す: firstChips）
-  return [engine.demoTagEntry(id, entry === 'tag0' ? 0 : 1).first];
+  return [engine.demoTagEntry(id, tagNo(entry)).first];
 }
 
 /* 最初の答えに出る候補。タグを選んだ入口では、同じタグの残りの質問を前に置く（ask-sheet.js withFollow と同じ。表示は3つまで） */
 function firstChips(id, entry, row) {
-  const follow = entry === 'tag0' || entry === 'tag1' ? engine.demoTagEntry(id, entry === 'tag0' ? 0 : 1).follow : [];
+  const follow = tagNo(entry) >= 0 ? engine.demoTagEntry(id, tagNo(entry)).follow : [];
   const seen = new Set();
   return follow.concat(row.next_questions).filter((c) => !seen.has(c.q_ja) && seen.add(c.q_ja)).slice(0, 3);
 }
 
-/* 入口用の返答（replies 7〜14）の質問文の集合 */
+/* 入口用の返答（replies 7〜14。bear は 7〜17）の質問文の集合 */
 function entryReplyQuestions(id) {
   const set = new Set();
-  engine.demoEntryChips(id, 'scene').concat(tagEntryChips(id, 0), tagEntryChips(id, 1))
+  const tagChips = [];
+  for (let i = 0; i < engine.demoTagCount(id); i++) tagChips.push(...tagEntryChips(id, i));
+  engine.demoEntryChips(id, 'scene').concat(tagChips)
     .forEach((chip) => LANGS.forEach((l) => set.add(chip[QUESTION_KEY[l]])));
   return set;
 }
@@ -77,7 +90,7 @@ test('every demo entry: each shown question to depth 3 has its own prepared answ
   let visited = 0;
   engine.SAMPLE_IDS.forEach((id) => {
     const entryQs = entryReplyQuestions(id);
-    ENTRIES.forEach((entry) => {
+    entriesFor(id).forEach((entry) => {
       LANGS.forEach((lang) => {
         const firsts = entryQuestions(id, entry);
         assert.ok(firsts.length >= 1, id + ' ' + entry + ' has first questions');
@@ -168,21 +181,22 @@ function assertTagEntriesMatch(id) {
   });
 }
 
-/* bear の見本のタグは写真に合わせて「木彫りの熊・ホクレンのマーク・障子」の3つにしたが、
-   ask-engine の bear の入口の質問（タグ0: 鮭をくわえた姿、タグ1: 木彫り熊の土産）はまだ旧タグのまま（今回は変えない）。
-   3つ目のタグ（障子）は demoTagEntry が null を返し、フックの問いに戻るだけで壊れない（下のテストで確認）。
-   ask-engine の bear の質問を新しいタグに合わせたら、この todo を外して上の検査に戻す。 */
-test('bear: entry questions match the new photo tags', { todo: 'ask-engine の bear の入口の質問が旧タグ（鮭をくわえた姿・木彫り熊の土産）のまま' }, () => {
+/* bear の見本のタグは写真に合わせて「木彫りの熊・ホクレンのマーク・障子」の3つ。
+   ask-engine の bear の入口の質問も3つのタグに合わせた（タグ2＝障子は replies 15〜17）。 */
+test('bear: entry questions match the new photo tags', () => {
   assertTagEntriesMatch('bear');
 });
 
+/* 3つのタグすべてに用意質問がある。用意質問の無いタグ番号（タグの数を超えた番号）を渡しても壊れず、フックの問いに戻る */
 test('bear: a tag without prepared entry questions falls back to the hook (no crash)', () => {
   const result = sample('bear');
   assert.equal(result.tags.length, 3);
-  assert.equal(engine.demoTagEntry('bear', 2), null);
+  assert.equal(engine.demoTagCount('bear'), 3);
+  assert.ok(engine.demoTagEntry('bear', 2), 'tag 2 (障子) has prepared entry questions');
+  assert.equal(engine.demoTagEntry('bear', 3), null);
   for (const lang of LANGS) {
     const sfx = lang === 'en' ? '' : '_' + lang;
-    const got = sheet.hookEntryFor({ demo: true, hookQuestion: result['curiosity_hook' + sfx], demoSubject: 'bear', tagIndex: 2, tagTitle: result.tags[2]['title' + sfx] }, lang);
+    const got = sheet.hookEntryFor({ demo: true, hookQuestion: result['curiosity_hook' + sfx], demoSubject: 'bear', tagIndex: 3, tagTitle: result.tags[2]['title' + sfx] }, lang);
     assert.equal(got.question, result['curiosity_hook' + sfx], lang);
     assert.deepEqual(got.follow, [], lang);
   }
@@ -192,7 +206,7 @@ test('entry questions match each sample’s tags and are not shared between samp
   const owner = new Map();
   engine.SAMPLE_IDS.forEach((id) => {
     const result = sample(id);
-    if (id !== 'bear') assertTagEntriesMatch(id); // bear は上の todo
+    assertTagEntriesMatch(id);
     assert.equal(engine.demoEntryChips(id, 'scene').length, 2, id);
     assert.equal(engine.demoTagEntry(id, Math.max(result.tags.length, engine.demoTagCount(id))), null);
     // タグ起点の入口（「このタグについて聞く」）は廃止。demoEntryChips はシーンの入口だけ
