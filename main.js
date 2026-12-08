@@ -5,7 +5,7 @@
  * 出力: 字幕 + Three.js 空間タグピン
  */
 import * as THREE from 'three';
-import { extendedTranslate, getApiKey, setApiKey, hasApiKey, pickDemoSample } from './engine/translate-engine.js?v=20261205-7';
+import { extendedTranslate, getApiKey, setApiKey, hasApiKey, pickDemoSample } from './engine/translate-engine.js?v=20261208-5';
 
 const $ = (id) => document.getElementById(id);
 const video = $('camera');
@@ -15,6 +15,8 @@ let cameraState = 'off';
 
 /* ---------- カメラ ---------- */
 async function startCamera() {
+  // 熊デモ（?demo=1・施設／スポット／ツアーの文脈なし）は実カメラを使わず、木彫り熊の写真をカメラ映像の代わりに出す
+  if (demoBearCameraMode() && !stream) { startDemoBearCamera(); return; }
   cameraState = 'starting';
   renderPhotoCard();
   try {
@@ -49,7 +51,11 @@ async function startCamera() {
 let translateBusy = false;
 function hasTranslateInput() {
   if (stream) return true;
-  if ($('chk-demo').checked) return true; // デモは見本を出すので、入力がなくても押せる
+  if ($('chk-demo').checked) {
+    // 熊デモは本番と同じく「カメラON（熊の写真）」を入力とする。ほかのデモは見本を出すので、入力がなくても押せる
+    if (!demoBearCameraMode()) return true;
+    if (demoBearCameraOn) return true;
+  }
   if (photoMode && currentPhoto) return true;
   const field = $('transcript');
   if (field && field.value.trim()) return true;
@@ -121,6 +127,7 @@ function applyDemoUrlMode() {
    OFFにしても翻訳結果（字幕・タグカード・ギャップ／フック・見比べ）は
    そのまま読める。止めるのは映像と空間タグとトラッキングだけ。 */
 function stopCamera() {
+  if (demoBearCameraOn) { stopDemoBearCamera(); return; }
   if (recognition) { recognition.stop(); }
   if (stream) { stream.getTracks().forEach((t) => t.stop()); stream = null; }
   video.srcObject = null;
@@ -138,16 +145,73 @@ function stopCamera() {
   renderPhotoCard();
 }
 function toggleCamera() {
+  if (demoBearCameraOn) { stopDemoBearCamera(); return; }
+  if (demoBearCameraMode() && !stream) { startDemoBearCamera(); return; }
   if (stream) stopCamera();
   else startCamera();
+}
+/* ---------- 熊デモの「写真カメラ」 ----------
+   ?demo=1 で入口（施設／スポット／ツアー）の文脈が無いとき（熊デモ）は、カメラONで実カメラ（getUserMedia）を呼ばず、
+   木彫り熊の写真（#demo-bear-photo）をカメラ映像の代わりにステージへ出す。この時点ではタグ・字幕・キャプションは出さない。
+   拡張翻訳を押すと、見本の結果（タグ・字幕）とキャプションがその写真の上に出る。
+   OFF は本番の stopCamera と同じ扱い（結果の文は読める、空間タグは隠す）。 */
+let demoBearCameraOn = false;
+function demoBearCameraMode() {
+  if (!demoParamOn()) return false;
+  // デモのチェックを外したら本番と同じ（実カメラ）に戻す
+  const box = $('chk-demo');
+  if (!box || !box.checked) return false;
+  // 許可リスト: 入口（f= / s= / t=、パス形式 /f/ /s/ /t/ も）の文脈が無いときだけ熊デモ。
+  // 文脈なし（null）か、?lang= / ?ctx= だけのリンク（source='link'、例 ?demo=1&lang=ja）が対象。
+  // spot / facility / tour（と今後増える入口）は本番と同じ実カメラ（getUserMedia）にする。
+  // 判定は URL ではなく facilityContext で行う。?demo=1 だけで開いて前のセッションの tour/spot が
+  // 復元された場合も、アプリの他の部分（登録スポット表示・施設向け案内）はその文脈で動くので、カメラもそれに揃える。
+  const ctx = facilityContext;
+  return !ctx || ctx.source === 'link';
+}
+// カメラボタン・操作ヒント・写真カードが「カメラON」とみなす状態（実カメラか熊デモの写真カメラ）
+function cameraLooksOn() {
+  return !!stream || demoBearCameraOn;
+}
+function startDemoBearCamera() {
+  demoBearCameraOn = true;
+  // 先に読み込んでおく（拡張翻訳を押したときに写真の矩形が決まっているように）
+  if (demoBearState === 'idle') {
+    demoBearState = 'loading';
+    $('demo-bear-photo').src = DEMO_BEAR_PHOTO;
+  }
+  // 前に出した熊の結果があれば、本番の startCamera と同じくキャプションとタグを戻す
+  demoBearWanted = isDemoBearResult(lastResult);
+  hideCameraUnavailable();
+  setStatus('status_photo');
+  applyDemoBearPhoto();
+  applyResultVisibility();
+  updateCameraButton();
+  updateTranslateEnabled();
+  renderPhotoCard();
+}
+function stopDemoBearCamera() {
+  if (recognition) { recognition.stop(); }
+  demoBearCameraOn = false;
+  demoBearWanted = false;
+  stopTracking(true);
+  tagGroup.visible = false;
+  $('btn-record').disabled = false;
+  $('btn-shutter').disabled = true;
+  hideCameraUnavailable();
+  setStatus('status_camera_off');
+  applyDemoBearPhoto();
+  updateCameraButton();
+  updateTranslateEnabled();
+  renderPhotoCard();
 }
 // ピクトグラム（DESIGN.md 4.2）: UI の絵文字の代わり。<symbol id="p-*"> を参照する。読み上げは隣の文字で伝えるので aria-hidden
 function pict(name) { return '<svg class="pict" aria-hidden="true" focusable="false"><use href="#' + name + '"/></svg>'; }
 function setPictLabel(el, name, text) { el.innerHTML = pict(name) + escapeHtml(text); }
 function updateCameraButton() {
   // 表示は「押すとどうなるか」：カメラON中は「OFF」、停止中は「ON」。カメラ ON の間はピクトグラムの右上の点が金（.off の有無で CSS が切り替える）
-  setPictLabel($('btn-camera'), 'p-camera-on', stream ? 'OFF' : 'ON');
-  $('btn-camera').classList.toggle('off', !stream);
+  setPictLabel($('btn-camera'), 'p-camera-on', cameraLooksOn() ? 'OFF' : 'ON');
+  $('btn-camera').classList.toggle('off', !cameraLooksOn());
   renderControlsTexts();
 }
 // 操作パネルの見出しと、カメラ OFF で使えない操作の理由（R17）。パネルは日本語固定の部品を含むため
@@ -156,12 +220,14 @@ function setStatus(key) {
   const chip = $('status-chip');
   if (!chip) return;
   chip.dataset.statusKey = key;
+  delete chip.dataset.aiPhase;
   chip.textContent = tr(key);
 }
 function setStatusText(text) {
   const chip = $('status-chip');
   if (!chip) return;
   delete chip.dataset.statusKey;
+  delete chip.dataset.aiPhase;
   chip.textContent = text;
 }
 function renderControlsTexts() {
@@ -170,7 +236,7 @@ function renderControlsTexts() {
   $('controls-title').lang = lang;
   $('controls-hint').textContent = tr('controls_hint_camera');
   $('controls-hint').lang = lang;
-  $('controls-hint').classList.toggle('hidden', !!stream);
+  $('controls-hint').classList.toggle('hidden', cameraLooksOn());
   renderChromeTexts();
 }
 // HTML に直書きされていた操作名・状態チップ・設定文を、表示言語で出す。
@@ -255,6 +321,9 @@ const photoHistory = []; // 新しい順
 function showPhoto(entry) {
   currentPhoto = entry;
   photoMode = true;
+  // 自分の写真を選んだら、デモの木彫り熊の写真は重ねない（写真モードの表示を隠さない）。熊デモの写真カメラも OFF にする
+  if (demoBearCameraOn) { demoBearCameraOn = false; updateCameraButton(); renderPhotoCard(); }
+  updateDemoBearPhoto(null);
   stopTracking(true);
   hideCameraUnavailable(); // カメラ失敗カードで写真を隠さない
   const img = $('photo');
@@ -313,14 +382,24 @@ function loadPhotoFile(file) {
   const url = URL.createObjectURL(file);
   const img = new Image();
   img.onload = () => {
-    const scale = Math.min(1, 1280 / (img.naturalWidth || 1280));
+    const edge = 1024;
+    const w = img.naturalWidth || edge;
+    const h = img.naturalHeight || edge;
+    const scale = Math.min(1, edge / Math.max(w, h));
     const c = document.createElement('canvas');
-    c.width = Math.max(1, Math.round(img.naturalWidth * scale));
-    c.height = Math.max(1, Math.round(img.naturalHeight * scale));
+    c.width = Math.max(1, Math.round(w * scale));
+    c.height = Math.max(1, Math.round(h * scale));
     c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
     URL.revokeObjectURL(url);
-    const dataUrl = c.toDataURL('image/jpeg', 0.85);
-    const frame = { mimeType: 'image/jpeg', data: dataUrl.split(',')[1], bytes: Math.floor(dataUrl.length * 0.75) };
+    const encode = (quality) => {
+      const dataUrl = c.toDataURL('image/jpeg', quality);
+      const data = dataUrl.split(',')[1] || '';
+      return { dataUrl, frame: { mimeType: 'image/jpeg', data, bytes: Math.floor(data.length * 3 / 4) } };
+    };
+    let packed = encode(0.72);
+    if (packed.frame.bytes > 450000) packed = encode(0.55);
+    const dataUrl = packed.dataUrl;
+    const frame = packed.frame;
     const entry = { dataUrl, frame };
     addPhotoHistory(entry);
     showPhoto(entry);
@@ -375,6 +454,9 @@ let placedTags = []; // 配置済みタグ（言語切替時にラベルを描�
 
 function resizeGL() {
   const w = canvas.clientWidth, h = canvas.clientHeight;
+  // dpr=2 の端末でラベルがぼやけないよう、描画バッファだけを高解像度にする（上限2で負荷を抑える）。
+  // setSize の第3引数 false で canvas の CSS 上の大きさ（style.css が決める）には触らない。
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
   renderer.setSize(w || 1, h || 1, false);
   cam3d.aspect = w && h ? w / h : 1;
   cam3d.updateProjectionMatrix();
@@ -387,8 +469,60 @@ new ResizeObserver(() => { if (placedTags.length) relayoutPlacedTags(); }).obser
 video.addEventListener('loadedmetadata', () => { if (placedTags.length) relayoutPlacedTags(); });
 $('photo').addEventListener('load', () => { if (photoMode && placedTags.length) relayoutPlacedTags(); });
 
+/* ---------- デモの木彫り熊の写真 ----------
+   デモで木彫り熊の見本（sample_id 'bear'）を出したときだけ、ステージに見本の写真を重ねる。
+   #camera / #photo / #spot-photo は使わない（写真モードやスポット表示の状態を変えないため）。
+   写真は最初に必要になったときだけ読み込む。読めない（ファイルがまだ無い・404）ときは
+   写真もキャプションも出さず、従来の見た目のまま（壊れた画像アイコンを出さない）。
+   assets/demo/bear.jpg を置けば、コードの変更なしで出る。 */
+const DEMO_BEAR_PHOTO = 'assets/demo/bear.jpg';
+let demoBearWanted = false;
+let demoBearState = 'idle'; // idle | loading | ok | missing
+function isDemoBearResult(r) {
+  return !!(r && r.source === 'demo' && r.sample_id === 'bear');
+}
+function demoBearShown() {
+  const img = $('demo-bear-photo');
+  // 熊の結果を出しているとき、または熊デモでカメラON（写真カメラ）のとき。読めた写真だけ出す
+  return !!((demoBearWanted || demoBearCameraOn) && demoBearState === 'ok' && img && img.naturalWidth && img.naturalHeight);
+}
+// キャプションは熊の結果を出しているときだけ（カメラONだけでは出さない）
+function demoBearCaptionShown() {
+  return !!(demoBearWanted && demoBearShown());
+}
+function renderDemoBearCaption() {
+  const cap = $('demo-bear-caption');
+  if (!cap) return;
+  cap.textContent = tr('demo_bear_caption');
+  cap.lang = DOC_LANG[resultLang] || 'en';
+}
+function applyDemoBearPhoto() {
+  const on = demoBearShown();
+  $('demo-bear-photo').classList.toggle('hidden', !on);
+  const cap = demoBearCaptionShown();
+  $('demo-bear-caption').classList.toggle('hidden', !cap);
+  if (cap) renderDemoBearCaption();
+  // 写真の有無でピンの基準の矩形が変わる（写真は contain、無ければカメラかステージ全体）
+  if (placedTags.length) relayoutPlacedTags();
+}
+function updateDemoBearPhoto(r) {
+  demoBearWanted = isDemoBearResult(r);
+  if (demoBearWanted && demoBearState === 'idle') {
+    demoBearState = 'loading';
+    $('demo-bear-photo').src = DEMO_BEAR_PHOTO;
+  }
+  applyDemoBearPhoto();
+}
+$('demo-bear-photo').addEventListener('load', () => { demoBearState = 'ok'; applyDemoBearPhoto(); });
+$('demo-bear-photo').addEventListener('error', () => {
+  demoBearState = 'missing';
+  $('demo-bear-photo').removeAttribute('src');
+  applyDemoBearPhoto();
+});
+
 /* 画像内の 0〜1 を、いまステージに描かれている矩形へ合わせる。
    写真（object-fit: contain）はレターボックス、カメラ（cover）ははみ出した分を除く。
+   デモの木彫り熊の写真を出している間は、その写真（contain）を基準にする（写真モードより上に重なるため優先）。
    映像も写真も無いときはステージ全体をその矩形とする。 */
 function renderedMediaRect() {
   const stage = $('stage');
@@ -398,7 +532,12 @@ function renderedMediaRect() {
   let iw = 0;
   let ih = 0;
   let fit = 'contain';
-  if (photoMode) {
+  if (demoBearShown()) {
+    const img = $('demo-bear-photo');
+    iw = img.naturalWidth;
+    ih = img.naturalHeight;
+    fit = 'contain';
+  } else if (photoMode) {
     const img = $('photo');
     iw = (img && img.naturalWidth) || 0;
     ih = (img && img.naturalHeight) || 0;
@@ -462,29 +601,120 @@ function subtitleClearY(halfH) {
 }
 // 右端の判定と収め先はステージ全体ではなく、写真の表示矩形（レターボックスを除く）。
 // カメラ（cover）でも写真（contain）でも同じ矩形を使う。
+// タグの任意項目 label_pos（'above' | 'below' | 'left' | 'right'）。それ以外・無しは null（従来どおり上）
+const LABEL_POSITIONS = ['above', 'below', 'left', 'right'];
+function tagLabelPos(tag) {
+  const p = tag && typeof tag === 'object' ? tag.label_pos : null;
+  return LABEL_POSITIONS.indexOf(p) >= 0 ? p : null;
+}
+// place.labelPos でラベルの向きを指定できる（無ければ従来どおり上。右寄りの点は左へ寄せる）。
+// 'below' は点の下（間隔は上と同じ画面 px）、'left' / 'right' は点の左右で縦は点と同じ高さ。
+// 指定の向きで写真や字幕の帯に入らないときは反対側へ回し、そのあと従来の収め処理で矩形内に収める。
+// subtitleClearY 以外は DOM に依存しない（test/pin-label-pos.test.mjs がソースから取り出して検査する）。
 function labelOffset(place, labelHalfW, labelHalfH) {
   const { ax, ay, halfW, halfH, photoLeft, photoRight, photoTop, photoBottom, photoU, stageW, stageH } = place;
+  const pos = LABEL_POSITIONS.indexOf(place.labelPos) >= 0 ? place.labelPos : 'above';
   const marginX = (8 / (stageW || 1)) * 2 * halfW;
   const marginY = (8 / (stageH || 1)) * 2 * halfH;
-  const gap = 0.12;
+  // 点とラベルの間。ステージの大きさに依らず画面上で約16px（輪の半径＋少し）。
+  const gap = (16 / (stageH || 1)) * 2 * halfH;
   const minX = photoLeft + marginX + labelHalfW;
   const maxX = photoRight - marginX - labelHalfW;
-  const nearRight = photoU > 0.62;
-  const overflowsRight = ax + labelHalfW > photoRight - marginX;
-  let centerX = (nearRight || overflowsRight) ? ax - labelHalfW - gap : ax;
+  let centerX;
+  if (pos === 'left' || pos === 'right') {
+    const toRight = ax + gap + labelHalfW;
+    const toLeft = ax - gap - labelHalfW;
+    if (pos === 'right') centerX = (toRight + labelHalfW > photoRight - marginX && toLeft - labelHalfW >= photoLeft + marginX) ? toLeft : toRight;
+    else centerX = (toLeft - labelHalfW < photoLeft + marginX && toRight + labelHalfW <= photoRight - marginX) ? toRight : toLeft;
+  } else {
+    const nearRight = photoU > 0.62;
+    const overflowsRight = ax + labelHalfW > photoRight - marginX;
+    centerX = (nearRight || overflowsRight) ? ax - labelHalfW - gap : ax;
+  }
   if (minX <= maxX) centerX = Math.min(maxX, Math.max(minX, centerX));
   else centerX = (photoLeft + photoRight) / 2;
   const bandTop = subtitleClearY(halfH);
   const minY = Math.max(photoBottom + marginY + labelHalfH, bandTop + labelHalfH);
   const maxY = photoTop - marginY - labelHalfH;
   let centerY = ay + labelHalfH + gap;
+  if (pos === 'left' || pos === 'right') centerY = ay;
+  else if (pos === 'below') {
+    centerY = ay - labelHalfH - gap;
+    // 下に入らない（写真の下端・字幕の帯にかかる）ときは上へ回す
+    if (centerY < minY && ay + labelHalfH + gap <= maxY) centerY = ay + labelHalfH + gap;
+  }
   if (centerY - labelHalfH < bandTop) centerY = bandTop + labelHalfH;
   if (minY <= maxY) centerY = Math.min(maxY, Math.max(minY, centerY));
   else centerY = Number.isFinite(maxY) ? maxY : ay;
   return { labelX: centerX - ax, labelDy: centerY - ay };
 }
-const LABEL_FONT = 'bold 28px sans-serif';
-const LABEL_TEXT_MAX = 390; // テクスチャ内の文字幅。超えたら2行、まだ収まらなければ …
+/* ピンのラベルの寸法は「画面上の CSS px」で決める（ステージの大きさ・縦横比に依らない）。
+   以前は板の幅を世界座標で決めていたため、380×285 の登録スポット表示では文字が約5px になっていた。
+   pinLabelSpec / pinLabelBoxPx / pinLabelScreenSize は THREE と DOM に依存しない純関数
+   （test/pin-label-size.test.mjs がソースから取り出して検査する）。 */
+function pinLabelSpec() {
+  return {
+    // 2026-12-08 JOE: 16px では写真の料理や熊を隠すので 12px に。1行の板の面積は以前（16px）の約6割
+    fontPx: 12,      // 文字（太字）の大きさ。入りきらないときだけ縮める
+    minFontPx: 11,   // 縮めてもこれより小さくしない
+    lineH: 15,       // 1行の高さ
+    padX: 6,         // 板の左の余白
+    padR: 9,         // 板の右の余白
+    padY: 4,         // 板の上下の余白
+    badge: 18,       // 番号の丸の直径
+    badgeFontPx: 11,
+    badgeGap: 6,     // 丸と文字の間
+    textMax: 174,    // 文字の最大幅（以前の 232 を 12/16 倍）。超えたら2行、まだ収まらなければ …
+    radius: 6,       // 板の角丸
+    border: 1,       // 板の明るい縁取り
+    dotPx: 7,        // ピンの点の半径
+    haloPx: 14,      // ピンの輪の半径
+    texScale: 2,     // テクスチャは CSS px の2倍で描く（setPixelRatio の上限と揃える）
+  };
+}
+// 文字幅（CSS px、fontPx のとき）の配列から、板の大きさ（CSS px）を返す
+function pinLabelBoxPx(lineWidths) {
+  const s = pinLabelSpec();
+  const widths = (lineWidths && lineWidths.length ? lineWidths : [0]).slice(0, 2);
+  const textW = Math.min(s.textMax, Math.max(0, ...widths.map((x) => Math.ceil(Number(x) || 0))));
+  const lines = widths.length;
+  return {
+    w: s.padX + s.badge + s.badgeGap + textW + s.padR,
+    h: Math.max(s.badge, lines * s.lineH) + s.padY * 2,
+    lines,
+  };
+}
+// 板（fontPx 基準の CSS px）を、収める矩形に合わせた画面上の大きさにする。
+// availW / availH: 写真の表示矩形（字幕の帯を除く）から余白を引いた幅と高さ（CSS px）。
+// crowdH: すべてのラベルを縦に積んだ高さ（CSS px、間隔込み）。availH を超えると少し縮める。
+// 縮めても文字は minFontPx 未満にしない。stageH と halfH から世界座標の大きさも返す。
+function pinLabelScreenSize(o) {
+  const s = pinLabelSpec();
+  const boardW = Number(o && o.boardW) || 0;
+  const boardH = Number(o && o.boardH) || 0;
+  const availW = Number(o && o.availW) || 0;
+  const availH = Number(o && o.availH) || 0;
+  const crowdH = Number(o && o.crowdH) || 0;
+  let scale = 1;
+  if (availW > 0 && boardW > availW) scale = Math.min(scale, availW / boardW);
+  if (availH > 0 && crowdH > availH) scale = Math.min(scale, availH / crowdH);
+  if (availH > 0 && boardH > availH) scale = Math.min(scale, availH / boardH);
+  scale = Math.max(s.minFontPx / s.fontPx, Math.min(1, scale));
+  const stageH = Number(o && o.stageH) || 1;
+  const halfH = Number(o && o.halfH) || 1;
+  const worldPerPx = (2 * halfH) / stageH;
+  const wPx = boardW * scale;
+  const hPx = boardH * scale;
+  return {
+    scale,
+    fontPx: s.fontPx * scale,
+    wPx, hPx,
+    w: wPx * worldPerPx,
+    h: hPx * worldPerPx,
+    worldPerPx,
+  };
+}
+const LABEL_FONT = 'bold ' + pinLabelSpec().fontPx + 'px sans-serif';
 function fitLabelLines(widthOf, text, maxWidth) {
   const raw = String(text || '');
   if (!raw || widthOf(raw) <= maxWidth) return [raw];
@@ -523,48 +753,66 @@ function fitLabelLines(widthOf, text, maxWidth) {
   }
   return line2 ? [line1, line2] : [line1];
 }
+// 板はテキストの幅に合わせて詰める（短い名前で板が横に長くならない）。
+// 座標はすべて CSS px で書き、texScale 倍のキャンバスに描く。
 function makeLabelTexture(title, idx) {
+  const s = pinLabelSpec();
   const scratch = document.createElement('canvas').getContext('2d');
   scratch.font = LABEL_FONT;
-  const lines = fitLabelLines((s) => scratch.measureText(s).width, title, LABEL_TEXT_MAX);
-  const two = lines.length > 1 && lines[1];
+  const widthOf = (t) => scratch.measureText(t).width;
+  const lines = fitLabelLines(widthOf, title, s.textMax).filter((l, i) => i === 0 || l);
+  const box = pinLabelBoxPx(lines.map(widthOf));
+  const k = s.texScale;
   const c = document.createElement('canvas');
-  c.width = 512;
-  c.height = two ? 168 : 120;
+  c.width = Math.ceil(box.w * k);
+  c.height = Math.ceil(box.h * k);
   const g = c.getContext('2d');
-  g.clearRect(0, 0, c.width, c.height);
-  g.fillStyle = 'rgba(10,12,16,0.82)';
+  g.scale(k, k);
+  g.clearRect(0, 0, box.w, box.h);
+  // ほぼ不透明の暗い板＋明るい細い縁取り（暗い写真の上でも板の輪郭が分かる）
+  const inset = s.border / 2;
   g.beginPath();
-  g.roundRect(4, 6, 504, c.height - 12, 22);
+  g.roundRect(inset, inset, box.w - s.border, box.h - s.border, s.radius);
+  g.fillStyle = 'rgba(8,10,14,0.92)';
   g.fill();
-  const cy = c.height / 2;
+  g.lineWidth = s.border;
+  g.strokeStyle = 'rgba(255,255,255,0.55)';
+  g.stroke();
+  const cy = box.h / 2;
+  const bx = s.padX + s.badge / 2;
   g.fillStyle = '#d29922';
   g.beginPath();
-  g.arc(46, cy, 22, 0, Math.PI * 2);
+  g.arc(bx, cy, s.badge / 2, 0, Math.PI * 2);
   g.fill();
   g.fillStyle = '#111';
-  g.font = 'bold 30px sans-serif';
+  g.font = 'bold ' + s.badgeFontPx + 'px sans-serif';
   g.textAlign = 'center';
   g.textBaseline = 'middle';
-  g.fillText(String(idx + 1), 46, cy + 1);
+  g.fillText(String(idx + 1), bx, cy + 1);
   g.fillStyle = '#fff';
   g.font = LABEL_FONT;
   g.textAlign = 'left';
   g.textBaseline = 'middle';
-  if (two) {
-    g.fillText(lines[0], 80, cy - 18);
-    g.fillText(lines[1], 80, cy + 18);
+  const tx = s.padX + s.badge + s.badgeGap;
+  if (lines.length > 1) {
+    g.fillText(lines[0], tx, cy - s.lineH / 2 + 1);
+    g.fillText(lines[1], tx, cy + s.lineH / 2 + 1);
   } else {
-    g.fillText(lines[0] || '', 80, cy + 1);
+    g.fillText(lines[0] || '', tx, cy + 1);
   }
   const tex = new THREE.CanvasTexture(c);
   tex.colorSpace = THREE.SRGBColorSpace;
-  return { texture: tex, aspect: c.width / c.height };
+  return { texture: tex, aspect: box.w / box.h, boxW: box.w, boxH: box.h };
 }
 function syncAnchorLayout(item) {
   const place = imageToWorld(item.u, item.v);
-  let { ax, ay, halfW, halfH, photoLeft, photoRight, photoTop, photoBottom } = place;
-  const dotR = 0.09;
+  let { ax, ay, halfH, photoLeft, photoRight, photoTop, photoBottom, stageH } = place;
+  const spec = pinLabelSpec();
+  const worldPerPx = (2 * halfH) / (stageH || 1);
+  // 点と輪は画面上の px で大きさを決める（半径1の円を拡大する）
+  const dotR = spec.haloPx * worldPerPx;
+  if (item.halo) item.halo.scale.setScalar(spec.haloPx * worldPerPx);
+  if (item.dot) item.dot.scale.setScalar(spec.dotPx * worldPerPx);
   const bandTop = subtitleClearY(halfH);
   // 点そのものも字幕の帯と写真の外に出さない。意味上の位置から、空いている側へ最小限ずらす。
   if (ay - dotR < bandTop) ay = bandTop + dotR;
@@ -576,38 +824,55 @@ function syncAnchorLayout(item) {
   if (minAy <= maxAy) ay = Math.min(maxAy, Math.max(minAy, ay));
   else if (Number.isFinite(maxAy)) ay = maxAy;
   item.anchor.position.set(ax, ay, 0);
-  const aspect = item.labelAspect || (512 / 120);
-  const photoW = Math.max(0.4, photoRight - photoLeft);
-  const w = Math.min(1.36, Math.max(0.72, halfW * 0.72), photoW * 0.78);
-  const h = w / aspect;
-  if (!item.labelW || Math.abs(item.labelW - w) > 0.02 || Math.abs((item.labelH || 0) - h) > 0.02) {
+  // ラベルの板：fontPx 基準の CSS px（テクスチャと同じ寸法）を、写真の表示矩形に収まる範囲で画面に出す
+  const edgePx = 8;
+  const boardH = item.labelBoxH || pinLabelBoxPx([0]).h;
+  const boardW = item.labelBoxW || boardH * (item.labelAspect || 5);
+  const size = pinLabelScreenSize({
+    boardW, boardH,
+    availW: (photoRight - photoLeft) / worldPerPx - edgePx * 2,
+    availH: (photoTop - Math.max(photoBottom, bandTop)) / worldPerPx - edgePx * 2,
+    crowdH: labelCrowdPx,
+    stageH, halfH,
+  });
+  const w = size.w;
+  const h = size.h;
+  item.labelFontPx = size.fontPx;
+  item.lineStartY = spec.dotPx * worldPerPx;
+  const eps = worldPerPx * 0.5;
+  if (!item.labelW || Math.abs(item.labelW - w) > eps || Math.abs((item.labelH || 0) - h) > eps) {
     item.label.geometry.dispose();
     item.label.geometry = new THREE.PlaneGeometry(w, h);
     item.labelW = w;
     item.labelH = h;
   }
-  const shifted = { ...place, ax, ay };
+  const shifted = { ...place, ax, ay, labelPos: tagLabelPos(item.tag) };
   const { labelX, labelDy } = labelOffset(shifted, w / 2, h / 2);
-  item.labelX = labelX;
   item.label.position.set(labelX, labelDy, 0);
-  const lineY = labelDy - Math.sign(labelDy || 1) * (h / 2);
-  item.lineTopY = lineY;
-  item.line.geometry.setFromPoints([
-    new THREE.Vector3(0, 0.07, 0),
-    new THREE.Vector3(labelX, lineY, 0),
-  ]);
+  refreshLabelLine(item);
 }
+// 点からラベルへの線。ラベルが点の上下にあれば点の上端／下端から板の下端／上端へ、
+// 点の横（板の縦の範囲に点がある）なら点の左右の端から板の近い側の辺へ引く。
 function refreshLabelLine(item) {
   const labelDy = item.label.position.y;
   const labelX = item.label.position.x;
   const h = item.labelH || 0;
-  const lineY = labelDy - Math.sign(labelDy || 1) * (h / 2);
-  item.lineTopY = lineY;
+  const w = item.labelW || 0;
+  const r = item.lineStartY || 0.07;
+  let start;
+  let end;
+  if (Math.abs(labelDy) < h / 2 && Math.abs(labelX) > w / 2) {
+    const sx = Math.sign(labelX);
+    start = new THREE.Vector3(sx * r, 0, 0);
+    end = new THREE.Vector3(labelX - sx * (w / 2), labelDy, 0);
+  } else {
+    const sy = Math.sign(labelDy || 1);
+    start = new THREE.Vector3(0, sy * r, 0);
+    end = new THREE.Vector3(labelX, labelDy - sy * (h / 2), 0);
+  }
+  item.lineTopY = end.y;
   item.labelX = labelX;
-  item.line.geometry.setFromPoints([
-    new THREE.Vector3(0, 0.07, 0),
-    new THREE.Vector3(labelX, lineY, 0),
-  ]);
+  item.line.geometry.setFromPoints([start, end]);
 }
 function separatePlacedLabels(list) {
   const boot = window.CultureLensUiBoot;
@@ -622,7 +887,7 @@ function separatePlacedLabels(list) {
   const bounds = {
     minX: sample.photoLeft + edge,
     maxX: sample.photoRight - edge,
-    minY: subtitleClearY(fr.halfH) + edge,
+    minY: Math.max(sample.photoBottom, subtitleClearY(fr.halfH)) + edge,
     maxY: sample.photoTop - edge,
   };
   const next = boot.separateLabelCenters(items.map((it) => ({
@@ -637,10 +902,30 @@ function separatePlacedLabels(list) {
     refreshLabelLine(it);
   });
 }
+// すべてのラベルを縦に積んだときの高さ（CSS px、fontPx 基準）。写真の高さを超えるなら板を少し縮める。
+let labelCrowdPx = 0;
+function updateLabelCrowd(list) {
+  const gapPx = 12;
+  const hs = list.filter((it) => it.label).map((it) => it.labelBoxH || pinLabelBoxPx([0]).h);
+  labelCrowdPx = hs.length > 1 ? hs.reduce((a, b) => a + b, 0) + gapPx * (hs.length - 1) : 0;
+}
 function relayoutPlacedTags() {
   const list = trackers.length ? trackers : placedTags;
+  updateLabelCrowd(list);
   for (const item of list) syncAnchorLayout(item);
   separatePlacedLabels(list);
+}
+// タグの写真上の位置（0–1）。x と y がどちらも有限の数のときだけ {u,v} を返し、
+// それ以外（無い・null・片方だけ・文字列・NaN）は null（ピンを出さない）。
+// 以前は x/y を Number() で数にして `|| 0` で埋めていたため、位置の無いタグが左上 (0,0) に集まっていた。
+// THREE に依存しない純関数（test/pin-position.test.js がソースから取り出して検査する）。
+function tagPinPosition(tag) {
+  if (!tag || typeof tag !== 'object') return null;
+  const x = tag.x;
+  const y = tag.y;
+  if (typeof x !== 'number' || typeof y !== 'number') return null;
+  if (!Number.isFinite(x) || !Number.isFinite(y)) return null;
+  return { u: Math.min(1, Math.max(0, x)), v: Math.min(1, Math.max(0, y)) };
 }
 function placeTags(tags) {
   stopTracking(false);
@@ -649,13 +934,18 @@ function placeTags(tags) {
   tagGroup.position.z = -5;
   const placed = [];
   (tags || []).forEach((tag, i) => {
+    // 位置の無いタグはピンを作らない（説明カードは renderTexts 側で全件出す）。
+    // i はタグ配列の元の添字のまま使い、カードの data-tag-index と一致させる
+    const pos = tagPinPosition(tag);
+    if (!pos) return;
     const anchor = new THREE.Group();
+    // 半径1の円。画面上の大きさ（pinLabelSpec の haloPx / dotPx）は syncAnchorLayout が scale で決める
     const halo = new THREE.Mesh(
-      new THREE.CircleGeometry(0.085, 24),
+      new THREE.CircleGeometry(1, 32),
       new THREE.MeshBasicMaterial({ color: 0xd29922, transparent: true, opacity: 0.35 })
     );
     const dot = new THREE.Mesh(
-      new THREE.CircleGeometry(0.045, 24),
+      new THREE.CircleGeometry(1, 32),
       new THREE.MeshBasicMaterial({ color: 0xd29922, transparent: true, opacity: 0.95 })
     );
     anchor.add(halo, dot);
@@ -677,15 +967,16 @@ function placeTags(tags) {
     tagGroup.add(anchor);
     // u,v は画像内の座標のまま持つ。ステージ上の位置は表示矩形から毎回計算する
     placed.push({
-      anchor, label, dot, line, labelX: 0, lineTopY: 0,
-      labelAspect: made.aspect, labelW: 0, labelH: 0,
-      u: Math.min(1, Math.max(0, Number(tag.x) || 0)),
-      v: Math.min(1, Math.max(0, Number(tag.y) || 0)),
+      anchor, label, dot, halo, line, labelX: 0, lineTopY: 0,
+      labelAspect: made.aspect, labelBoxW: made.boxW, labelBoxH: made.boxH, labelW: 0, labelH: 0,
+      u: pos.u,
+      v: pos.v,
       tag, idx: i,
     });
   });
   gyroGroup.add(tagGroup);
   placedTags = placed;
+  updateLabelCrowd(placed);
   for (const item of placed) syncAnchorLayout(item);
   separatePlacedLabels(placed);
   // 写真モードではラベルを1回配置するだけ（NCC追跡はライブ専用）
@@ -694,9 +985,12 @@ function placeTags(tags) {
 }
 // ピン（ラベルか点）をタップしたら、全文を載せたタグカードへ移す。
 // キャンバスは pointer-events: none のままなので、ページのスクロールは奪わない。
+// pointerup ではなく click で受ける。タッチでは pointerup の時点でカードへスクロールすると、
+// 同じタップの click がスクロール後に指の下へ来た別の要素（品目リストの行など）に当たるため。
+// click はヒットテストが済んでから届くので、ここでスクロールしてもタップ先は変わらない。
 const tagRaycaster = new THREE.Raycaster();
 const tagPointer = new THREE.Vector2();
-$('stage').addEventListener('pointerup', (ev) => {
+function pickTagAt(ev) {
   if (!placedTags.length || (ev.target && ev.target.closest && ev.target.closest('button'))) return;
   const rect = canvas.getBoundingClientRect();
   if (!rect.width || !rect.height) return;
@@ -717,7 +1011,8 @@ $('stage').addEventListener('pointerup', (ev) => {
   const title = tagTitle(item.tag);
   if (title) card.title = title;
   try { card.focus({ preventScroll: false }); } catch (e) { card.scrollIntoView({ block: 'nearest' }); }
-});
+}
+$('stage').addEventListener('click', pickTagAt);
 
 /* ---------- 視覚トラッキング（テンプレートマッチング） ----------
    撮影フレームから各タグ位置の画像パッチを切り出し、現在の映像の中で
@@ -977,6 +1272,20 @@ function animate(t) {
 requestAnimationFrame(animate);
 resizeGL();
 
+/* 直接呼び出しとプロキシ呼び出しで、撮影時点のフレームと追跡用グレーを揃える。 */
+function captureTranslateFrame(useDemo) {
+  captureGray = null;
+  if (!useDemo) {
+    if (photoMode && currentPhoto) return currentPhoto.frame;
+    if (stream) {
+      const live = captureFrame();
+      captureGray = grabGray();
+      return live;
+    }
+  }
+  return { mimeType: 'image/jpeg', data: '', bytes: 0 };
+}
+
 /* ---------- 拡張翻訳の実行 ---------- */
 async function runTranslate() {
   const useDemo = $('chk-demo').checked;
@@ -990,18 +1299,7 @@ async function runTranslate() {
   $('btn-translate').disabled = true;
   $('btn-photo-translate').disabled = true;
   setStatus('status_translating');
-  let frame = { mimeType: 'image/jpeg', data: '', bytes: 0 };
-  captureGray = null;
-  if (!useDemo) {
-    if (photoMode && currentPhoto) {
-      // 写真モード: 選択中の静止画をそのまま翻訳する（追跡用の控えは作らない）
-      frame = currentPhoto.frame;
-    } else if (stream) {
-      frame = captureFrame();
-      // 追跡用に、撮影時点の映像を作業解像度グレースケールで控える
-      captureGray = grabGray();
-    }
-  }
+  const frame = captureTranslateFrame(useDemo);
 
   try {
     // デモは入力に近い見本を出す。見本は入力の翻訳ではないので、表示側でその旨をラベルする。
@@ -1303,7 +1601,7 @@ function renderPractical(spot) {
     notes: [pr.price ? pick(pr.price.note) : null, pick(pr.portion_note)],
     allergens: pr.allergens,
     dietary: pr.dietary,
-    confirmed: pr.last_confirmed_at || (spot.supervision && spot.supervision.last_confirmed_at) || null,
+    confirmed: spotConfirmedDate(spot),
   });
   if (!html) { box.classList.add('hidden'); return; }
   body.innerHTML = html;
@@ -1373,6 +1671,20 @@ function renderDishCard(spot, defLang) {
   $('allergen-card').classList.toggle('hidden', !tags.length);
   card.classList.remove('hidden');
 }
+// 確認済み（監修済み）は、confirmed_pack_version がいまのパックの pack_version と同じときだけ（pack-loader の isSupervised）
+function packVersionOf(pack) {
+  return pack && typeof pack.pack_version === 'number' ? pack.pack_version : null;
+}
+function spotSupervised(spot) {
+  const P = window.CultureLensPacks;
+  return !!(spot && P && P.isSupervised && P.isSupervised(spot, packVersionOf(currentPack)));
+}
+// 確認日: 実務情報（価格など）の確認日を優先。監修の確認日は、確認済みが有効なときだけ使う
+function spotConfirmedDate(spot) {
+  if (!spot) return null;
+  if (spot.practical && spot.practical.last_confirmed_at) return spot.practical.last_confirmed_at;
+  return spotSupervised(spot) && spot.supervision.last_confirmed_at ? spot.supervision.last_confirmed_at : null;
+}
 function displaySpot(spot, pack, route) {
   const prevSpotId = currentSpot && currentSpot.spot_id;
   currentSpot = spot;
@@ -1382,19 +1694,20 @@ function displaySpot(spot, pack, route) {
   hideAiFailureGuidance(); // スポットが替わったら、前のAI失敗案内は引き継がない
   const P = window.CultureLensPacks;
   const defLang = (I18n && pack && pack.facility && I18n.normalizeLang(pack.facility.default_lang)) || 'en';
+  const packVersion = packVersionOf(pack || currentPack);
   const d = (previewAuthorized && P.decidePreviewDisplay)
-    ? P.decidePreviewDisplay({ spot: spot, lang: resultLang, defaultLang: defLang })
-    : P.decideDisplay({ spot: spot, lang: resultLang, defaultLang: defLang });
+    ? P.decidePreviewDisplay({ spot: spot, lang: resultLang, defaultLang: defLang, packVersion: packVersion })
+    : P.decideDisplay({ spot: spot, lang: resultLang, defaultLang: defLang, packVersion: packVersion });
   hideSpotGuidance();
   $('practical-box').classList.add('hidden');
   updatePreviewBadge(d.kind === 'preview');
   if (d.kind === 'preview') {
-    renderRegisteredResult(P.contentToResult(d.content, spot));
+    renderRegisteredResult(P.contentToResult(d.content, spot, packVersion));
     renderPractical(spot);
     renderDishCard(spot, defLang);
     setStatus('status_preview');
   } else if (d.kind === 'registered' || d.kind === 'registered-fallback-lang') {
-    renderRegisteredResult(P.contentToResult(d.content, spot));
+    renderRegisteredResult(P.contentToResult(d.content, spot, packVersion));
     renderPractical(spot);
     renderDishCard(spot, defLang);
     setStatus(d.kind === 'registered-fallback-lang' ? 'status_fallback_lang' : 'status_registered');
@@ -1478,7 +1791,7 @@ function renderPhotoCard() {
   if (!card) return;
   const img = currentSpot && currentSpot.media && typeof currentSpot.media.image === 'string' ? currentSpot.media.image : null;
   let state;
-  if (stream) state = 'camera';
+  if (cameraLooksOn()) state = 'camera'; // 熊デモの写真カメラも、カメラ ON と同じ扱い（写真部の「カメラON」誘導を重ねない）
   else if (cameraState === 'starting' || cameraState === 'denied' || cameraState === 'failed') state = cameraState;
   else if (img) state = 'photo';
   else state = 'none';
@@ -1487,7 +1800,7 @@ function renderPhotoCard() {
   if (img && ph.getAttribute('src') !== img) ph.src = img;
   if (!img) ph.removeAttribute('src');
   $('photo-caption-text').textContent = tr(PHOTO_CAPTION_KEYS[state]);
-  const verified = !!(currentSpot && currentSpot.supervision && currentSpot.supervision.supervised);
+  const verified = spotSupervised(currentSpot);
   $('photo-badge').innerHTML = verified ? pict('p-verified') + escapeHtml(tr('photo_badge_verified')) : '';
   $('photo-badge').classList.toggle('hidden', !verified);
   // D23（DESIGN.md 0.4）: 登録写真の表示中は、確認済みバッジを写真の左上の pill に（✓ は濃い金）
@@ -1499,7 +1812,7 @@ function renderPhotoCard() {
   $('btn-photo-cta').classList.remove('hidden');
   $('btn-toggle-result').setAttribute('aria-label', tr('photo_toggle_label'));
 }
-$('btn-photo-cta').addEventListener('click', () => { if (!stream) startCamera(); });
+$('btn-photo-cta').addEventListener('click', () => { if (!cameraLooksOn()) startCamera(); });
 // 施設パネル（UI刷新 2026-12 D4、DESIGN.md 5.1）: 店名（原名＝日本語名）を大きく、
 // 表示言語の店名と括弧内の説明を小さく、その下にエリア・対応言語・確認日の行。
 // 言語切替（setResultLang → showFacilityPanel）とスポット切替（displaySpot）の両方から呼ぶ
@@ -1546,8 +1859,7 @@ function renderFacilityInfo(pack) {
 }
 // 情報の確認日: 表示中スポットの確認日。未選択時は公開スポットのうち最新の日付
 function facilityConfirmedDate(pack) {
-  const dateOf = (sp) => (sp && ((sp.practical && sp.practical.last_confirmed_at)
-    || (sp.supervision && sp.supervision.last_confirmed_at))) || null;
+  const dateOf = spotConfirmedDate;
   if (currentSpot && dateOf(currentSpot)) return dateOf(currentSpot);
   const dates = (pack.spots || []).filter((sp) => sp.status === 'published').map(dateOf).filter(Boolean).sort();
   return dates.length ? dates[dates.length - 1] : null;
@@ -1864,6 +2176,7 @@ function setResultLang(lang) {
   // 誤り報告の導線と文面も、新しい表示言語で出し直す
   renderReportTexts();
   renderControlsTexts();
+  renderDemoBearCaption();
   // カメラ失敗カードは、いま出ているときだけ新しい言語で出し直す（写真・文字の使用中に復活させない）
   if (!$('camera-error').classList.contains('hidden')) showCameraUnavailable({ focus: false });
   renderTagsPanelTexts();
@@ -1896,6 +2209,8 @@ function applyLabelTexture(item) {
   item.label.material.map = made.texture;
   item.label.material.needsUpdate = true;
   item.labelAspect = made.aspect;
+  item.labelBoxW = made.boxW;
+  item.labelBoxH = made.boxH;
   item.labelW = 0;
 }
 function refreshTagLabels() {
@@ -1903,7 +2218,7 @@ function refreshTagLabels() {
   for (const p of placedTags.concat(trackers)) {
     if (seen.has(p.label)) {
       const src = placedTags.find((q) => q.label === p.label);
-      if (src) { p.labelAspect = src.labelAspect; p.labelW = 0; }
+      if (src) { p.labelAspect = src.labelAspect; p.labelBoxW = src.labelBoxW; p.labelBoxH = src.labelBoxH; p.labelW = 0; }
       continue;
     }
     seen.add(p.label);
@@ -1951,7 +2266,10 @@ function renderTexts() {
     div.className = 'tag-card';
     div.dataset.tagIndex = String(i);
     const fullTitle = tagTitle(tag);
-    if (fullTitle) div.title = fullTitle; // ピン側で省略した全文
+    if (fullTitle) {
+      div.title = fullTitle; // ピン側で省略した全文
+      div.dataset.objectName = fullTitle;
+    }
     const why = tagWhy(tag);
     div.innerHTML = `<h3>${escapeHtml(fullTitle)}</h3><p>${escapeHtml(tagDesc(tag))}</p>` +
       (why ? `<p class="why-label" lang="${DOC_LANG[resultLang] || 'en'}">${escapeHtml(tr('demo_compare_why'))}</p><p class="why">${escapeHtml(why)}</p>` : '');
@@ -1960,8 +2278,23 @@ function renderTexts() {
   if (r.cultural_gap || r.curiosity_hook) {
     $('gap-box').classList.remove('hidden');
     $('gap-text').textContent = fieldText(r, 'cultural_gap');
-    $('hook-text').textContent = fieldText(r, 'curiosity_hook');
+    $('hook-text').textContent = guardedHook(r);
   }
+}
+
+// AIが来訪者への問い返しや地域まとめの問いを返したときは、最初のタグの対象についての問いに置き換える。
+// en/ja/zh/ko の hook をそれぞれの言語で判定する（ask-engine の guardHooks）。本文・見比べシート・
+// デモ比較は、どれもこの差し替え後の写しを使う。質問ボタン（ask-sheet.js）は hook-text の表示を読み、
+// 【文脈】も同じ guardHooks を通すので、送る質問・文脈もこの文に揃う
+function guardedResult(r) {
+  const guard = window.CultureLensAskEngine;
+  if (!r || !guard || !guard.guardHooks) return r;
+  const first = (r.tags || [])[0];
+  const name = first ? tagTitle(first) : '';
+  return guard.guardHooks(r, name);
+}
+function guardedHook(r) {
+  return fieldText(guardedResult(r), 'curiosity_hook');
 }
 
 // 文化タグパネルの見出し・空状態・ギャップ／フックの見出し（R24、V3）: 以前は日本語固定。既存の4言語キーで出す
@@ -1993,6 +2326,8 @@ function renderResult(r) {
   if (!r || r.source !== 'registered') $('practical-box').classList.add('hidden');
   // スポット表示レイアウト（DESIGN.md 5.1）は登録表示の間だけ。AI生成・デモ結果では通常のステージに戻す
   setSpotView(!!r && r.source === 'registered');
+  // デモの木彫り熊のときだけ見本の写真を出す。ほかの見本・AI生成・登録表示では隠す
+  updateDemoBearPhoto(r);
   updateSourceBadge(r);
   renderTexts();
   const speakText = fieldText(r, 'extended_translation');
@@ -2044,7 +2379,7 @@ function renderCompareTexts() {
 // AI 生成・デモの結果は従来どおり結果の *_ja を使う
 function compareSource() {
   const r = lastResult;
-  if (!r || r.source !== 'registered' || !currentSpot || !currentSpot.content) return r;
+  if (!r || r.source !== 'registered' || !currentSpot || !currentSpot.content) return guardedResult(r);
   const en = currentSpot.content.en || {};
   const ja = currentSpot.content.ja || {};
   const tagsEn = Array.isArray(en.tags) ? en.tags : [];
@@ -2056,13 +2391,13 @@ function compareSource() {
     tags.push({ title: a.title, description: a.description, why_it_matters: a.why_it_matters,
       title_ja: b.title, description_ja: b.description, why_it_matters_ja: b.why_it_matters });
   }
-  return {
+  return guardedResult({
     literal_translation: en.literal_translation, literal_translation_ja: ja.literal_translation,
     extended_translation: en.extended_translation, extended_translation_ja: ja.extended_translation,
     tags: tags,
     cultural_gap: en.cultural_gap, cultural_gap_ja: ja.cultural_gap,
     curiosity_hook: en.curiosity_hook, curiosity_hook_ja: ja.curiosity_hook,
-  };
+  });
 }
 function openCompare() {
   const r = compareSource();
@@ -2124,7 +2459,7 @@ function demoPracticalLines(summary) {
 }
 function renderDemoCompare() {
   if (!DC || !lastResult) return;
-  const cmp = DC.buildComparison(lastResult, { lang: resultLang, practical: demoComparePractical(), pickText: demoPickText });
+  const cmp = DC.buildComparison(guardedResult(lastResult), { lang: resultLang, practical: demoComparePractical(), pickText: demoPickText });
   if (!cmp) return;
   $('demo-compare-banner').textContent = tr('demo_compare_banner');
   $('demo-compare-title').textContent = tr('demo_compare_title');
@@ -2296,7 +2631,13 @@ function escapeHtml(s) { const d = document.createElement('div'); d.textContent 
 $('btn-settings').addEventListener('click', () => { $('api-key').value = getApiKey(); $('settings').classList.remove('hidden'); });
 $('btn-close-settings').addEventListener('click', () => $('settings').classList.add('hidden'));
 $('btn-save-key').addEventListener('click', () => { setApiKey($('api-key').value.trim()); $('settings').classList.add('hidden'); updateKeylessNotice(); });
-$('chk-demo').addEventListener('change', () => { updateKeylessNotice(); renderControlsTexts(); updateTranslateEnabled(); });
+$('chk-demo').addEventListener('change', () => {
+  // デモを外したら、見本の写真とキャプションは隠す（結果の文とピンはそのまま）
+  if (!$('chk-demo').checked) updateDemoBearPhoto(null);
+  // 熊デモの写真カメラは、デモを外したら OFF にする（以後のカメラボタンは本番どおり実カメラ）
+  if (!$('chk-demo').checked && demoBearCameraOn) stopDemoBearCamera();
+  updateKeylessNotice(); renderControlsTexts(); updateTranslateEnabled();
+});
 $('transcript').addEventListener('input', onTranscriptInput);
 $('btn-camera').addEventListener('click', toggleCamera);
 updateCameraButton();
@@ -2329,3 +2670,70 @@ $('btn-photo-save').addEventListener('click', () => {
 applyDemoUrlMode();
 updateTranslateEnabled();
 initPackContext();
+
+// 質問シート（ask-sheet.js）が読む状態。翻訳の処理そのものは変えない。
+window.CultureLensPage = {
+  getLang: () => resultLang,
+  getResult: () => lastResult,
+  getSpot: () => currentSpot,
+  facilityId: () => (currentPack && currentPack.facility_id) || (facilityContext && facilityContext.facilityId) || '',
+  hasStream: () => !!stream,
+  photoMode: () => !!photoMode,
+  captureLive: () => captureFrame(),
+  currentPhotoFrame: () => (photoMode && currentPhoto) ? currentPhoto.frame : null,
+  isDemo: () => !!($('chk-demo') && $('chk-demo').checked),
+  hasKey: () => hasApiKey(),
+  showResult: (result) => renderResult(result),
+  captureTranslateFrame: () => captureTranslateFrame(false),
+  noteTranslateSuccess: (result) => { hideAiFailureGuidance(); trackAiGenerate(result); },
+  noteTranslateFailure: (err) => { handleAiError(err); },
+  hideAiFailure: () => { hideAiFailureGuidance(); },
+};
+
+/* ピンのラベルと「見たものを聞く」を同じ配置で揃える。
+   labelOffset / relayoutPlacedTags は PR #4 にある。無いビルドでは何もしない。
+   先にボタンを写真矩形へ置き、その世界座標を避けてラベルを左へずらす。 */
+if (typeof labelOffset === 'function') {
+  const originalLabelOffset = labelOffset;
+  // モジュール内の関数宣言は再代入できる。以降の syncAnchorLayout はこの包みを呼ぶ。
+  labelOffset = function (place, halfW, halfH) {
+    const off = originalLabelOffset(place, halfW, halfH);
+    const btn = document.getElementById('btn-ask-scene');
+    const stage = document.getElementById('stage');
+    if (!btn || btn.hidden || !stage || !window.CultureLensAskEngine) return off;
+    const b = btn.getBoundingClientRect();
+    const s = stage.getBoundingClientRect();
+    if (b.width < 1 || s.width < 1) return off;
+    const dist = 5;
+    const halfStageH = dist * Math.tan(THREE.MathUtils.degToRad(cam3d.fov / 2));
+    const halfStageW = halfStageH * (cam3d.aspect || 1);
+    const xOf = (px) => ((px / s.width) - 0.5) * 2 * halfStageW;
+    const yOf = (py) => (0.5 - py / s.height) * 2 * halfStageH;
+    const box = {
+      minX: xOf(b.left - s.left),
+      maxX: xOf(b.right - s.left),
+      minY: yOf(b.bottom - s.top),
+      maxY: yOf(b.top - s.top),
+    };
+    const shift = window.CultureLensAskEngine.shiftLabelOffButton({
+      cx: place.ax + off.labelX,
+      cy: place.ay + off.labelDy,
+      hw: halfW,
+      hh: halfH,
+    }, box);
+    let labelX = off.labelX + shift.dx;
+    let labelDy = off.labelDy + shift.dy;
+    if (place.photoLeft != null && place.ax + labelX - halfW < place.photoLeft) {
+      labelX = off.labelX;
+      labelDy = (box.maxY + 0.06 + halfH) - place.ay;
+    }
+    return { labelX: labelX, labelDy: labelDy };
+  };
+}
+if (typeof relayoutPlacedTags === 'function') {
+  const originalRelayout = relayoutPlacedTags;
+  relayoutPlacedTags = function () {
+    if (window.CultureLensAsk && window.CultureLensAsk.placeButton) window.CultureLensAsk.placeButton();
+    originalRelayout();
+  };
+}

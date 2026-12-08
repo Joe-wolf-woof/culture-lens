@@ -13,7 +13,7 @@
   },
   "facility_id": "demo-tempura-01",
   "pack_format_version": 1,
-  "pack_version": 11,
+  "pack_version": 18,
   "published_at": "2026-11-26T00:00:00+09:00",
   "spots": [
     {
@@ -39,16 +39,20 @@
             {
               "title": "Tendon",
               "description": "Shrimp and seasonal vegetable tempura served over rice, finished with a soy-based sweet-savory sauce (tare) poured over the top.",
-              "why_it_matters": "It began as stand-up fast food for laborers in Edo-period Tokyo and is still a lunch staple today — everyday comfort food, not a special-occasion dish."
+              "why_it_matters": "It began as stand-up fast food for laborers in Edo-period Tokyo and is still a lunch staple today — everyday comfort food, not a special-occasion dish.",
+              "x": 0.52,
+              "y": 0.48
             },
             {
               "title": "Tare sauce",
-              "description": "A warm sauce of soy sauce, mirin and dashi. Each shop guards its own blend, some kept going for decades.",
-              "why_it_matters": "The sauce is what makes one shop's tendon taste different from another's — regulars often choose a shop by its tare."
+              "description": "A warm sauce of soy sauce, mirin and dashi, combined into a sweet-savory blend. It is a topped-up sauce, kept in use by adding new sauce to what remains. Each shop guards its own blend.",
+              "why_it_matters": "The sauce is what makes one shop's tendon taste different from another's — regulars often choose a shop by its tare.",
+              "x": 0.5,
+              "y": 0.7
             }
           ],
-          "cultural_gap": "In Japan, a rice bowl topped with fried food is everyday comfort food. The crisp coating softening slightly in the sauce is part of the pleasure, not a flaw.",
-          "curiosity_hook": "Which topping would you lift first — the shrimp, or a vegetable?"
+          "cultural_gap": "A rice bowl topped with fried food is everyday comfort food. The crisp coating softening slightly in the sauce is part of the pleasure, not a flaw.",
+          "curiosity_hook": "What is on top of this tendon?"
         },
         "ja": {
           "title": "天丼",
@@ -59,16 +63,20 @@
             {
               "title": "天丼",
               "description": "海老と季節野菜の天ぷらをご飯にのせ、醤油ベースの甘辛いタレをかけたもの。",
-              "why_it_matters": "江戸時代に労働者の立ち食いとして生まれ、今も昼食の定番。特別な料理ではなく日常の comfort food である。"
+              "why_it_matters": "江戸時代に労働者の立ち食いとして生まれ、今も昼食の定番。特別な料理ではなく、ふだんの食事である。",
+              "x": 0.52,
+              "y": 0.48
             },
             {
               "title": "タレ",
-              "description": "醤油・みりん・出汁を合わせた温かいタレ。配合は店ごとの秘伝で、継ぎ足して使い続ける店もある。",
-              "why_it_matters": "天丼の味の決め手はタレであり、常連はタレで店を選ぶことも多い。"
+              "description": "醤油・みりん・出汁を合わせて甘辛くした、温かいタレ。残ったタレに新しいタレを継ぎ足して使い続ける、継ぎ足しのタレ。配合は店ごとの秘伝。",
+              "why_it_matters": "天丼の味の決め手はタレであり、常連はタレで店を選ぶことも多い。",
+              "x": 0.5,
+              "y": 0.7
             }
           ],
-          "cultural_gap": "日本では揚げ物をご飯にのせた丼は日常食。衣がタレで少ししんなりするのも味のうちとされる。",
-          "curiosity_hook": "最初に食べたいのは海老ですか、野菜ですか？"
+          "cultural_gap": "揚げ物をご飯にのせた丼は、ふだんの食事です。衣がタレで少ししんなりするのも、味のうちとされます。",
+          "curiosity_hook": "この天丼の上には、何がのっていますか？"
         }
       },
       "practical": {
@@ -95,11 +103,10 @@
         "last_confirmed_at": "2026-11-26"
       },
       "supervision": {
-        "supervised": true,
-        "confirmed_by": "デモ店舗・店主役（制作側が兼務）",
-        "last_confirmed_at": "2026-11-26",
-        "content_version": 1,
-        "confirmed_pack_version": 5
+        "supervised": false,
+        "confirmed_by": null,
+        "last_confirmed_at": null,
+        "content_version": 1
       },
       "fallback": {
         "allow_ai": true,
@@ -117,7 +124,7 @@
         "geo": null
       },
       "media": {
-        "image": null
+        "image": "packs/media/demo-tempura-01/ebiten-teishoku.jpg"
       },
       "content": {
         "en": {
@@ -129,16 +136,20 @@
             {
               "title": "Teishoku (set meal)",
               "description": "A tray set of a main dish, rice, miso soup and pickles. The idea is balance: a little of everything, arranged so the meal completes itself.",
-              "why_it_matters": "Teishoku is the default format of everyday eating out in Japan. Knowing the format tells you what will arrive before you order."
+              "why_it_matters": "Teishoku is the default format of everyday eating out in Japan. Knowing the format tells you what will arrive before you order.",
+              "x": 0.45,
+              "y": 0.38
             },
             {
               "title": "How it is eaten",
               "description": "There is no strict rule, but a common rhythm is a bite of tempura, a little rice, then a sip of miso soup — moving around the tray rather than finishing one dish at a time.",
-              "why_it_matters": "The rice is there to reset the palate between bites of fried food, which is why it is served plain."
+              "why_it_matters": "The rice is there to reset the palate between bites of fried food, which is why it is served plain.",
+              "x": 0.32,
+              "y": 0.72
             }
           ],
-          "cultural_gap": "Outside Japan a 'set' often means a discount bundle. A teishoku is instead a composition: the soup and pickles are part of the dish, not extras.",
-          "curiosity_hook": "Would you start with the shrimp, or save it for last?"
+          "cultural_gap": "The word 'set' may bring to mind a discount bundle, but a teishoku is put together as one meal, with the soup and pickles included as part of it.",
+          "curiosity_hook": "What comes with this teishoku?"
         },
         "ja": {
           "title": "海老天ぷら定食",
@@ -149,16 +160,20 @@
             {
               "title": "定食",
               "description": "主菜・ご飯・味噌汁・漬物を一揃いにした形式。少しずつ多品目を揃え、食事として完結させる考え方。",
-              "why_it_matters": "日本の外食の標準形であり、形式を知れば注文前に何が出るか分かる。"
+              "why_it_matters": "日本の外食の標準形であり、形式を知れば注文前に何が出るか分かる。",
+              "x": 0.45,
+              "y": 0.38
             },
             {
               "title": "食べ方",
               "description": "厳密な決まりはないが、天ぷら一口、ご飯少し、味噌汁一口と、盆の上を回るように食べるのが一般的。",
-              "why_it_matters": "白いご飯は揚げ物の合間に口を整える役割を持ち、そのため味付けされていない。"
+              "why_it_matters": "白いご飯は揚げ物の合間に口を整える役割を持ち、そのため味付けされていない。",
+              "x": 0.32,
+              "y": 0.72
             }
           ],
-          "cultural_gap": "海外では「セット」は割引の束として捉えられがちだが、定食は汁物と漬物まで含めた一つの構成である。",
-          "curiosity_hook": "海老は最初に食べますか、最後に残しますか？"
+          "cultural_gap": "「セット」と聞くと割引の組み合わせを思い浮かべるかもしれませんが、定食は汁物と漬物まで含めて、一つの食事として組み立てたものです。",
+          "curiosity_hook": "この定食には、何がついていますか？"
         }
       },
       "practical": {
@@ -185,11 +200,10 @@
         "last_confirmed_at": "2026-11-26"
       },
       "supervision": {
-        "supervised": true,
-        "confirmed_by": "デモ店舗・店主役（制作側が兼務）",
-        "last_confirmed_at": "2026-11-26",
-        "content_version": 1,
-        "confirmed_pack_version": 6
+        "supervised": false,
+        "confirmed_by": null,
+        "last_confirmed_at": null,
+        "content_version": 1
       },
       "fallback": {
         "allow_ai": true,
@@ -207,7 +221,7 @@
         "geo": null
       },
       "media": {
-        "image": null
+        "image": "packs/media/demo-tempura-01/kakiage-don.jpg"
       },
       "content": {
         "en": {
@@ -219,12 +233,16 @@
             {
               "title": "Kakiage",
               "description": "Chopped ingredients mixed into batter and fried as a single round fritter. Born at Edo-period street stalls as a way to make small, inexpensive ingredients into a satisfying topping.",
-              "why_it_matters": "It turns scraps into the main event — a good example of the no-waste instinct in Japanese everyday cooking."
+              "why_it_matters": "It turns scraps into the main event — a good example of the no-waste instinct in Japanese everyday cooking.",
+              "x": 0.45,
+              "y": 0.45
             },
             {
               "title": "The texture",
               "description": "Crisp edges, tender center. Because the ingredients are mixed, every bite contains shrimp, onion and batter together rather than one ingredient at a time.",
-              "why_it_matters": "That mixed bite is exactly what a plain translation cannot convey — and what the dish is loved for."
+              "why_it_matters": "That mixed bite is exactly what a plain translation cannot convey — and what the dish is loved for.",
+              "x": 0.6,
+              "y": 0.64
             }
           ],
           "cultural_gap": "A fritter made of mixed leftovers might sound humble, but kakiage is a named specialty with devoted fans — humble ingredients, deliberate technique.",
@@ -239,12 +257,16 @@
             {
               "title": "かき揚げ",
               "description": "刻んだ具材を衣に混ぜ、一枚の円盤状に揚げた天ぷら。江戸の屋台で、小さく安い具材を満足感のある一品にするために生まれた。",
-              "why_it_matters": "端材を主役に変える、日本の日常料理の「無駄にしない」発想の好例。"
+              "why_it_matters": "端材を主役に変える、日本の日常料理の「無駄にしない」発想の好例。",
+              "x": 0.45,
+              "y": 0.45
             },
             {
               "title": "食感",
               "description": "縁はカリッと、中心はしっとり。具材が混ざっているため、一口ごとに海老・玉ねぎ・衣が一緒に来る。",
-              "why_it_matters": "この「混ざった一口」こそが直訳では伝わらず、この品が愛される理由である。"
+              "why_it_matters": "この「混ざった一口」こそが直訳では伝わらず、この品が愛される理由である。",
+              "x": 0.6,
+              "y": 0.64
             }
           ],
           "cultural_gap": "混ぜ物の揚げ物は質素に聞こえるかもしれないが、かき揚げは名のある専門品であり、端材と技法の組み合わせが価値になっている。",
@@ -271,11 +293,10 @@
         "last_confirmed_at": "2026-11-26"
       },
       "supervision": {
-        "supervised": true,
-        "confirmed_by": "デモ店舗・店主役（制作側が兼務）",
-        "last_confirmed_at": "2026-11-26",
-        "content_version": 1,
-        "confirmed_pack_version": 7
+        "supervised": false,
+        "confirmed_by": null,
+        "last_confirmed_at": null,
+        "content_version": 1
       },
       "fallback": {
         "allow_ai": true,
@@ -283,5 +304,5 @@
       }
     }
   ],
-  "updated_at": "2026-12-01T16:10:22.030Z"
+  "updated_at": "2026-12-08T19:20:00+09:00"
 }
