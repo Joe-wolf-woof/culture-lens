@@ -15,7 +15,7 @@ let cameraState = 'off';
 
 /* ---------- カメラ ---------- */
 async function startCamera() {
-  // 熊デモ（?demo=1・スポット文脈なし）は実カメラを使わず、木彫り熊の写真をカメラ映像の代わりに出す
+  // 熊デモ（?demo=1・施設／スポット／ツアーの文脈なし）は実カメラを使わず、木彫り熊の写真をカメラ映像の代わりに出す
   if (demoBearCameraMode() && !stream) { startDemoBearCamera(); return; }
   cameraState = 'starting';
   renderPhotoCard();
@@ -151,7 +151,7 @@ function toggleCamera() {
   else startCamera();
 }
 /* ---------- 熊デモの「写真カメラ」 ----------
-   ?demo=1 で登録スポット／施設の文脈が無いとき（熊デモ）は、カメラONで実カメラ（getUserMedia）を呼ばず、
+   ?demo=1 で入口（施設／スポット／ツアー）の文脈が無いとき（熊デモ）は、カメラONで実カメラ（getUserMedia）を呼ばず、
    木彫り熊の写真（#demo-bear-photo）をカメラ映像の代わりにステージへ出す。この時点ではタグ・字幕・キャプションは出さない。
    拡張翻訳を押すと、見本の結果（タグ・字幕）とキャプションがその写真の上に出る。
    OFF は本番の stopCamera と同じ扱い（結果の文は読める、空間タグは隠す）。 */
@@ -161,8 +161,13 @@ function demoBearCameraMode() {
   // デモのチェックを外したら本番と同じ（実カメラ）に戻す
   const box = $('chk-demo');
   if (!box || !box.checked) return false;
+  // 許可リスト: 入口（f= / s= / t=、パス形式 /f/ /s/ /t/ も）の文脈が無いときだけ熊デモ。
+  // 文脈なし（null）か、?lang= / ?ctx= だけのリンク（source='link'、例 ?demo=1&lang=ja）が対象。
+  // spot / facility / tour（と今後増える入口）は本番と同じ実カメラ（getUserMedia）にする。
+  // 判定は URL ではなく facilityContext で行う。?demo=1 だけで開いて前のセッションの tour/spot が
+  // 復元された場合も、アプリの他の部分（登録スポット表示・施設向け案内）はその文脈で動くので、カメラもそれに揃える。
   const ctx = facilityContext;
-  return !(ctx && (ctx.source === 'spot' || ctx.source === 'facility'));
+  return !ctx || ctx.source === 'link';
 }
 // カメラボタン・操作ヒント・写真カードが「カメラON」とみなす状態（実カメラか熊デモの写真カメラ）
 function cameraLooksOn() {

@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import test from 'node:test';
+import { createRequire } from 'node:module';
 import { pickDemoSample, MOCK_RESULT } from '../engine/translate-engine.js';
 
 /* 熊デモ（?demo=1・登録スポット／施設の文脈なし）のカメラの流れ（JOE 2026-12-08 19:13）。
@@ -116,6 +117,69 @@ test('熊デモの対象: ?demo=1（または true）で、スポット／施設
   assert.equal(makePage({ search: '', ctx: null }).page.demoBearCameraMode(), false);
   // デモのチェックを外したら本番どおり
   assert.equal(makePage({ search: '?demo=1&lang=ja', demoChecked: false }).page.demoBearCameraMode(), false);
+});
+
+/* 本物の facility-context.js で URL から文脈を作る（ツアー漏れ: Cursor 二次レビュー／JOE 2026-12-08 20:00） */
+const Facility = createRequire(import.meta.url)('../facility-context.js');
+function memStorage(init) {
+  const m = new Map(Object.entries(init || {}));
+  return { getItem: (k) => (m.has(k) ? m.get(k) : null), setItem: (k, v) => m.set(k, String(v)) };
+}
+function pageFor(href, storage) {
+  const u = new URL(href);
+  const ctx = Facility.init({ location: { href }, sessionStorage: storage || memStorage() });
+  return makePage({ search: u.search, ctx });
+}
+const TOUR_URLS = [
+  'https://culturelens.example/?demo=1&t=asakusa-walk',
+  'https://culturelens.example/?demo=1&t=asakusa-walk&lang=ja',
+  'https://culturelens.example/t/asakusa-walk?demo=1',
+  'https://culturelens.example/t/asakusa-walk?demo=1&lang=ja',
+];
+
+test('熊デモの対象（許可リスト）: 文脈なし／source=link だけ。t=（クエリ・パス形式）は対象外', () => {
+  // JOE の熊URL は source='link' で熊デモのまま
+  assert.equal(Facility.parseFacilityContext('https://culturelens.example/?demo=1&lang=ja').source, 'link');
+  assert.equal(pageFor('https://culturelens.example/?demo=1&lang=ja').page.demoBearCameraMode(), true);
+  assert.equal(pageFor('https://culturelens.example/?demo=1').page.demoBearCameraMode(), true);
+  for (const href of TOUR_URLS) {
+    assert.equal(Facility.parseFacilityContext(href).source, 'tour', href);
+    assert.equal(pageFor(href).page.demoBearCameraMode(), false, href);
+  }
+  // s= / f=（パス形式も）は対象外のまま
+  for (const href of [
+    'https://culturelens.example/?demo=1&s=TENDN5',
+    'https://culturelens.example/s/TENDN5?demo=1',
+    'https://culturelens.example/?demo=1&f=demo-tempura-01',
+    'https://culturelens.example/f/demo-tempura-01?demo=1&lang=ja',
+  ]) {
+    assert.equal(pageFor(href).page.demoBearCameraMode(), false, href);
+  }
+  // 未知の source（将来の入口）も熊デモにしない
+  assert.equal(makePage({ search: '?demo=1', ctx: { source: 'other' } }).page.demoBearCameraMode(), false);
+});
+
+test('?demo=1&t=…（クエリ・パス形式）: カメラONで本番と同じく getUserMedia を呼ぶ', async () => {
+  for (const href of TOUR_URLS) {
+    const { page, els, calls, hidden } = pageFor(href);
+    await page.toggleCamera();
+    assert.equal(calls.getUserMedia, 1, href);
+    assert.ok(page.state().stream, href);
+    assert.equal(page.state().demoBearCameraOn, false, href);
+    assert.equal(hidden('demo-bear-photo'), true, href);
+    assert.equal(els['demo-bear-photo'].src, undefined, href);
+    assert.equal(calls.status.at(-1), 'status_camera_on', href);
+  }
+});
+
+test('セッション復元: ?demo=1 だけで開くと前の tour/spot 文脈が復元され、熊デモにならない（?demo=1&lang=ja は上書きして熊デモ）', () => {
+  for (const prev of ['https://culturelens.example/?t=asakusa-walk', 'https://culturelens.example/?s=TENDN5']) {
+    const storage = memStorage();
+    Facility.init({ location: { href: prev }, sessionStorage: storage });
+    assert.equal(pageFor('https://culturelens.example/?demo=1', storage).page.demoBearCameraMode(), false, prev);
+    // lang つきの熊URL は link で上書きされるので熊デモ
+    assert.equal(pageFor('https://culturelens.example/?demo=1&lang=ja', storage).page.demoBearCameraMode(), true, prev);
+  }
 });
 
 test('熊デモ: カメラON前は拡張翻訳を押せない。テキストを入れたら押せる', () => {
