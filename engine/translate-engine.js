@@ -151,6 +151,16 @@ export function buildPrompt(transcript, lang) {
   return `${base}\n\n語り手の言葉（日本語）: ${transcript || '（言葉なし）'}`;
 }
 
+/* 木彫り熊の見本のピン位置（写真 assets/demo/bear.jpg の中の 0〜1。左上が 0,0）。
+   写真がまだ届いていないので仮の値。写真を置いたら、ここだけを直す。
+   bear: 熊の体の上 / hokuren: 熊の前足の裏のマーク / shoji: 背景の障子 */
+export const BEAR_TAG_POS = {
+  // 2026-12-08 JOE の写真（720x960 の縦長）に合わせて調整。①熊の胴 ②手前の前足 ③左上の障子
+  bear: { x: 0.45, y: 0.55 },
+  hokuren: { x: 0.60, y: 0.65 },
+  shoji: { x: 0.12, y: 0.27 },
+};
+
 export const MOCK_RESULT = {
   literal_translation: 'This is a carved wooden bear from Hokkaido.',
   extended_translation: 'The town of Yakumo in the 1920s is considered one of the starting points of Hokkaido’s carved-bear souvenirs. The salmon-in-mouth pose became the classic only after World War II.',
@@ -165,30 +175,43 @@ export const MOCK_RESULT = {
   scene_summary_ja: '口に鮭をくわえた、小さな木彫りの熊。北海道の土産でよく見る形。',
   scene_summary_zh: '嘴里衔着鲑鱼的小木雕熊，是北海道常见的伴手礼样子。',
   scene_summary_ko: '입에 연어를 문 작은 나무 곰. 홋카이도 기념품에서 흔한 형태.',
+  // タグは写真（assets/demo/bear.jpg、main.js の DEMO_BEAR_PHOTO）に写っているものだけ。位置は BEAR_TAG_POS
   tags: [
     {
-      title: 'Salmon in the mouth', title_ja: '鮭をくわえた姿', title_zh: '衔着鲑鱼的姿态', title_ko: '연어를 문 모습',
-      x: 0.34, y: 0.46,
-      description: 'The pose most people picture for this souvenir: a bear holding a salmon.',
-      description_ja: 'この土産でいちばん見かけるポーズ。熊が鮭をくわえている。',
-      description_zh: '这种伴手礼最常见的姿态：熊衔着一条鲑鱼。',
-      description_ko: '이 기념품에서 가장 흔한 자세. 곰이 연어를 물고 있다.',
-      why_it_matters: 'The salmon made the carving readable at a glance as a Hokkaido bear.',
-      why_it_matters_ja: '鮭があるので、一目で北海道の熊だと分かる。',
-      why_it_matters_zh: '有了鲑鱼，一眼就能看出这是北海道的熊。',
-      why_it_matters_ko: '연어가 있어서, 한눈에 홋카이도의 곰으로 보인다.',
+      title: 'Carved wooden bear', title_ja: '木彫りの熊', title_zh: '木雕熊', title_ko: '나무 곰 조각',
+      ...BEAR_TAG_POS.bear,
+      description: 'A bear figure carved from wood.',
+      description_ja: '木を彫って作られた熊の置き物。',
+      description_zh: '用木头雕成的熊摆件。',
+      description_ko: '나무를 깎아 만든 곰 장식품.',
+      why_it_matters: 'Carved bears like this are said to be a familiar Hokkaido souvenir.',
+      why_it_matters_ja: 'こうした木彫りの熊は、北海道の土産としておなじみとされる。',
+      why_it_matters_zh: '一般认为，这样的木雕熊是北海道常见的伴手礼。',
+      why_it_matters_ko: '이런 나무 곰은 홋카이도의 친숙한 기념품으로 알려져 있다.',
     },
     {
-      title: 'Carved-bear souvenir', title_ja: '木彫り熊の土産', title_zh: '木雕熊伴手礼', title_ko: '나무 곰 기념품',
-      x: 0.76, y: 0.62,
-      description: 'In Yakumo, said to be one of the places it began, the bears are said to have been carved by farmers as winter work.',
-      description_ja: '始まりの一つとされる八雲では、農家の冬の副業として彫られた。',
-      description_zh: '在被认为是起源地之一的八云，据说雕熊是农家冬天的副业。',
-      description_ko: '시작된 곳 가운데 하나로 알려진 야쿠모에서는 농가가 겨울 부업으로 깎았다고 알려져 있다.',
-      why_it_matters: 'Handwork like this helped make the bear a familiar Hokkaido souvenir.',
-      why_it_matters_ja: 'こうした手仕事が、熊を北海道のおなじみの土産にしていった。',
-      why_it_matters_zh: '这样的手工活，让熊渐渐成了北海道常见的伴手礼。',
-      why_it_matters_ko: '이런 손일이 곰을 홋카이도의 친숙한 기념품으로 만들어 갔다.',
+      title: 'Hokuren mark', title_ja: 'ホクレンのマーク', title_zh: '北联的标志', title_ko: '호쿠렌 마크',
+      ...BEAR_TAG_POS.hokuren,
+      description: 'The Hokuren mark is carved on the underside of the bear’s front paw.',
+      description_ja: '熊の前足の裏に、ホクレンのマークが彫られている。',
+      description_zh: '熊的前爪底部刻着北联的标志。',
+      description_ko: '곰의 앞발 바닥에 호쿠렌 마크가 새겨져 있다.',
+      why_it_matters: 'Hokuren is a federation of Hokkaido agricultural cooperatives. The mark is thought to relate to how the bear was made or sold, but this photo alone does not say which.',
+      why_it_matters_ja: 'ホクレンは北海道の農協の連合会。マークは作られた経緯や売られた先に関わるものと考えられるが、この写真だけではどちらとも言えない。',
+      why_it_matters_zh: '北联是北海道农协的联合会。一般认为这个标志与熊的制作经过或销售去处有关，但仅凭这张照片无法断定是哪一种。',
+      why_it_matters_ko: '호쿠렌은 홋카이도 농협의 연합회다. 이 마크는 곰이 만들어진 경위나 팔린 곳과 관련된 것으로 여겨지지만, 이 사진만으로는 어느 쪽인지 말할 수 없다.',
+    },
+    {
+      title: 'Shoji screen', title_ja: '障子', title_zh: '障子纸门', title_ko: '쇼지 문',
+      ...BEAR_TAG_POS.shoji,
+      description: 'A shoji behind the bear: a sliding panel of paper on a wooden lattice.',
+      description_ja: '熊の後ろに見える障子。木の格子に紙を貼った建具。',
+      description_zh: '熊身后可以看到障子纸门，是在木格上糊纸的推拉门窗。',
+      description_ko: '곰 뒤로 보이는 쇼지 문. 나무 격자에 종이를 바른 미닫이다.',
+      why_it_matters: 'The paper is said to let soft light into the room.',
+      why_it_matters_ja: '紙を通した柔らかい光が、部屋を明るくするとされる。',
+      why_it_matters_zh: '一般认为，透过纸的柔和光线能让房间变亮。',
+      why_it_matters_ko: '종이를 통과한 부드러운 빛이 방을 밝힌다고 한다.',
     },
   ],
   cultural_gap: 'A bear holding a salmon is easily taken for an age-old design. It is thought to have become the standard souvenir only after World War II.',

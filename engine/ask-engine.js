@@ -942,10 +942,10 @@
       '이 정식에는 무엇이 함께 나오나요?'
     ), [
       ['この定食には、何がついていますか？', 'What comes with this teishoku?', '这份定食配有什么？', '이 정식에는 무엇이 함께 나오나요?',
-        '海老3本と季節野菜の天ぷらに、ご飯・味噌汁・漬物がつきます。それぞれ小さな器に分けて、一枚の盆に揃えてあります。主菜を中心に、食事全体が完結する形です。',
-        'Three shrimp and seasonal vegetables as tempura come with rice, miso soup and pickles. Each is in its own small dish, set together on one tray. The meal is built around one main dish and is complete on its own.',
-        '三只虾和时令蔬菜的天妇罗，配上米饭、味噌汤和腌菜。每样都分装在小碟里，一起摆在一个托盘上。这是以主菜为中心、整顿饭自成一体的形式。',
-        '새우 세 마리와 제철 채소 덴푸라에 밥, 된장국, 절임 반찬이 함께 나옵니다. 각각 작은 그릇에 나누어 한 쟁반에 갖추어 놓습니다. 주요리를 중심으로 식사 전체가 완결되는 형태입니다.', [1, 2]],
+        '海老2本と季節野菜の天ぷらに、ご飯・味噌汁・漬物がつきます。それぞれ小さな器に分けて、一枚の盆に揃えてあります。主菜を中心に、食事全体が完結する形です。',
+        'Two shrimp and seasonal vegetables as tempura come with rice, miso soup and pickles. Each is in its own small dish, set together on one tray. The meal is built around one main dish and is complete on its own.',
+        '两只虾和时令蔬菜的天妇罗，配上米饭、味噌汤和腌菜。每样都分装在小碟里，一起摆在一个托盘上。这是以主菜为中心、整顿饭自成一体的形式。',
+        '새우 두 마리와 제철 채소 덴푸라에 밥, 된장국, 절임 반찬이 함께 나옵니다. 각각 작은 그릇에 나누어 한 쟁반에 갖추어 놓습니다. 주요리를 중심으로 식사 전체가 완결되는 형태입니다.', [1, 2]],
       ['定食は、どういう食事の形ですか？', 'What kind of meal format is a teishoku?', '定食是什么样的用餐形式？', '정식은 어떤 식사 형태인가요?',
         '主菜を中心に、ご飯・味噌汁・漬物を一揃いにした形式です。少しずつ多品目を揃えて、食事として完結させる考え方とされます。',
         'It is a format that sets a main dish together with rice, miso soup and pickles. The idea is said to be a little of many things, arranged so the meal is complete.',

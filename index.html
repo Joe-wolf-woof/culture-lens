@@ -384,7 +384,7 @@ setTimeout(function () {
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@400;500;600&family=Noto+Serif+JP:wght@500;600&display=swap" media="print" onload="this.media='all'">
 <noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@400;500;600&family=Noto+Serif+JP:wght@500;600&display=swap"></noscript>
-<link rel="stylesheet" href="css/style.css?v=20261208-1">
+<link rel="stylesheet" href="css/style.css?v=20261208-2">
 <script type="importmap">
 { "imports": { "three": "https://unpkg.com/three@0.160.0/build/three.module.js" } }
 </script>
@@ -395,7 +395,7 @@ setTimeout(function () {
 <script src="./ai-transport.js?v=20261205-8"></script>
 <script src="./ask-copy.js?v=20261208-1"></script>
 <script src="./engine/ask-engine.js?v=20261208-1"></script>
-<script src="./ask-sheet.js?v=20261208-1"></script>
+<script src="./ask-sheet.js?v=20261208-2"></script>
 <!-- ピクトグラムのスプライト（DESIGN.md 4.2）。UI の絵文字はすべてこれに置き換えた -->
 <svg xmlns="http://www.w3.org/2000/svg" width="0" height="0" style="position:absolute;width:0;height:0;overflow:hidden" aria-hidden="true" focusable="false">
   <!-- CultureLens ピクトグラム（DESIGN.md 4.2）: 24×24 の格子、塗りのシルエット1色（currentColor）。
@@ -531,6 +531,10 @@ setTimeout(function () {
   <video id="camera" autoplay playsinline muted></video>
   <!-- impeccable-disable-next-line broken-image -- src は写真を選んだときに JS が入れ、それまでは hidden（誤検出） -->
   <img id="photo" class="hidden" alt="">
+  <!-- デモの木彫り熊の見本写真（assets/demo/bear.jpg）。src は JS が必要なときだけ入れ、読めたときだけ hidden を外す。
+       #gl（ピン）より後ろ。#camera / #photo は流用しない（写真モードの状態を変えないため） -->
+  <!-- impeccable-disable-next-line broken-image -- src は JS が入れ、読み込めたときだけ hidden を外す（404 では hidden のまま） -->
+  <img id="demo-bear-photo" class="hidden" alt="">
   <canvas id="gl"></canvas>
   <!-- カメラ失敗の案内。映像の上端ではなく中央のカードに出す（ヘッダーと重ならない） -->
   <div id="camera-error" class="hidden" role="status">
@@ -555,6 +559,8 @@ setTimeout(function () {
   </div>
 </section>
 <div id="photo-caption"><span id="photo-caption-text"></span><span id="photo-badge" class="hidden"></span></div>
+<!-- デモの木彫り熊の写真の下の1行（写真が読めたときだけ出す。文は i18n の demo_bear_caption） -->
+<p id="demo-bear-caption" class="hidden"></p>
 </div>
 
 <!-- 写真モードの操作（案A: ステージの外に出し、字幕と重ならないようにする） -->
@@ -781,7 +787,7 @@ setTimeout(function () {
   </div>
 </div>
 
-<script src="./i18n.js?v=20261205-3"></script>
+<script src="./i18n.js?v=20261208-1"></script>
 <script src="./facility-context.js?v=20261205-7"></script>
 <script src="./keyless-mode.js?v=20261126-1"></script>
 <script src="./ai-failure.js?v=20261205-8"></script>
@@ -792,6 +798,6 @@ setTimeout(function () {
 <script src="./qr-scanner.js?v=20261126-1"></script>
 <script src="https://cdn.jsdelivr.net/npm/lottie-web@5.12.2/build/player/lottie.min.js"></script>
 <script src="./lottie-status.js?v=20261205-8"></script>
-<script type="module" src="./main.js?v=20261208-2"></script>
+<script type="module" src="./main.js?v=20261208-4"></script>
 </body>
 </html>
