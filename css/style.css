@@ -449,3 +449,12 @@ body.spot-view { --c-pict-accent: var(--c-sv-gold-ink); }
 .lbl-picts .pict { vertical-align: -0.3em; }
 body.spot-view #btn-toggle-result .pict { margin-inline-end: 0; } /* スポット表示中は文字なしの 💬 の位置（aria-label で伝える） */
 
+/* LINEアプリ内ブラウザ用の案内帯（line-notice.js）。スティッキーなヘッダーの1行目に、
+   端から端まで置く（カメラ映像・AR表示には重ねない）。1〜2行の小さな帯で、閉じられる */
+.topbar.has-line-notice { flex-wrap: wrap; padding-top: 0; }
+.topbar.has-line-notice #line-notice { flex: 0 0 calc(100% + 28px); margin: 0 -14px 10px; box-sizing: border-box; }
+#line-notice { display: flex; align-items: center; gap: 8px; padding: 6px 8px 6px 12px; font-size: 12px; line-height: 1.4; background: var(--c-card); color: var(--c-ink); border-bottom: 1px solid var(--c-border); }
+#line-notice .line-notice-text { flex: 1 1 auto; min-width: 0; }
+#line-notice .line-notice-open { flex: 0 0 auto; font-weight: 700; color: inherit; text-decoration: underline; white-space: nowrap; }
+#line-notice .line-notice-close { flex: 0 0 auto; min-height: 0; width: 28px; height: 28px; padding: 0; border: 0; background: transparent; color: inherit; font-size: 16px; line-height: 1; }
+
