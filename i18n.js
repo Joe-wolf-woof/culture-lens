@@ -1014,6 +1014,25 @@
       ko: '닫기',
       ja: '閉じる',
     },
+    // LINEアプリ内ブラウザ用の案内帯（line-notice.js）
+    line_notice_text: {
+      en: 'If the page doesn’t display correctly, open it in your browser.',
+      zh: '如果显示不正常，请在浏览器中打开。',
+      ko: '제대로 표시되지 않으면 브라우저에서 열어 주세요.',
+      ja: 'うまく表示されないときは、ブラウザで開いてください',
+    },
+    line_notice_open: {
+      en: 'Open in browser',
+      zh: '在浏览器中打开',
+      ko: '브라우저에서 열기',
+      ja: 'ブラウザで開く',
+    },
+    line_notice_close: {
+      en: 'Close',
+      zh: '关闭',
+      ko: '닫기',
+      ja: '閉じる',
+    },
   };
 
   /* ---------- アレルゲン名称（日本の食品表示の対象品目） ----------

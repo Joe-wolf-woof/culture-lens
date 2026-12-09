@@ -50,7 +50,9 @@ const OVERALL_DEADLINE_MS = 45000;
 const KEY_STORAGE = 'etw_gemini_api_key';
 const MODEL_STORAGE = 'etw_gemini_model';
 
-export function getApiKey() { return localStorage.getItem(KEY_STORAGE) || ''; }
+// localStorage の getter 自体が SecurityError を投げる環境では「キー未設定」として扱う
+// （起動時の hasApiKey() で止まらないように）
+export function getApiKey() { try { return localStorage.getItem(KEY_STORAGE) || ''; } catch (e) { return ''; } }
 export function hasApiKey() { return !!getApiKey(); }
 // キー未設定でAI生成が呼ばれたことを示すエラー（B-9 キーレス分離）。
 // 呼び出し側はこれを「AI生成は追加機能で、キーが必要」という案内に変える。
@@ -60,7 +62,9 @@ export function apiKeyRequiredError() {
   e.code = 'API_KEY_REQUIRED';
   return e;
 }
-export function setApiKey(k) { localStorage.setItem(KEY_STORAGE, k); localStorage.removeItem(MODEL_STORAGE); }
+export function setApiKey(k) {
+  try { localStorage.setItem(KEY_STORAGE, k); localStorage.removeItem(MODEL_STORAGE); } catch (e) { /* 保存できない環境では設定画面を閉じるだけ */ }
+}
 
 /* 字幕・タグ・「なぜ大切か」・好奇心フックに共通。en/ja と zh/ko の両方のプロンプトに入れる。 */
 const CAPTION_WRITING_RULES = `
@@ -618,7 +622,7 @@ export async function extendedTranslate(frame, transcript, options) {
     const model = MODEL_CANDIDATES[i];
     try {
       const out = await callModel(model, key, parts, Math.min(MODEL_TIMEOUTS_MS[i], remain));
-      localStorage.setItem(MODEL_STORAGE, model);
+      try { localStorage.setItem(MODEL_STORAGE, model); } catch (e) { /* 記録できなくても結果は返す */ }
       return out;
     } catch (err) {
       lastError = err;

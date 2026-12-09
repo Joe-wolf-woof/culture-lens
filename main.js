@@ -5,7 +5,7 @@
  * 出力: 字幕 + Three.js 空間タグピン
  */
 import * as THREE from 'three';
-import { extendedTranslate, getApiKey, setApiKey, hasApiKey, pickDemoSample } from './engine/translate-engine.js?v=20261208-5';
+import { extendedTranslate, getApiKey, setApiKey, hasApiKey, pickDemoSample } from './engine/translate-engine.js?v=20261209-1';
 
 const $ = (id) => document.getElementById(id);
 const video = $('camera');
@@ -1340,6 +1340,15 @@ $('btn-toggle-result').onclick = () => {
    持つ場合に読み取り、セッション内は保持する（facility-context.js）。
    URLなしの通常起動では null で、従来の動作は一切変わらない。
    パック取得・言語・計測は、この単一の状態を参照する（後続の改修項目）。 */
+// ストレージ（localStorage / sessionStorage）は、getter 自体が SecurityError を
+// 投げる環境（アプリ内ブラウザ・Cookie 無効など）がある。起動を止めないよう、
+// 取得・読み出しはここの小さな関数を通す。使えなければ null（保存しないだけ）。
+function safeStorage(kind) {
+  try { return window[kind] || null; } catch (e) { return null; }
+}
+function safeStorageGet(kind, key) {
+  try { const s = safeStorage(kind); return s ? s.getItem(key) : null; } catch (e) { return null; }
+}
 const facilityContext = window.CultureLensFacility ? window.CultureLensFacility.init() : null;
 window.CultureLensContext = facilityContext;
 // ?lang= はこのセッション限りの表示言語として優先する。ただし既存の
@@ -1360,7 +1369,7 @@ const sessionLang = facilityContext && window.CultureLensI18n
 let resultLang = (window.CultureLensUiBoot && window.CultureLensUiBoot.currentUiLang)
   ? window.CultureLensUiBoot.currentUiLang()
   : ((window.CultureLensI18n
-    ? window.CultureLensI18n.normalizeLang(sessionLang || localStorage.getItem('etw_result_lang'))
+    ? window.CultureLensI18n.normalizeLang(sessionLang || safeStorageGet('localStorage', 'etw_result_lang'))
     : null) || 'en');
 const I18n = window.CultureLensI18n || null;
 // html の lang を表示言語に合わせる（漢字の字形を言語ごとに正しく出すため。DESIGN.md 3）。
@@ -1973,24 +1982,43 @@ async function initPackContext() {
   // 読込状態を出すのは、施設・スポットの入口（?s= / ?f= / パス）から開いたときだけ
   if (facilityContext.source !== 'spot' && facilityContext.source !== 'facility') return;
   setFacilityLoadState('loading');
+  // 取得（マニフェスト・パック）と描画（パネル・スポット）を分ける。
+  // 取得に失敗したときだけ「施設情報を読み込めませんでした」にする。描画の例外は
+  // 読込エラーと取り違えない（LINE内ブラウザでの報告: 背景は出るのにエラー表示になる）。
+  // 施設エントリの扱いは openFacilityEntry と同じ（プレビュー認可→パック取得→パネル表示）
+  let entry = null;
+  let loadedPack = null;
   try {
     const m = await P.loadManifest({});
     if (facilityContext.source === 'spot') {
-      const entry = P.findFacilityForSpot(m.manifest, facilityContext.spotCode);
+      entry = P.findFacilityForSpot(m.manifest, facilityContext.spotCode);
       if (!entry) { hideFacilityLoad(); showSpotGuidance(tr('guidance_not_found_title'), tr('guidance_spot_unregistered_text')); return; }
-      applyPreviewAuth(entry);
-      const loaded = await P.loadFacilityPack({ entry: entry });
-      currentPack = loaded.pack;
-      showFacilityPanel(currentPack, { countView: true });
-      displaySpot(P.resolveSpot(currentPack, facilityContext.spotCode), currentPack, 'direct');
-    } else if (facilityContext.source === 'facility') {
-      const entry = P.findFacilityEntry(m.manifest, facilityContext.facilityId);
+    } else {
+      entry = P.findFacilityEntry(m.manifest, facilityContext.facilityId);
       if (!entry) { hideFacilityLoad(); showSpotGuidance(tr('guidance_facility_not_found_title'), tr('guidance_facility_unregistered_text')); return; }
-      await openFacilityEntry(P, entry);
     }
+    applyPreviewAuth(entry);
+    const loaded = await P.loadFacilityPack({ entry: entry });
+    loadedPack = loaded.pack;
   } catch (e) {
+    console.error('[CultureLens] facility pack load failed:', e && e.name, e && e.message);
     setStatus('status_pack_load_failed');
     setFacilityLoadState('error');
+    return;
+  }
+  try {
+    currentPack = loadedPack;
+    showFacilityPanel(currentPack, { countView: true });
+    if (facilityContext.source === 'spot') {
+      displaySpot(P.resolveSpot(currentPack, facilityContext.spotCode), currentPack, 'direct');
+    } else {
+      setStatus('status_facility_mode');
+    }
+  } catch (e) {
+    // 描画の例外はエラー状態にせず、原因調査のためにコンソールへ残す。
+    // パネルが「読み込み中」のまま残らないようにだけする
+    console.error('[CultureLens] facility render failed:', e);
+    try { if (facilityLoadState === 'loading') setFacilityLoadState('ready'); } catch (e2) { /* 表示の後始末だけ */ }
   }
 }
 // 登録が無い（案内を出す）ときは、読込中の施設パネルを閉じる
@@ -2144,7 +2172,8 @@ function hideLangMenu() { $('lang-menu').classList.add('hidden'); $('btn-lang').
 function rememberLangChoice(lang) {
   try { localStorage.setItem('etw_result_lang', lang); } catch (e) { /* 保存できなくても表示は切り替える */ }
   try {
-    if (window.CultureLensFacility) window.CultureLensFacility.rememberLang(sessionStorage, lang);
+    const ss = safeStorage('sessionStorage');
+    if (window.CultureLensFacility && ss) window.CultureLensFacility.rememberLang(ss, lang);
   } catch (e) { /* 同上 */ }
 }
 function setResultLang(lang) {

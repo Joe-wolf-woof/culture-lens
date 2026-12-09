@@ -169,6 +169,12 @@
     return context;
   }
 
+  // window.sessionStorage の getter 自体が SecurityError を投げる環境（アプリ内ブラウザ・
+  // Cookie 無効など）では null を返し、保存なしで動かす
+  function defaultSessionStorage() {
+    try { return typeof window !== 'undefined' ? (window.sessionStorage || null) : null; } catch (e) { return null; }
+  }
+
   /**
    * 起動時の初期化。URLにコンテキストがあればそれを採用して保存し、
    * 無ければ sessionStorage の保存済みを復元する。どちらも無ければ null。
@@ -177,7 +183,7 @@
   function init(env) {
     env = env || {};
     var loc = env.location || (typeof window !== 'undefined' ? window.location : null);
-    var storage = env.sessionStorage || (typeof window !== 'undefined' ? window.sessionStorage : null);
+    var storage = env.sessionStorage || defaultSessionStorage();
     var context = null;
     if (loc && loc.href) context = parseFacilityContext(loc.href);
     if (context) {
