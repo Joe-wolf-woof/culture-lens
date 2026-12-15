@@ -1,9 +1,9 @@
 {
   "pack_format_version": 1,
   "facility_id": "sample-tempura-01",
-  "pack_version": 4,
+  "pack_version": 5,
   "published_at": "2026-11-26T00:00:00+09:00",
-  "updated_at": "2026-12-06T03:30:00+09:00",
+  "updated_at": "2026-12-15T17:40:00+09:00",
   "facility": {
     "name": {
       "ja": "サンプル天ぷら店（デモ用）",
@@ -46,7 +46,7 @@
               "why_it_matters": "It began as quick stand-up food for working people in Edo-period Tokyo, and is still a lunch staple."
             }
           ],
-          "cultural_gap": "A rice bowl topped with fried food is everyday comfort food, not a special-occasion dish.",
+          "cultural_gap": "A rice bowl topped with fried food is an everyday meal, not a special-occasion dish.",
           "curiosity_hook": "What kind of dish is this tendon?"
         },
         "zh": {

@@ -13,7 +13,7 @@
   },
   "facility_id": "demo-tempura-01",
   "pack_format_version": 1,
-  "pack_version": 18,
+  "pack_version": 19,
   "published_at": "2026-11-26T00:00:00+09:00",
   "spots": [
     {
@@ -39,7 +39,7 @@
             {
               "title": "Tendon",
               "description": "Shrimp and seasonal vegetable tempura served over rice, finished with a soy-based sweet-savory sauce (tare) poured over the top.",
-              "why_it_matters": "It began as stand-up fast food for laborers in Edo-period Tokyo and is still a lunch staple today — everyday comfort food, not a special-occasion dish.",
+              "why_it_matters": "It began as stand-up fast food for laborers in Edo-period Tokyo and is still a lunch staple today — an everyday meal, not a special-occasion dish.",
               "x": 0.52,
               "y": 0.48
             },
@@ -51,7 +51,7 @@
               "y": 0.7
             }
           ],
-          "cultural_gap": "A rice bowl topped with fried food is everyday comfort food. The crisp coating softening slightly in the sauce is part of the pleasure, not a flaw.",
+          "cultural_gap": "A rice bowl topped with fried food is an everyday meal. The crisp coating softening slightly in the sauce is part of the pleasure, not a flaw.",
           "curiosity_hook": "What is on top of this tendon?"
         },
         "ja": {
@@ -304,5 +304,5 @@
       }
     }
   ],
-  "updated_at": "2026-12-08T19:20:00+09:00"
+  "updated_at": "2026-12-15T17:40:00+09:00"
 }
