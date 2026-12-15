@@ -211,9 +211,9 @@ test('TENDN5: the tare answer only names what the pack tare tag says (soy sauce,
   });
 });
 
-test('demo-tempura-01 is at pack_version 18 and no spot is shown as confirmed (the shop has not checked the new text)', () => {
+test('demo-tempura-01 is at pack_version 19 and no spot is shown as confirmed (the shop has not checked the new text)', () => {
   const pack = readJson('demo-tempura-01.json');
-  assert.equal(pack.pack_version, 18);
+  assert.equal(pack.pack_version, 19);
   // manifest も同じ版を指す（版を上げ忘れると端末のキャッシュが古い本文のまま）
   const entry = readJson('manifest.json').facilities.find((f) => f.facility_id === 'demo-tempura-01');
   assert.equal(entry.pack_version, pack.pack_version);

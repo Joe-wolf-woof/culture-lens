@@ -75,7 +75,7 @@ test('回帰: 旧実装 Number(tag.x)||0 は位置なしを (0,0) にしてし�
 test('天丼デモのパック: 3スポットのタグ位置・写真と pack_version', () => {
   const pack = JSON.parse(read('packs/demo-tempura-01.json'));
   const manifest = JSON.parse(read('packs/manifest.json'));
-  assert.equal(pack.pack_version, 18);
+  assert.equal(pack.pack_version, 19);
   assert.match(pack.updated_at, /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\+09:00$/);
   assert.equal(pack.published_at, '2026-11-26T00:00:00+09:00');
 
@@ -83,7 +83,7 @@ test('天丼デモのパック: 3スポットのタグ位置・写真と pack_ve
   assert.equal(entry.pack_version, pack.pack_version);
   assert.equal(entry.updated_at, pack.updated_at);
   const sample = manifest.facilities.find((f) => f.facility_id === 'sample-tempura-01');
-  assert.equal(sample.pack_version, 4);
+  assert.equal(sample.pack_version, 5);
 
   const byQr = (qr) => pack.spots.find((s) => s.identifiers && s.identifiers.qr === qr);
   // タグ配列の順の位置（en / ja 共通）
