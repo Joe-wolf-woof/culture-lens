@@ -1,0 +1,257 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="theme-color" content="#faf5ec">
+<!-- プライバシーポリシー（2026-12-15 制定）。正本は privacy/index.html（/privacy・/privacy/ で開く）。
+     外部ライブラリ（three・lottie 等）は読み込まない。ダークモードの決め方は index.html の先頭と同じ（端末の設定、?theme= が優先） -->
+<script>
+(function () {
+  var root = document.documentElement;
+  var q = null;
+  try { q = new URLSearchParams(location.search).get('theme'); } catch (e) { /* 古いブラウザでは URL の指定を無視する */ }
+  var fixed = (q === 'dark' || q === 'light') ? q : null;
+  var mq = window.matchMedia ? window.matchMedia('(prefers-color-scheme: dark)') : null;
+  function apply() {
+    var t = fixed || (mq && mq.matches ? 'dark' : 'light');
+    root.setAttribute('data-theme', t);
+    var meta = document.querySelector('meta[name="theme-color"]');
+    if (meta) meta.setAttribute('content', t === 'dark' ? '#1d1a16' : '#faf5ec');
+  }
+  apply();
+  if (!fixed && mq) {
+    if (mq.addEventListener) mq.addEventListener('change', apply);
+    else if (mq.addListener) mq.addListener(apply);
+  }
+})();
+</script>
+<script>
+/* 表示言語: ?lang= → 保存言語（localStorage 'etw_result_lang'）→ 端末の言語の順（ui-boot.js の規則を簡略化）。
+   ja なら日本語、en/zh/ko などそれ以外は英語。このページでは言語を保存しない（アプリ側の保存言語を変えない）。 */
+(function () {
+  function norm(v) {
+    if (typeof v !== 'string') return null;
+    var p = v.trim().toLowerCase().replace(/_/g, '-').split('-')[0];
+    return p === 'en' || p === 'zh' || p === 'ko' || p === 'ja' ? p : null;
+  }
+  var lang = null;
+  try { lang = norm(new URLSearchParams(location.search).get('lang')); } catch (e) {}
+  if (!lang) { try { lang = norm(localStorage.getItem('etw_result_lang')); } catch (e) {} }
+  if (!lang) {
+    var list = [];
+    try { list = navigator.languages && navigator.languages.length ? navigator.languages : [navigator.language]; } catch (e) {}
+    for (var i = 0; i < list.length && !lang; i++) lang = norm(list[i]);
+  }
+  var page = lang === 'ja' ? 'ja' : 'en';
+  document.documentElement.lang = page;
+  document.documentElement.setAttribute('data-page-lang', page);
+})();
+</script>
+<title>プライバシーポリシー / Privacy Policy - CultureLens</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@400;500;600&family=Noto+Serif+JP:wght@500;600&display=swap" media="print" onload="this.media='all'">
+<noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@400;500;600&family=Noto+Serif+JP:wght@500;600&display=swap"></noscript>
+<link rel="stylesheet" href="../css/style.css?v=20261215-1">
+<style>
+  /* 既定は日本語。JS が data-page-lang="en" を付けたら英語に切り替える（JS なしでは日本語のみ） */
+  .pp-en { display: none; }
+  html[data-page-lang="en"] .pp-ja { display: none; }
+  html[data-page-lang="en"] .pp-en { display: block; }
+  html[data-page-lang="en"] body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; }
+  .pp-main { max-width: 760px; margin: 0 auto; padding: 4px 0 8px; }
+  .pp-main .panel { padding: 18px 18px 20px; }
+  .pp-main h1 { font-family: var(--font-sv-sans); font-size: 22px; font-weight: 600; color: var(--c-ink); margin: 4px 0 6px; }
+  .pp-date { color: var(--c-muted); font-size: 14px; margin-bottom: 14px; }
+  .pp-main h2 { font-family: var(--font-sv-sans); font-size: 17px; font-weight: 600; color: var(--c-ink); margin: 22px 0 8px; padding-left: 10px; border-left: 3px solid var(--c-gold); }
+  .pp-main h3 { font-size: 15px; font-weight: 600; color: var(--c-ink); margin: 14px 0 6px; }
+  .pp-main p, .pp-main li { color: var(--c-ink-2); font-size: 15px; line-height: 1.8; }
+  .pp-main p { margin: 6px 0; }
+  .pp-main ul { margin: 6px 0 6px 1.4em; }
+  .pp-main li { margin: 3px 0; }
+  .pp-main code { font-size: 13px; background: var(--c-sunken); border: 1px solid var(--c-border-soft); border-radius: 4px; padding: 0 4px; word-break: break-all; }
+  .pp-main a { color: var(--c-blue-ink); word-break: break-all; }
+  .pp-langs { display: flex; gap: 6px; font-size: 14px; }
+  .pp-langs a { color: var(--c-muted); text-decoration: none; padding: 2px 8px; border: 1px solid var(--c-border); border-radius: 999px; }
+  .pp-langs a[aria-current="true"] { color: var(--c-ink); border-color: var(--c-gold); background: var(--c-ivory); }
+  .topbar .title a { color: inherit; text-decoration: none; }
+</style>
+</head>
+<body>
+<header class="topbar">
+  <span class="title"><a href="../">CultureLens</a></span>
+  <nav class="pp-langs" aria-label="Language">
+    <a href="?lang=ja" lang="ja" id="pp-lang-ja">日本語</a>
+    <a href="?lang=en" lang="en" id="pp-lang-en">English</a>
+  </nav>
+</header>
+
+<main class="pp-main">
+<!-- ===================== 日本語 ===================== -->
+<article class="panel pp-ja" lang="ja">
+  <h1>プライバシーポリシー</h1>
+  <p class="pp-date">制定：2026年12月15日</p>
+
+  <p>CultureLens（以下「本サービス」）の運営者 JOE（ジョー）（以下「運営者」）は、本サービスで扱う情報について、以下のとおり定めます。</p>
+
+  <h2>1. 運営者・お問い合わせ</h2>
+  <p>運営者：JOE（ジョー）<br>お問い合わせ：<a href="mailto:joe.xrai.dev@gmail.com">joe.xrai.dev@gmail.com</a></p>
+
+  <h2>2. 扱う情報と利用目的</h2>
+
+  <h3>(1) カメラ映像・写真</h3>
+  <p>利用者が拡張翻訳や質問の操作をしたとき（カメラの映像を撮影したとき、または端末内の写真を選んだとき）、その画像（JPEG）を AI による解析のため、Google の Gemini API（<code>generativelanguage.googleapis.com</code>）へ送信します。</p>
+  <p>運営者のサーバーには画像を保存しません。撮影・選択した写真の履歴はそのページを開いている間だけ保持し、端末の localStorage には画像を保存しません。</p>
+
+  <h3>(2) 入力した文字・質問文</h3>
+  <p>拡張翻訳のために入力した言葉や、質問シートで入力・選択した質問文は、回答の生成のため同様に Gemini API へ送信します。運営者のサーバーには保存しません。</p>
+  <p>音声入力を使う場合は、ブラウザが備える音声認識機能を利用します。その処理はご利用のブラウザの提供元の仕組みに従います。</p>
+
+  <h3>(3) Gemini API キー</h3>
+  <p>現在の方式では、AI 機能は利用者ご自身が入力した Gemini API キーを使い、ブラウザから直接 Google へ通信します。キーはご利用の端末の localStorage にのみ保存され、運営者には送信されません。キーを入力しない場合、AI 機能は使えず、登録されたコンテンツのみを表示します。</p>
+  <p>将来、運営者が用意する中継サーバーを経由する方式に変更する場合は、本ページを改定します。</p>
+
+  <h3>(4) 利用状況の計測</h3>
+  <p>施設・スポット・ツアーの QR コードやリンクから本サービスを開いたときに限り、サービス改善と施設への利用状況の報告のため、次のようなイベントを運営者の受付窓口（Cloudflare Workers 上の <code>culturelens-endpoint.joe-wolf-woof.workers.dev</code>）へ送信します。</p>
+  <ul>
+    <li>イベントの種類（施設の表示、スポットの表示、AI 生成の成功・失敗など）と日時</li>
+    <li>施設 ID、スポットのコード・ID、表示言語、入口の種類（施設・スポット・ツアー・リンク）</li>
+    <li>配布リンクの識別子（URL の <code>?ctx=</code>）、コンテンツの版</li>
+    <li>表示の種類（登録コンテンツ・AI 生成など）、AI 生成の失敗の種類</li>
+  </ul>
+  <p>本サービスのプログラムは、これらのイベントに IP アドレス・User-Agent・端末識別子・位置情報を含めません。また、施設の QR コードやリンクを経由しない通常の起動では、計測イベントを送信しません。なお、通信の仕組み上、受付窓口のサーバーには IP アドレス等の接続情報が届く場合があります。</p>
+
+  <h3>(5) 誤り報告</h3>
+  <p>利用者が誤り報告のフォームを送信したときに限り、報告の対象・分類・表示言語・報告者の区分（来訪者／事業者）・任意の自由記述（500 字まで）、および表示中の施設 ID・スポットのコード・ID・コンテンツの版を、上記の受付窓口へ送信します。内容の確認と修正のために利用します。</p>
+  <p>自由記述には、お名前や連絡先などの個人情報を書かないでください。</p>
+
+  <h3>(6) 端末内に保存する情報</h3>
+  <p>本サービスは、動作のため次の情報をご利用の端末内（ブラウザ）に保存します。これらは運営者には送信されず、ブラウザのサイトデータの削除により消去できます。</p>
+  <ul>
+    <li>localStorage：表示言語（<code>etw_result_lang</code>）、Gemini API キー、使用する AI モデル名、施設コンテンツのキャッシュ（<code>cl_manifest_cache</code>、<code>cl_pack_cache_*</code>）</li>
+    <li>sessionStorage（タブを閉じると消えます）：施設の情報とその間の表示言語（<code>cl_facility_context</code>）、中継方式で使う AI セッション識別子（<code>cl_ai_session</code>。現在の方式では作成されません）</li>
+  </ul>
+
+  <h3>(7) Cookie・アクセス解析・広告</h3>
+  <p>本サービスのプログラムは Cookie を使用していません。Google Analytics などのアクセス解析ツールは使用しておらず、広告も表示しません。</p>
+
+  <h2>3. 外部サービスへの接続</h2>
+  <p>本サービスは次の外部サービスに接続します。各サービスでの情報の扱いは、それぞれの規約・プライバシーポリシーに従います。</p>
+  <ul>
+    <li>Google Gemini API（AI による解析・回答の生成）：<a href="https://ai.google.dev/gemini-api/terms" rel="noopener">Gemini API 追加利用規約</a>、<a href="https://policies.google.com/privacy" rel="noopener">Google プライバシーポリシー</a></li>
+    <li>Google Fonts（文字の表示）：フォントの取得時に、IP アドレス等が Google に送られます。<a href="https://policies.google.com/privacy" rel="noopener">Google プライバシーポリシー</a></li>
+    <li>GitHub Pages（本サービスの配信）：<a href="https://docs.github.com/ja/site-policy/privacy-policies/github-general-privacy-statement" rel="noopener">GitHub 一般プライバシーステートメント</a></li>
+    <li>Cloudflare Workers（計測イベント・誤り報告の受付窓口）：<a href="https://www.cloudflare.com/privacypolicy/" rel="noopener">Cloudflare プライバシーポリシー</a></li>
+    <li>jsDelivr（アニメーション表示用ライブラリ lottie-web の配信）：<a href="https://www.jsdelivr.com/terms/privacy-policy-jsdelivr-net" rel="noopener">jsDelivr プライバシーポリシー</a></li>
+    <li>unpkg（3D 表示用ライブラリ three.js の配信）</li>
+  </ul>
+
+  <h2>4. Gemini API の利用について</h2>
+  <p>利用者ご自身の API キーで AI 機能を使う場合、Gemini API に送信された画像・文字の扱いは、Google の利用規約およびプライバシーポリシーに従います。ご利用の条件（無料枠か有料枠かなど）によっては、送信内容が Google の製品改善に利用される場合があるとされています。詳しくは Google の規約をご確認ください。</p>
+
+  <h2>5. 保存期間</h2>
+  <p>運営者は、画像および質問文を保存しません。計測イベントと誤り報告は、サービス改善に必要な期間保存し、不要になったら削除します。</p>
+
+  <h2>6. 第三者への提供</h2>
+  <p>法令に基づく場合を除き、計測イベントおよび誤り報告を第三者に提供しません。</p>
+
+  <h2>7. 開示等の請求・お問い合わせ</h2>
+  <p>本ポリシーに関するお問い合わせや、開示等のご請求は、<a href="mailto:joe.xrai.dev@gmail.com">joe.xrai.dev@gmail.com</a> までご連絡ください。</p>
+
+  <h2>8. 改定</h2>
+  <p>本ポリシーの内容を変更する場合は、このページでお知らせします。</p>
+</article>
+
+<!-- ===================== English ===================== -->
+<article class="panel pp-en" lang="en">
+  <h1>Privacy Policy</h1>
+  <p class="pp-date">Established: December 15, 2026</p>
+
+  <p>This policy explains how JOE (the “operator”), who runs CultureLens (the “Service”), handles information in the Service.</p>
+
+  <h2>1. Operator and contact</h2>
+  <p>Operator: JOE<br>Contact: <a href="mailto:joe.xrai.dev@gmail.com">joe.xrai.dev@gmail.com</a></p>
+
+  <h2>2. Information we handle and why</h2>
+
+  <h3>(1) Camera images and photos</h3>
+  <p>When you use extended translation or ask a question (by capturing a camera frame or choosing a photo on your device), that image (JPEG) is sent to Google’s Gemini API (<code>generativelanguage.googleapis.com</code>) for AI analysis.</p>
+  <p>Images are not stored on the operator’s servers. The history of photos you took or chose is kept only while the page is open, and images are not saved to your device’s localStorage.</p>
+
+  <h3>(2) Text and questions you enter</h3>
+  <p>Words you enter for extended translation and questions you type or choose in the question sheet are likewise sent to the Gemini API to generate answers. They are not stored on the operator’s servers.</p>
+  <p>Voice input uses your browser’s built-in speech recognition. How it is processed depends on your browser’s provider.</p>
+
+  <h3>(3) Gemini API key</h3>
+  <p>Currently, AI features use a Gemini API key that you enter yourself, and your browser talks to Google directly. The key is stored only in your device’s localStorage and is never sent to the operator. If you do not enter a key, AI features are unavailable and only registered content is shown.</p>
+  <p>If we switch to a method that goes through a relay server run by the operator, we will update this page.</p>
+
+  <h3>(4) Usage measurement</h3>
+  <p>Only when you open the Service from a facility, spot, or tour QR code or link, events such as the following are sent to the operator’s endpoint (<code>culturelens-endpoint.joe-wolf-woof.workers.dev</code> on Cloudflare Workers) to improve the Service and report usage to the facility:</p>
+  <ul>
+    <li>Event type (facility view, spot view, AI generation success or failure, etc.) and time</li>
+    <li>Facility ID, spot code and ID, display language, entry type (facility, spot, tour, or link)</li>
+    <li>Distribution link identifier (the <code>?ctx=</code> URL parameter) and content version</li>
+    <li>Display type (registered content, AI-generated, etc.) and type of AI failure</li>
+  </ul>
+  <p>The Service’s code does not include your IP address, User-Agent, device identifiers, or location in these events. No measurement events are sent when the Service is opened normally, without a facility QR code or link. Note that, due to how network communication works, the endpoint’s server may receive connection information such as your IP address.</p>
+
+  <h3>(5) Error reports</h3>
+  <p>Only when you submit the error report form, the report’s target, category, display language, reporter type (visitor or business), optional free text (up to 500 characters), and the facility ID, spot code and ID, and content version being shown are sent to the endpoint above. We use them to check and fix content.</p>
+  <p>Please do not include personal information such as your name or contact details in the free text.</p>
+
+  <h3>(6) Data stored on your device</h3>
+  <p>The Service stores the following in your browser on your device so it can work. This data is not sent to the operator and can be deleted by clearing the site data in your browser.</p>
+  <ul>
+    <li>localStorage: display language (<code>etw_result_lang</code>), Gemini API key, AI model name in use, cached facility content (<code>cl_manifest_cache</code>, <code>cl_pack_cache_*</code>)</li>
+    <li>sessionStorage (cleared when you close the tab): facility information and the display language during that visit (<code>cl_facility_context</code>), and an AI session identifier used only with the relay method (<code>cl_ai_session</code>; not created with the current method)</li>
+  </ul>
+
+  <h3>(7) Cookies, analytics, and ads</h3>
+  <p>The Service’s code does not use cookies. We do not use analytics tools such as Google Analytics, and we show no ads.</p>
+
+  <h2>3. External services</h2>
+  <p>The Service connects to the following external services. Each handles information under its own terms and privacy policy.</p>
+  <ul>
+    <li>Google Gemini API (AI analysis and answers): <a href="https://ai.google.dev/gemini-api/terms" rel="noopener">Gemini API Additional Terms of Service</a>, <a href="https://policies.google.com/privacy" rel="noopener">Google Privacy Policy</a></li>
+    <li>Google Fonts (text display): your IP address and similar information are sent to Google when fonts are loaded. <a href="https://policies.google.com/privacy" rel="noopener">Google Privacy Policy</a></li>
+    <li>GitHub Pages (hosting the Service): <a href="https://docs.github.com/en/site-policy/privacy-policies/github-general-privacy-statement" rel="noopener">GitHub General Privacy Statement</a></li>
+    <li>Cloudflare Workers (endpoint for measurement events and error reports): <a href="https://www.cloudflare.com/privacypolicy/" rel="noopener">Cloudflare Privacy Policy</a></li>
+    <li>jsDelivr (delivers the lottie-web animation library): <a href="https://www.jsdelivr.com/terms/privacy-policy-jsdelivr-net" rel="noopener">jsDelivr Privacy Policy</a></li>
+    <li>unpkg (delivers the three.js 3D library)</li>
+  </ul>
+
+  <h2>4. About the Gemini API</h2>
+  <p>When you use AI features with your own API key, the images and text sent to the Gemini API are handled under Google’s terms of service and privacy policy. Depending on your conditions of use (for example, free or paid tier), Google’s terms state that submitted content may be used to improve Google’s products. Please refer to Google’s terms for details.</p>
+
+  <h2>5. Retention</h2>
+  <p>The operator does not store images or questions. Measurement events and error reports are kept for as long as needed to improve the Service and deleted when no longer needed.</p>
+
+  <h2>6. Sharing with third parties</h2>
+  <p>Except as required by law, we do not provide measurement events or error reports to third parties.</p>
+
+  <h2>7. Requests and inquiries</h2>
+  <p>For questions about this policy or requests such as disclosure, please contact <a href="mailto:joe.xrai.dev@gmail.com">joe.xrai.dev@gmail.com</a>.</p>
+
+  <h2>8. Changes</h2>
+  <p>If we change this policy, we will announce it on this page.</p>
+</article>
+</main>
+
+<footer class="site-footer">
+  <a href="../" class="pp-ja" lang="ja">CultureLens に戻る</a>
+  <a href="../" class="pp-en" lang="en">Back to CultureLens</a>
+</footer>
+
+<script>
+(function () {
+  var page = document.documentElement.getAttribute('data-page-lang') || 'ja';
+  var cur = document.getElementById('pp-lang-' + page);
+  if (cur) cur.setAttribute('aria-current', 'true');
+  if (page === 'en') document.title = 'Privacy Policy - CultureLens';
+  else document.title = 'プライバシーポリシー - CultureLens';
+})();
+</script>
+</body>
+</html>

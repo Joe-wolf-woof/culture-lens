@@ -449,3 +449,7 @@ body.spot-view { --c-pict-accent: var(--c-sv-gold-ink); }
 .lbl-picts .pict { vertical-align: -0.3em; }
 body.spot-view #btn-toggle-result .pict { margin-inline-end: 0; } /* スポット表示中は文字なしの 💬 の位置（aria-label で伝える） */
 
+/* フッター（プライバシーポリシーへのリンク）。目立たせない小さな文字。privacy/index.html も同じ規則を使う */
+.site-footer { margin: 24px 12px 0; padding-top: 12px; border-top: 1px solid var(--c-border-soft); text-align: center; font-size: 13px; line-height: 1.7; }
+.site-footer a { color: var(--c-muted); text-decoration: underline; text-underline-offset: 2px; }
+.site-footer a:hover, .site-footer a:focus-visible { color: var(--c-blue-ink); }

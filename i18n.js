@@ -425,6 +425,12 @@
       ko: '키가 없으면 샘플 데이터로 화면을 확인할 수 있습니다 (“샘플 데이터로 시험”을 켜 주세요).',
       ja: 'キーが無い場合はモック応答でUIを確認できます（「デモデータで試す」推奨）。',
     },
+    privacy_link: {
+      en: 'Privacy Policy',
+      zh: '隐私政策',
+      ko: '개인정보 처리방침',
+      ja: 'プライバシーポリシー',
+    },
     lang_switch_title: {
       en: 'Switch display language',
       zh: '切换显示语言',
