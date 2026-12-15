@@ -287,6 +287,13 @@ function renderChromeTexts() {
   $('btn-save-key').textContent = tr('settings_save');
   $('btn-close-settings').textContent = tr('settings_close');
   $('settings-hint').textContent = tr('settings_hint');
+  // フッターのプライバシーポリシーへのリンク。表示言語を ?lang= で渡す（ページ側は ja 以外を英語で出す）
+  const privacyLink = $('privacy-link');
+  if (privacyLink) {
+    privacyLink.textContent = tr('privacy_link');
+    privacyLink.lang = DOC_LANG[resultLang] || 'en';
+    privacyLink.href = 'privacy/?lang=' + encodeURIComponent(resultLang);
+  }
   const retry = $('btn-ai-retry');
   if (retry) retry.textContent = tr('btn_ai_retry');
   const practicalTitle = $('practical-title');

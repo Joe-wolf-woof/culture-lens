@@ -23,6 +23,11 @@
         return loc.origin + base + '?' + params.toString();
       }
     }
+    // /privacy.html はプライバシーポリシーの正本（privacy/index.html）へ。クエリ（?lang= 等）は引き継ぐ。
+    if (segs.length && segs[segs.length - 1] === 'privacy.html') {
+      var pbase = segs.length > 1 ? '/' + segs.slice(0, -1).join('/') + '/' : '/';
+      return loc.origin + pbase + 'privacy/' + loc.search;
+    }
     // 入口パスでない場合はサイトのトップへ。
     // github.io のプロジェクトサイトでは第1セグメントがリポジトリ名。
     if (/(^|\.)github\.io$/.test(loc.hostname) && segs.length) {
